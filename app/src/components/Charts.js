@@ -23,12 +23,12 @@ export function Bars({ data, format = (v) => String(v), height = 130, tone = 'pr
         return (
           <View key={`${d.label}-${i}`} accessibilityLabel={`${d.hint ?? d.label}: ${format(d.value)}`} style={{ flex: wide ? undefined : 1, width: barWidth, alignItems: 'center', gap: 4 }}>
             <View style={{ width: 84, alignSelf: edge, alignItems: edge }}>
-              <Txt size={11} weight={700} color={i === peak && d.value > 0 ? 'text' : 'card'} numberOfLines={1} tabular>
+              <Txt size={11} allowFontScaling={false} weight={700} color={i === peak && d.value > 0 ? 'text' : 'card'} numberOfLines={1} tabular>
                 {i === peak && d.value > 0 ? format(d.value) : ' '}
               </Txt>
             </View>
             <View style={{ width: '100%', maxWidth: 34, height: h, borderRadius: 5, backgroundColor: d.value > 0 ? t.c[i === peak ? tone : `${tone}Tint`] ?? t.c.primaryTint : t.c.border }} />
-            <Txt size={11} color="textSecondary" numberOfLines={1} tabular>
+            <Txt size={11} allowFontScaling={false} color="textSecondary" numberOfLines={1} tabular>
               {d.label}
             </Txt>
           </View>
