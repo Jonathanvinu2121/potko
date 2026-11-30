@@ -87,7 +87,7 @@ export default function StaffList() {
     <Screen header={<AppHeader title="Staff Management" subtitle="Manage your team members" back />}>
       <View style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search staff" style={{ flex: 1 }} />
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search" style={{ flex: 1 }} />
           {canManage ? <Button title="Add Staff" icon="plus" onPress={() => router.push('/more/staff/edit')} /> : null}
         </View>
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
@@ -115,11 +115,11 @@ export default function StaffList() {
                 >
                   <Avatar name={person.name} imageId={person.image_id} size={48} />
                   <View style={{ flex: 1, gap: 1 }}>
-                    <Txt size={16} weight={700} numberOfLines={1}>
+                    <Txt size={16} weight={700} numberOfLines={2}>
                       {person.name}
                       {person.id === me?.id ? <Txt size={13} color="textSecondary">{'  (you)'}</Txt> : null}
                     </Txt>
-                    <Txt size={13} color="textSecondary" numberOfLines={1}>
+                    <Txt size={13} color="textSecondary" numberOfLines={2}>
                       {ROLE_LABEL[person.role]} · {person.login_id}
                     </Txt>
                     <Txt size={13} color="textSecondary" numberOfLines={2}>

@@ -205,7 +205,7 @@ export function Tabs({ options, value, onChange, underline, fit }) {
             ]}
           >
             {option.icon ? <Icon name={option.icon} size={18} color={underline ? (selected ? 'primary' : 'textSecondary') : selected ? 'onPrimary' : 'textSecondary'} /> : null}
-            <Txt size={14} weight={600} color={underline ? (selected ? 'primary' : 'textSecondary') : selected ? 'onPrimary' : 'textSecondary'} numberOfLines={1}>
+            <Txt size={14} weight={600} color={underline ? (selected ? 'primary' : 'textSecondary') : selected ? 'onPrimary' : 'textSecondary'} numberOfLines={1} allowFontScaling={false}>
               {option.label}
             </Txt>
             {option.badge ? (

@@ -130,7 +130,7 @@ export default function CategoryItems() {
                         {item.name}
                       </Txt>
                     </View>
-                    <Txt size={13} color="textSecondary" tabular numberOfLines={1}>
+                    <Txt size={13} color="textSecondary" tabular numberOfLines={2}>
                       {item.open_price ? 'Open price' : low === high ? money(low) : `${money(low)} – ${money(high)}`} · {item.code}
                     </Txt>
                   </View>

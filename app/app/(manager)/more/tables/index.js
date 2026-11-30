@@ -106,11 +106,11 @@ export default function DiningAreas() {
       >
         <Picture imageId={area.image_id} icon={kind.icon} size={52} tone={area.kind === 'outdoor' ? 'success' : area.kind === 'private' ? 'warning' : 'primary'} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt size={17} weight={700} numberOfLines={1}>
+          <Txt size={17} weight={700} numberOfLines={2}>
             {area.name}
           </Txt>
           {area.description ? (
-            <Txt size={13} color="textSecondary" numberOfLines={1}>
+            <Txt size={13} color="textSecondary" numberOfLines={2}>
               {area.description}
             </Txt>
           ) : null}

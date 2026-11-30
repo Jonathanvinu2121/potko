@@ -236,7 +236,7 @@ export default function ApprovalDetail() {
           <Line label="Discount amount" value={`− ${money(givenAmount)}`} tone="error" />
           {changed ? <Txt size={12} color="textSecondary">Changed from the {p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} that was asked for.</Txt> : null}
         </Card>
-        <TextField label="Note (optional)" value={adjust?.note ?? ''} onChangeText={(note) => setAdjust((d) => ({ ...d, note }))} placeholder="e.g. Approved, birthday offer" autoCapitalize="sentences" maxLength={150} />
+        <TextField label="Note (optional)" value={adjust?.note ?? ''} onChangeText={(note) => setAdjust((d) => ({ ...d, note }))} placeholder="e.g. Birthday offer" autoCapitalize="sentences" maxLength={150} />
       </BottomSheet>
 
       <PinSheet

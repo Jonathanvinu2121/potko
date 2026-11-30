@@ -71,7 +71,7 @@ export default function ManagerPin() {
           />
         ) : null}
         <TextField label="New PIN" required secure value={pin} onChangeText={(v) => setPin(digits(v))} placeholder="4 digits" keyboardType="number-pad" maxLength={4} />
-        <TextField label="Confirm New PIN" required secure value={again} onChangeText={(v) => setAgain(digits(v))} placeholder="Enter the new PIN again" keyboardType="number-pad" maxLength={4} error={mismatch} />
+        <TextField label="Confirm New PIN" required secure value={again} onChangeText={(v) => setAgain(digits(v))} placeholder="Type it again" keyboardType="number-pad" maxLength={4} error={mismatch} />
         {mismatch ? (
           <Txt size={13} color="error">
             The two PINs are not the same.

@@ -103,7 +103,7 @@ export default function Kitchens() {
                   <View style={{ flex: 1, gap: 2 }}>
                     {/* The badge sits beside the name, so the line under it has the card's whole width. */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <Txt size={17} weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>
+                      <Txt size={17} weight={700} numberOfLines={2} style={{ flexShrink: 1 }}>
                         {terminal.name}
                       </Txt>
                       {terminal.is_default ? <Chip label="Default" tone="primary" size={12} /> : !terminal.active ? <Chip label="Off" size={12} /> : null}

@@ -141,12 +141,15 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
           <Icon name="link-variant" size={12} color="textSecondary" />
         </View>
       ) : null}
-      {/* Time and amount sit on the table's lower edge, inside its own footprint, never under the next table. */}
+      {/* Time and amount sit on the table's lower edge. The box around the tag is wider than the table,
+          so "52m · ₹777" is never cut on a small phone, where the tables are drawn smaller. */}
       {caption ? (
-        <View style={{ position: 'absolute', bottom: -8, alignSelf: 'center', paddingHorizontal: 6, borderRadius: t.radius.pill, backgroundColor: t.c.card, borderWidth: t.borderWidth, borderColor: t.c.border }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: -8, left: -30, right: -30, alignItems: 'center' }}>
+        <View style={{ paddingHorizontal: 6, borderRadius: t.radius.pill, backgroundColor: t.c.card, borderWidth: t.borderWidth, borderColor: t.c.border }}>
           <Txt size={11} weight={600} color="textSecondary" tabular numberOfLines={1} allowFontScaling={false}>
             {caption}
           </Txt>
+        </View>
         </View>
       ) : null}
     </View>

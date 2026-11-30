@@ -43,7 +43,7 @@ export default function ChangePassword() {
         {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
         <TextField label="Current Password" required secure value={current} onChangeText={setCurrent} placeholder="Enter current password" maxLength={60} />
         <TextField label="New Password" required secure value={password} onChangeText={setPassword} placeholder="At least 6 characters" maxLength={60} />
-        <TextField label="Confirm New Password" required secure value={again} onChangeText={setAgain} placeholder="Enter the new password again" maxLength={60} error={mismatch} />
+        <TextField label="Confirm New Password" required secure value={again} onChangeText={setAgain} placeholder="Type it again" maxLength={60} error={mismatch} />
         {mismatch ? (
           <Txt size={13} color="error">
             The two passwords are not the same.
