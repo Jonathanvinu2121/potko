@@ -117,7 +117,7 @@ export default function SystemPreferences() {
             </View>
           </FormSection>
 
-          <FormSection title="Kitchen delay alert" text="An order waiting in the kitchen longer than this shows on the Overview under Needs attention.">
+          <FormSection title="Kitchen delay alert" text="An order waiting in the kitchen longer than this shows on the Overview under Attention.">
             <Choices options={DELAYS} value={form.delay} onChange={(delay) => set({ delay })} />
           </FormSection>
 

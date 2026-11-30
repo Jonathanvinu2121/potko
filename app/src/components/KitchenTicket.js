@@ -93,7 +93,7 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, opacity: pressed ? 0.7 : 1 })}
       >
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt size={20} weight={700} numberOfLines={1}>
+          <Txt size={20} weight={700} numberOfLines={2}>
             {kitchenLabel(order)}
           </Txt>
           <Txt size={13} weight={600} color="textSecondary" tabular numberOfLines={2}>

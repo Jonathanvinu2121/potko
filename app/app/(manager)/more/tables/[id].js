@@ -158,7 +158,7 @@ export default function AreaDetail() {
       header={
         <AppHeader
           title={area.name}
-          subtitle={[plural(tables.length, 'Table'), area.description, kind.label].filter(Boolean).join(' · ')}
+          subtitle={[plural(tables.length, 'table'), area.description, kind.label].filter(Boolean).join(' · ')}
           back
         />
       }

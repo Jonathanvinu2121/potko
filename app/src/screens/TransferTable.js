@@ -161,7 +161,7 @@ export function TransferTable({ orderId, orderPath }) {
   // ---------- Select ----------
   return (
     <Screen
-      header={<AppHeader title="Transfer Table" subtitle={`Order #${order.number} · ${order.table_label}`} back />}
+      header={<AppHeader title="Transfer Table" subtitle={`Order #${order.number} · ${names(order.table_label)}`} back />}
       footer={<Button title="Next" disabled={!chosen} onPress={() => setStep('preview')} />}
     >
       <View style={{ gap: 12 }}>

@@ -1,7 +1,9 @@
+import { useContext } from 'react';
 import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { useKeepInputVisible } from '../lib/keyboard';
+import { AboveTabBar } from '../lib/tabBar';
 
 // The frame every screen sits in: safe areas, background, 16px side margins.
 //   header  fixed at the top (usually <AppHeader />)
@@ -10,12 +12,14 @@ import { useKeepInputVisible } from '../lib/keyboard';
 //   narrow  keeps forms at a comfortable width on tablets and desktops
 // When the keyboard opens, the content gets shorter instead of being covered: the footer's button
 // stays reachable above the keyboard and the field being typed in is scrolled into view.
-export function Screen({ header, footer, children, scroll = true, narrow, edges = ['top', 'bottom', 'left', 'right'] }) {
+export function Screen({ header, footer, children, scroll = true, narrow, edges }) {
   const t = useTheme();
+  const aboveTabBar = useContext(AboveTabBar); // the tab bar keeps clear of the gesture area itself
+  const safe = edges ?? (aboveTabBar ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']);
   const keepVisible = useKeepInputVisible();
   const content = { width: '100%', maxWidth: narrow ? 480 : 1200, alignSelf: 'center', paddingHorizontal: t.space.screen };
   return (
-    <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: t.c.background }}>
+    <SafeAreaView edges={safe} style={{ flex: 1, backgroundColor: t.c.background }}>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         {header}
         {scroll ? (

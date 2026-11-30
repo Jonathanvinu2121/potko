@@ -105,7 +105,7 @@ export default function GivenOrders() {
                     <Icon name={TYPE_ICON[order.type]} color="primary" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Txt size={17} weight={700} numberOfLines={1}>
+                    <Txt size={17} weight={700} numberOfLines={2}>
                       {orderLabel(order)}
                     </Txt>
                     <Txt size={13} color="textSecondary" tabular>

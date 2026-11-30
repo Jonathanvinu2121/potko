@@ -300,7 +300,7 @@ export function BillScreen({ orderId, paths }) {
                 {payProblem}
               </Txt>
             ) : null}
-            <Button title={`Confirm Payment · ${money(amount)}`} icon="arrow-right" disabled={!!payProblem || !!blocked} onPress={() => setConfirming(true)} />
+            <Button title={amount > 0 ? `Confirm Payment · ${money(amount)}` : 'Confirm Payment'} icon="arrow-right" disabled={!!payProblem || !!blocked} onPress={() => setConfirming(true)} />
           </View>
         }
       >

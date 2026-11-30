@@ -12,7 +12,9 @@ import { useSettings } from '../../src/store/settings';
 import { on } from '../../src/lib/ws';
 import { toast } from '../../src/store/toast';
 import { isOpen, APPROVAL_TYPES } from '../../src/lib/orders';
+import { tableName } from '../../src/lib/format';
 import { Icon } from '../../src/components/Icon';
+import { AboveTabBar } from '../../src/lib/tabBar';
 
 // The manager workspace (manager, admin and cashier): four places and no more.
 //   Overview              is the restaurant running normally, and what needs me
@@ -47,7 +49,7 @@ export default function ManagerLayout() {
         }
         Vibration.vibrate(300);
       }
-      toast(`${a.requested_by_name} asks: ${APPROVAL_TYPES[a.type]?.label ?? a.type}${a.table_label ? ` on ${a.table_label}` : ''}`, { icon: 'shield-account-outline', duration: 5000 });
+      toast(`${a.requested_by_name} asks: ${APPROVAL_TYPES[a.type]?.label ?? a.type}${a.table_label ? ` on ${tableName(a.table_label)}` : ''}`, { icon: 'shield-account-outline', duration: 5000 });
     });
   }, [redirect, decides, chime]);
 
@@ -58,6 +60,7 @@ export default function ManagerLayout() {
   const hidden = { href: null };
 
   return (
+    <AboveTabBar.Provider value={!wide}>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -102,5 +105,6 @@ export default function ManagerLayout() {
       />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon('dots-horizontal') }} />
     </Tabs>
+    </AboveTabBar.Provider>
   );
 }

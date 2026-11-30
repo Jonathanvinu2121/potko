@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, fonts } from '../../src/theme';
 import { useRoleGuard } from '../../src/lib/useRoleGuard';
 import { Icon } from '../../src/components/Icon';
+import { AboveTabBar } from '../../src/lib/tabBar';
 import { useLive } from '../../src/store/live';
 import { on } from '../../src/lib/ws';
 import { toast } from '../../src/store/toast';
@@ -44,6 +45,7 @@ export default function WaiterLayout() {
   const icon = (name) => ({ focused }) => <Icon name={name} size={22} color={focused ? 'primary' : 'textSecondary'} />;
 
   return (
+    <AboveTabBar.Provider value={true}>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -87,5 +89,6 @@ export default function WaiterLayout() {
         }}
       />
     </Tabs>
+    </AboveTabBar.Provider>
   );
 }

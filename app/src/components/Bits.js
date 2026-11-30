@@ -98,21 +98,24 @@ export function Row({ title, subtitle, icon, right, onPress, dim }) {
 export function Toggle({ label, value, onChange, disabled, quiet }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
+    // The whole 44 px box is the switch; the Switch inside only shows the state (see SwitchRow).
+    <Pressable
+      onPress={() => onChange(!value)}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: !!value, disabled: !!disabled }}
+      aria-checked={!!value}
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, minWidth: 52 }}
+    >
       {quiet ? null : (
         <Txt size={13} weight={600} color={value ? 'successText' : 'textSecondary'}>
           {label}
         </Txt>
       )}
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        disabled={disabled}
-        accessibilityLabel={label}
-        trackColor={{ false: t.c.disabled, true: t.c.primary }}
-        thumbColor={t.c.card}
-        activeThumbColor={t.c.card}
-      />
-    </View>
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Switch value={!!value} disabled={disabled} trackColor={{ false: t.c.disabled, true: t.c.primary }} thumbColor={t.c.onPrimary} activeThumbColor={t.c.onPrimary} />
+      </View>
+    </Pressable>
   );
 }

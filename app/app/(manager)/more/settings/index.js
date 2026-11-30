@@ -17,7 +17,7 @@ import { Avatar } from '../../../../src/components/Picture';
 // and are not repeated here.
 const GROUPS = [
   { path: 'profile', title: 'Restaurant Profile', text: 'Name, logo, address and contact', icon: 'storefront-outline', tone: 'primary' },
-  { path: 'appearance', title: 'Appearance & Customisation', text: 'Theme, text size and layout', icon: 'palette-outline', tone: 'success' },
+  { path: 'appearance', title: 'Appearance', text: 'Theme, text size and layout', icon: 'palette-outline', tone: 'success' },
   { path: 'pin', title: 'Manager PIN', text: 'Set or change your approval PIN', icon: 'lock-outline', tone: 'primary', needs: ['approvals.decide', 'refunds.issue'] },
   { path: 'security', title: 'Account & Security', text: 'Password, signed-in devices, log out everywhere', icon: 'shield-check-outline', tone: 'neutral' },
   { path: 'devices', title: 'POS & Devices', text: 'Printers, payment methods, tax and billing', icon: 'printer-pos-outline', tone: 'warning' },

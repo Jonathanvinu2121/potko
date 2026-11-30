@@ -253,7 +253,7 @@ export function SplitTable({ tableId, orderPath, onSeat }) {
             icon="information-outline"
             text={
               party > 0 && !again
-                ? `The ${plural(party, 'guest')} stay together on ${names[0]} with their order. The free seats become new tables for other guests.`
+                ? `The ${plural(party, 'guest')} stay together on ${tableName(names[0])} with their order. The free seats become new tables for other guests.`
                 : again
                   ? 'A table with guests keeps at least as many seats as its guests. Every part needs at least one seat.'
                   : 'Every part needs at least one seat.'

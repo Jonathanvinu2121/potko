@@ -40,7 +40,7 @@ function OverviewReport({ data }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <Kpi label="Net Sales" value={money(k.net_sales)} icon="chart-line" compared move={change(k.net_sales, p?.net_sales)} />
         <Kpi label="Orders" value={count(k.orders)} icon="receipt-text-outline" compared move={change(k.orders, p?.orders)} />
-        <Kpi label="Avg Order Value" value={money(k.average_order)} icon="calculator-variant-outline" compared move={change(k.average_order, p?.average_order)} />
+        <Kpi label="Avg Order Value" value={money(Math.round(k.average_order))} icon="calculator-variant-outline" compared move={change(k.average_order, p?.average_order)} />
         <Kpi label="Discounts Given" value={money(k.discounts)} icon="tag-outline" compared move={change(k.discounts, p?.discounts)} />
         <Kpi label="Items Sold" value={count(k.items_sold)} icon="food-outline" hint="Dishes on paid bills" />
         <Kpi label="Table Turnover" value={k.table_turnover == null ? '—' : `${k.table_turnover}×`} icon="table-furniture" hint={k.table_turnover == null ? 'No tables set up' : 'Parties per table per day'} />

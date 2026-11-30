@@ -131,8 +131,8 @@ export function SwitchRow({ title, text, value, onChange, disabled, icon }) {
           value={!!value}
           disabled={disabled}
           trackColor={{ false: t.c.disabled, true: t.c.primary }}
-          thumbColor={t.c.card}
-          activeThumbColor={t.c.card}
+          thumbColor={t.c.onPrimary}
+          activeThumbColor={t.c.onPrimary}
         />
       </View>
     </Pressable>
