@@ -136,15 +136,17 @@ export default function RoleSelect() {
               >
                 <Icon name={role.icon} color={active ? 'onPrimary' : 'textSecondary'} />
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Txt size={17} weight={700}>
-                  {role.label}
+              <View style={{ marginTop: 12, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Txt size={17} weight={700}>
+                    {role.label}
+                  </Txt>
+                  {active ? <Icon name="check-circle-outline" size={20} color="primary" /> : null}
+                </View>
+                <Txt size={12} color="textSecondary">
+                  {CARD_HINT[role.key]}
                 </Txt>
-                {active ? <Icon name="check-circle-outline" size={20} color="primary" /> : null}
               </View>
-              <Txt size={12} color="textSecondary" numberOfLines={2} style={{ marginTop: -6 }}>
-                {CARD_HINT[role.key]}
-              </Txt>
             </Pressable>
           );
         })}
