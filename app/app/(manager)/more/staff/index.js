@@ -126,9 +126,10 @@ export default function StaffList() {
                       {person.assignment}
                     </Txt>
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  {/* Never more than a third or so of the row: the name and the job come first, and this wraps. */}
+                  <View style={{ alignItems: 'flex-end', gap: 4, maxWidth: '38%' }}>
                     {person.active ? <Presence online={online} /> : <Chip label="Inactive" tone="error" size={12} />}
-                    <Txt size={11} color="textSecondary">
+                    <Txt size={11} color="textSecondary" style={{ textAlign: 'right' }}>
                       {online ? 'Active now' : person.last_seen_at || person.last_login_at ? `Last seen ${seen(ago(person.last_seen_at ?? person.last_login_at, now))}` : 'Never signed in'}
                     </Txt>
                   </View>
