@@ -189,3 +189,24 @@ test('splitting the bill (dishes moved to another part) keeps its own rules', as
   const now = await state();
   assert.equal(now.orders.filter((o) => String(o.table_label).startsWith('S4H')).length, 2); // two bills
 });
+
+test('joining two seated tables makes one party: the guests add up, as the preview showed', async () => {
+  const a = await newTable('J1', 4);
+  const b = await newTable('J2', 4);
+  const first = await seat(maya, a, 2);
+  const second = await seat(maya, b, 3);
+  const preview = await maya.send('table.merge', { tableIds: [a.id, b.id], preview: true });
+  const done = await maya.send('table.merge', { tableIds: [a.id, b.id] });
+  const merged = (await manager.get(`/orders/${first.id}`)).data.order;
+  assert.equal(merged.guests, 5);
+  assert.equal(merged.total, first.total + second.total);
+  assert.deepEqual(preview.merged?.total, done.merged?.total);
+
+  // A bill that never recorded its guests adds nothing.
+  const c = await newTable('J3', 2);
+  const d = await newTable('J4', 2);
+  const third = await seat(maya, c, 2);
+  await seat(maya, d, 0);
+  await maya.send('table.merge', { tableIds: [c.id, d.id] });
+  assert.equal((await manager.get(`/orders/${third.id}`)).data.order.guests, 2);
+});

@@ -70,6 +70,17 @@ test('permissions are enforced by the server, not by hidden buttons', async () =
   assert.equal((await neha.try('table.split', { tableId: table('T1').id, parts: [{ seats: 2 }, { seats: 2 }] })).error, 'forbidden');
 });
 
+test('a mistyped GSTIN is refused before it reaches a bill', async () => {
+  for (const gstin of ['ABC', '27AAPFU0939F1Z', '27AAPFU0939F1ZX', '27aapfu0939f1zw']) {
+    const res = await admin.patch('/restaurant', { profile: { gstin } });
+    assert.equal(res.status, 400, gstin);
+  }
+  const ok = await admin.patch('/restaurant', { profile: { gstin: '27aapfu 0939f1zv' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.restaurant.profile.gstin, '27AAPFU0939F1ZV');
+  assert.equal((await admin.patch('/restaurant', { profile: { gstin: '' } })).status, 200); // no GSTIN is allowed
+});
+
 test('a waiter can only take the tables they are assigned', async () => {
   assert.equal((await maya.try('table.lock', { tableId: table('T11').id })).error, 'table_not_assigned'); // First Floor
   assert.equal((await maya.try('table.lock', { tableId: table('R1').id })).ok, true); // Rooftop
@@ -136,6 +147,7 @@ test('discounts: within the limit at once, above it only with an approved reques
 
   const request = await maya.send('approval.request', { type: 'discount', orderId: order.id, payload: { type: 'amount', value: 100, reason: 'Birthday' } });
   assert.equal(request.payload.total_after, 452); // (530 - 100) + 5% = 451.50
+  assert.equal(request.payload.subtotal, 530); // the items total the discount comes off, shown to the manager
   // While the request waits the old discount still stands, and the bill cannot be settled.
   assert.equal((await maya.try('payment.add', { orderId: order.id, method: 'cash' })).error, 'approval_pending');
   assert.equal((await manager.try('approval.decide', { approvalId: request.id, approve: true, pin: '000000' })).error, 'wrong_pin');
@@ -951,4 +963,20 @@ test('import in the menu template: dishes, their kitchens, open price and go-wel
   assert.deepEqual(curry.addon_ids, [bread.id]); // the dish further down the same file
   assert.equal(bread.open_price, true);
   assert.equal(curry.modifier_groups[0].name, 'Add-ons');
+});
+
+test('the waiter’s Ready count is in servings, live and on sync (2 × Spring Roll counts as 2)', async () => {
+  await refreshTables();
+  const before = (await amit.get('/sync')).data.readyCount;
+  await amit.send('table.lock', { tableId: table('T10').id });
+  let order = await amit.send('order.create', { type: 'dine_in', tableId: table('T10').id, guests: 2, items: [{ menuItemId: item('STR01').id, qty: 2 }, { menuItemId: item('BRD02').id, qty: 1 }] });
+  await sanjay.send('chef.accept', { orderId: order.id });
+  await sanjay.send('chef.start', { orderId: order.id });
+  order = await sanjay.send('chef.allReady', { orderId: order.id });
+  assert.equal((await amit.get('/sync')).data.readyCount, before + 3);
+  await new Promise((r) => setTimeout(r, 300));
+  const badge = amit.events.filter((e) => e.type === 'ready.count').pop();
+  assert.equal(badge?.payload?.count, before + 3); // the tab badge the waiter sees
+  await amit.send('waiter.deliver', { itemIds: order.items.map((i) => i.id) });
+  assert.equal((await amit.get('/sync')).data.readyCount, before);
 });

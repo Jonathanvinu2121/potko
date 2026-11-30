@@ -119,6 +119,19 @@ function readSettings(body) {
 }
 
 // Restaurant profile: what is printed at the top of a bill.
+// A GSTIN is printed on every bill, so a mistyped one is refused: 15 characters in the government's
+// pattern (state code, PAN, entity number, Z, check character), and the check character must match.
+const GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function validGstin(gstin) {
+  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GSTIN_CHARS.indexOf(gstin[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GSTIN_CHARS[(36 - (sum % 36)) % 36] === gstin[14];
+}
+
 function readProfile(body, before = {}) {
   const out = { ...before };
   for (const [key, max] of [['address', 200], ['phone', 20], ['email', 80], ['gstin', 20], ['footer', 120]]) {
@@ -126,6 +139,10 @@ function readProfile(body, before = {}) {
   }
   if (body.logo_image_id !== undefined) out.logo_image_id = Number.isInteger(body.logo_image_id) ? body.logo_image_id : null;
   if (out.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(out.email)) throw bad('Check the email address');
+  if (body.gstin !== undefined && out.gstin) {
+    out.gstin = out.gstin.replace(/\s+/g, '').toUpperCase();
+    if (!validGstin(out.gstin)) throw bad('Check the GSTIN: it is 15 characters, exactly as on the GST certificate');
+  }
   return out;
 }
 
@@ -170,4 +187,4 @@ function currentService(settings, now = new Date()) {
   return next ? { name: next.name, from: next.from, to: next.to, live: false } : null;
 }
 
-module.exports = { DEFAULTS, settingsOf, readSettings, readProfile, zoneParts, zoneTime, businessDayStart, currentService };
+module.exports = { DEFAULTS, settingsOf, readSettings, readProfile, validGstin, zoneParts, zoneTime, businessDayStart, currentService };

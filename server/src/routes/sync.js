@@ -39,7 +39,7 @@ router.get('/', async (req, res) => {
   );
 
   const readyCount = role === 'waiter'
-    ? orders.rows.reduce((n, o) => n + (['paid', 'closed'].includes(o.status) ? 0 : o.items.filter((i) => i.status === 'ready').length), 0)
+    ? orders.rows.reduce((n, o) => n + (['paid', 'closed'].includes(o.status) ? 0 : o.items.filter((i) => i.status === 'ready').reduce((q, i) => q + (Number(i.qty) || 1), 0)), 0)
     : 0;
 
   // Each person gets only what is assigned to them (see scope.js).

@@ -426,13 +426,18 @@ async function combine(client, orders) {
       WHERE id = ANY($2::int[])`,
     [survivor.id, others.map((o) => o.id)]
   );
+  // The guests of every bill now sit at one bill (2 at T7 + 2 at T8 is a party of 4), as the merge
+  // preview promised. Bills that never recorded guests add nothing.
+  const counted = orders.filter((o) => Number.isInteger(o.guests) && o.guests > 0);
+  const guests = counted.length ? Math.min(99, counted.reduce((n, o) => n + o.guests, 0)) : survivor.guests;
   // split_adjust is worked out again by settle(), once the merged bill has been added up.
   await client.query(
     `UPDATE orders
         SET discount_type = $2, discount_value = $3, split_adjust = 0,
-            bill_requested_at = CASE WHEN $4 THEN bill_requested_at ELSE NULL END, at_counter = at_counter AND $4
+            bill_requested_at = CASE WHEN $4 THEN bill_requested_at ELSE NULL END, at_counter = at_counter AND $4,
+            guests = $5
       WHERE id = $1`,
-    [survivor.id, discount.type, discount.value, billAsked]
+    [survivor.id, discount.type, discount.value, billAsked, guests ?? null]
   );
   return { survivor, others, billAsked, owed: Math.round(orders.reduce((sum, o) => sum + o.total, 0) * 100) / 100 };
 }

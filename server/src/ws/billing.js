@@ -137,7 +137,8 @@ ws.on('approval.request', async (user, payload) => {
       const now = billFor({ ...before, discount_type: 'pct', discount_value: 0 }, settings);
       const then = billFor({ ...before, discount_type: discount.type, discount_value: discount.value }, settings);
       // What the manager is shown: the bill as it is, the change asked for, and the bill after it.
-      details = { type: discount.type, value: discount.value, pct, reason, amount: then.discount_amount, total_before: now.total, total_after: then.total };
+      // subtotal: the items total the discount is taken from (before tax), so "20% of ₹380 = ₹76" adds up.
+      details = { type: discount.type, value: discount.value, pct, reason, amount: then.discount_amount, subtotal: before.subtotal, total_before: now.total, total_after: then.total };
     } else if (type === 'refund') {
       need(user, 'payments.collect');
       if (!reason) throw new AppError(400, 'no_reason', 'Give a reason for the refund');

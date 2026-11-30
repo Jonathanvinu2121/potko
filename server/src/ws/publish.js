@@ -5,10 +5,11 @@ const { can } = require('../permissions');
 const ws = require('./events');
 const { orderFor } = require('../scope');
 
-// How many items this waiter has ready to deliver, across all their open orders.
+// How many items this waiter has ready to deliver, across all their open orders. Counted in
+// servings (2 x Spring Roll = 2), the same as the Ready screen.
 async function readyCount(restaurantId, waiterId) {
   const { rows } = await db.query(
-    `SELECT count(*)::int AS count
+    `SELECT COALESCE(sum(i.qty), 0)::int AS count
        FROM order_items i JOIN orders o ON o.id = i.order_id
       WHERE o.restaurant_id = $1 AND o.waiter_id = $2 AND i.status = 'ready'
         AND o.status NOT IN ('paid', 'closed', 'cancelled', 'merged')`,
