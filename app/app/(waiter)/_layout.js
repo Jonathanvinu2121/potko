@@ -41,7 +41,7 @@ export default function WaiterLayout() {
 
   if (redirect) return <Redirect href={redirect} />;
 
-  const icon = (name) => ({ focused }) => <Icon name={name} size={24} color={focused ? 'primary' : 'textSecondary'} />;
+  const icon = (name) => ({ focused }) => <Icon name={name} size={22} color={focused ? 'primary' : 'textSecondary'} />;
 
   return (
     <Tabs
@@ -49,20 +49,29 @@ export default function WaiterLayout() {
         headerShown: false,
         tabBarActiveTintColor: t.c.primary,
         tabBarInactiveTintColor: t.c.textSecondary,
+        // The open tab sits on a light orange pill, the same bar as the manager's.
+        tabBarActiveBackgroundColor: t.c.primaryTint,
+        // overflow: the library paints the active colour on an inner, square layer; clipping here
+        // keeps it rounded on Android as well as on the web.
+        tabBarItemStyle: { borderRadius: t.radius.control, marginHorizontal: 2, marginVertical: 4, overflow: 'hidden' },
         // Tall enough for icon and label at every font size, plus the phone's home-bar inset.
         tabBarStyle: {
-          height: 46 + Math.round(t.size(12) * 1.4) + insets.bottom,
+          height: 50 + Math.round(t.size(12) * 1.4) + insets.bottom,
           paddingTop: 6,
+          paddingHorizontal: 4,
           backgroundColor: t.c.card,
           borderTopColor: t.c.border,
           borderTopWidth: t.borderWidth,
         },
+        // Labels follow the app's own text size (Small/Medium/Large) but not the phone's font setting:
+        // at 130% on a small phone "Payments" was cut to "Paymen…".
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: { fontFamily: fonts[600], fontSize: t.size(12) },
         tabBarBadgeStyle: { backgroundColor: t.c.error, color: t.c.onPrimary, fontFamily: fonts[700] },
         sceneStyle: { backgroundColor: t.c.background },
       }}
     >
-      <Tabs.Screen name="new-order" options={{ title: '+ New Order', tabBarIcon: icon('plus-circle-outline') }} />
+      <Tabs.Screen name="new-order" options={{ title: 'New Order', tabBarIcon: icon('plus-circle-outline') }} />
       {/* Red badge while an unavailable-item alert is waiting. */}
       <Tabs.Screen
         name="given-orders"

@@ -129,7 +129,7 @@ export default function StaffList() {
                   <View style={{ alignItems: 'flex-end', gap: 4 }}>
                     {person.active ? <Presence online={online} /> : <Chip label="Inactive" tone="error" size={12} />}
                     <Txt size={11} color="textSecondary">
-                      {online ? 'Active now' : `Last seen ${seen(ago(person.last_seen_at ?? person.last_login_at, now))}`}
+                      {online ? 'Active now' : person.last_seen_at || person.last_login_at ? `Last seen ${seen(ago(person.last_seen_at ?? person.last_login_at, now))}` : 'Never signed in'}
                     </Txt>
                   </View>
                 </Pressable>

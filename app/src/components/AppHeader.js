@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import { useTheme } from '../theme';
 import { useAuth } from '../store/auth';
 import { useConnection } from '../lib/ws';
 import { toast } from '../store/toast';
 import { crumbsFor } from '../lib/crumbs';
+import { clock } from '../lib/format';
 import { OFFICE_ROLES } from '../lib/roles';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
@@ -13,7 +14,39 @@ import { Chip } from './Chip';
 import { Button } from './Button';
 import { BottomSheet } from './BottomSheet';
 
-const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const syncTime = (ms) => clock(ms, { seconds: true });
+
+// A small button for the header's `right` slot: the same height as the role badge, so a screen
+// title and its subtitle keep their room. Still 44px to the finger (hitSlop). On a narrow phone
+// (under 380 dp) the icon is left out, so the title column is not squeezed; the words stay.
+export function HeaderButton({ title, icon, onPress }) {
+  const t = useTheme();
+  const narrow = useWindowDimensions().width < 380;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minHeight: 34,
+        paddingHorizontal: narrow ? 10 : 12,
+        borderRadius: t.radius.pill,
+        borderWidth: t.borderWidth,
+        borderColor: t.c.border,
+        backgroundColor: pressed ? t.c.pressed : t.c.card,
+      })}
+    >
+      {icon && !narrow ? <Icon name={icon} size={t.size(16)} color="text" /> : null}
+      <Txt size={13} weight={600} numberOfLines={1} allowFontScaling={false}>
+        {title}
+      </Txt>
+    </Pressable>
+  );
+}
 
 // The header on every signed-in screen: restaurant name with the sync dot, the screen title,
 // and the role badge. `back` adds a back arrow (every inner screen has one).
@@ -38,8 +71,8 @@ export function AppHeader({ title, subtitle, back, onBack, right, crumbs }) {
 
   const showSync = () =>
     online
-      ? toast(`Connected · Last sync ${clock(lastSync)}`, { icon: 'wifi' })
-      : toast(lastSync ? `Not connected · Last sync ${clock(lastSync)}` : 'Not connected', { icon: 'wifi-off', tone: 'error' });
+      ? toast(`Connected · Last sync ${syncTime(lastSync)}`, { icon: 'wifi' })
+      : toast(lastSync ? `Not connected · Last sync ${syncTime(lastSync)}` : 'Not connected', { icon: 'wifi-off', tone: 'error' });
 
   return (
     <View style={{ backgroundColor: t.c.card, borderBottomWidth: t.borderWidth, borderBottomColor: t.c.border }}>
@@ -99,7 +132,7 @@ export function AppHeader({ title, subtitle, back, onBack, right, crumbs }) {
         </View>
 
         {right}
-        <Chip label={(user?.role ?? '').toUpperCase()} tone="primary" size={12} onPress={() => setMenuOpen(true)} />
+        <Chip label={(user?.role ?? '').toUpperCase()} tone="primary" size={12} fixed onPress={() => setMenuOpen(true)} />
       </View>
 
       {trail && trail.length > 1 ? (
@@ -165,7 +198,7 @@ export function AppHeader({ title, subtitle, back, onBack, right, crumbs }) {
           }}
         />
         <Button
-          title="Sign out"
+          title="Sign Out"
           icon="logout"
           variant="secondary"
           onPress={async () => {

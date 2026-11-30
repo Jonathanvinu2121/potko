@@ -125,7 +125,7 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       visible
       onClose={onClose}
       title={item.name}
-      footer={<Button title={needsPrice ? 'Enter the price' : missing ? `Choose ${missing.name}` : prices.withPrice(line ? 'Update' : 'Add to order', unitPrice * qty)} disabled={!!missing || needsPrice} onPress={submit} />}
+      footer={<Button title={needsPrice ? 'Enter the Price' : missing ? `Choose ${missing.name}` : prices.withPrice(line ? 'Update' : 'Add to Order', unitPrice * qty)} disabled={!!missing || needsPrice} onPress={submit} />}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
@@ -198,14 +198,14 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       <TextField
         value={allergyNote}
         onChangeText={setAllergyNote}
-        placeholder="Allergy, if any (shown in red to the chef)"
+        placeholder="Allergy, if any"
         autoCapitalize="sentences"
         maxLength={120}
       />
 
       {addons.length > 0 ? (
         <View style={{ gap: 8 }}>
-          <Txt size={15} weight={700}>
+          <Txt size={13} weight={600}>
             Goes well with
           </Txt>
           <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../../../src/theme';
 import { useAuth } from '../../../../src/store/auth';
@@ -8,28 +8,13 @@ import { toast } from '../../../../src/store/toast';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
 import { Txt } from '../../../../src/components/Txt';
-import { Icon } from '../../../../src/components/Icon';
 import { Card } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
 import { Button } from '../../../../src/components/Button';
 import { Segmented } from '../../../../src/components/Segmented';
+import { ThemePicker, FONT_SIZES, DENSITIES } from '../../../../src/components/ThemePicker';
 import { Notice } from '../../../../src/components/Feedback';
 
-const THEMES = [
-  { value: 'light', label: 'Light', icon: 'white-balance-sunny' },
-  { value: 'dark', label: 'Dark', icon: 'weather-night' },
-  { value: 'contrast', label: 'High contrast', icon: 'contrast-circle' },
-];
-const FONT_SIZES = [
-  { value: 'S', label: 'Small' },
-  { value: 'M', label: 'Medium' },
-  { value: 'L', label: 'Large' },
-];
-const DENSITIES = [
-  { value: 'compact', label: 'Compact' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-];
 
 // Settings > Appearance: theme, font size and layout density. (The app's colours are fixed.)
 // Each choice is applied as it is tapped; Save Changes keeps it for this person on this device.
@@ -65,39 +50,15 @@ export default function Appearance() {
       footer={<Button title="Save Changes" disabled={!changed} loading={saving} onPress={save} />}
     >
       <View style={{ gap: 24 }}>
-        <View style={{ gap: 8 }}>
-          <Txt size={13} weight={600}>
-            Theme
-          </Txt>
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 8 }}>
-            {THEMES.map((option) => {
-              const selected = theme === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => preview({ theme: option.value })}
-                  accessibilityRole="radio"
-                  accessibilityLabel={option.label}
-                  aria-checked={selected}
-                  style={({ pressed }) => ({ flex: 1, gap: 6, alignItems: 'center', paddingVertical: 14, paddingHorizontal: 6, borderRadius: t.radius.control, borderWidth: selected ? 2 : t.borderWidth, borderColor: selected ? t.c.primary : t.c.border, backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card })}
-                >
-                  <Icon name={option.icon} color={selected ? 'primary' : 'textSecondary'} />
-                  <Txt size={13} weight={600} color={selected ? 'primary' : 'text'} center>
-                    {option.label}
-                  </Txt>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+        <ThemePicker value={theme} onChange={(v) => preview({ theme: v })} />
 
-        <Segmented label="Font size" options={FONT_SIZES} value={fontSize} onChange={(v) => preview({ fontSize: v })} />
+        <Segmented label="Text size" options={FONT_SIZES} value={fontSize} onChange={(v) => preview({ fontSize: v })} />
         <Segmented label="Layout density" options={DENSITIES} value={density} onChange={(v) => preview({ density: v })} />
 
         <Card style={{ gap: t.d.gap }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt size={12} weight={600} color="textSecondary">
-              LIVE PREVIEW
+            <Txt size={12} weight={600} color="textSecondary" style={{ letterSpacing: 1 }}>
+              PREVIEW
             </Txt>
             <Chip label="Table 8" tone="primary" />
           </View>

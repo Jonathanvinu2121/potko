@@ -60,7 +60,14 @@ export const elapsed = (minutes) => {
   return `${Math.floor(m / 1440)}d`;
 };
 
-export const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// "9:05 PM". Built by hand: what toLocaleTimeString gives depends on the phone or browser
+// (some leave out AM/PM, some switch to 24-hour), and a restaurant open past midnight needs it clear.
+export const clock = (iso, { seconds = false } = {}) => {
+  const d = new Date(iso);
+  const h = d.getHours();
+  const two = (n) => String(n).padStart(2, '0');
+  return `${((h + 11) % 12) + 1}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+};
 
 // "Today, 10:24 AM", "Yesterday, 9:10 PM", "12 Oct 2026, 4:20 PM"
 export function dayTime(iso) {

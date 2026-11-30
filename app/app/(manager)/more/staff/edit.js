@@ -119,7 +119,7 @@ const ROLE_STEPS = {
   manager: ['business'],
   admin: [],
 };
-const STEP_NAMES = { role: 'Role', basic: 'Details', areas: 'Dining Areas', tables: 'Tables', payment: 'Payment', prices: 'Prices', terminals: 'Terminals', business: 'Access', summary: 'Summary' };
+const STEP_NAMES = { role: 'Role', basic: 'Details', areas: 'Dining Areas', tables: 'Tables', payment: 'Payment', prices: 'Prices', terminals: 'Kitchens', business: 'Access', summary: 'Summary' };
 const PAYMENT = {
   take: { title: 'Can Take Payment', text: 'The waiter can generate the bill and take payments directly' },
   close: { title: 'Close Table Only', text: 'The waiter closes the table when the guests are done; a manager or cashier makes the bill and takes the payment. They never see prices or the bill' },
@@ -258,11 +258,11 @@ export default function StaffForm() {
   const heading = {
     role: ['Role', 'Choose what this person does'],
     basic: [title, 'Name, Staff ID and contact'],
-    areas: ['Dining Area Access', 'Select which floors this staff can access'],
-    tables: ['Table Access', 'Choose how many tables this staff can access'],
+    areas: ['Dining Area Access', 'Select which floors this staff member can access'],
+    tables: ['Table Access', 'Choose which tables this staff member can access'],
     payment: ['Payment Permission', 'Set payment related permission for this waiter'],
     prices: ['Price Visibility', `Set whether this ${ROLE_LABEL[form.role].toLowerCase()} sees item prices`],
-    terminals: ['Terminal Access', 'Select the kitchens this chef works at'],
+    terminals: ['Kitchen Access', 'Select the kitchens this chef works at'],
     business: ['Role & Access', 'What this manager may see and approve'],
     summary: ['Permissions Summary', 'Review assigned permissions'],
   }[current];

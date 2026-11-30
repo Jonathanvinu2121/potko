@@ -212,7 +212,7 @@ export default function Menu() {
           <Txt size={15} weight={600} tabular style={{ flex: 1 }}>
             {count === 0 ? 'No items yet' : prices.withPrice(`${count} ${count === 1 ? 'item' : 'items'}`, subtotal)}
           </Txt>
-          <Button title="Review order" disabled={count === 0} onPress={() => router.push('/new-order/preview')} style={{ minWidth: 150 }} />
+          <Button title="Review Order" disabled={count === 0} onPress={() => router.push('/new-order/preview')} style={{ minWidth: 150 }} />
         </View>
       }
     >
@@ -301,7 +301,7 @@ export default function Menu() {
       ) : status === 'error' ? (
         <View style={{ flex: 1, justifyContent: 'center', gap: 12 }}>
           <EmptyState icon="wifi-off" title="Couldn’t load the menu" text={error} />
-          <Button title="Try again" variant="secondary" onPress={load} style={{ marginBottom: 24 }} />
+          <Button title="Try Again" variant="secondary" onPress={load} style={{ marginBottom: 24 }} />
         </View>
       ) : categoryId === null && !searching ? (
         <FlatList

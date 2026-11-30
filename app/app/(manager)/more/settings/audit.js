@@ -77,7 +77,7 @@ export default function AuditLog() {
             </View>
           ))
         )}
-        {entries && more ? <Button title="Show older" variant="secondary" loading={busy} onPress={() => load(entries[entries.length - 1].id)} /> : null}
+        {entries && more ? <Button title="Show Older" variant="secondary" loading={busy} onPress={() => load(entries[entries.length - 1].id)} /> : null}
       </View>
     </Screen>
   );

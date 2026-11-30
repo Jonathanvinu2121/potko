@@ -45,7 +45,7 @@ export function ServerSheet({ visible, onClose }) {
       title="Server address"
       footer={
         <>
-          <Button title="Check and save" loading={checking} disabled={!text.trim()} onPress={() => save(text)} />
+          <Button title="Check and Save" loading={checking} disabled={!text.trim()} onPress={() => save(text)} />
           {current !== BUILT_IN ? (
             <Button title="Use the address this app came with" variant="link" disabled={checking} onPress={() => save(BUILT_IN)} style={{ marginTop: 4 }} />
           ) : null}

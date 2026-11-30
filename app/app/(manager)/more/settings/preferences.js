@@ -107,7 +107,7 @@ export default function SystemPreferences() {
                 </View>
               </Card>
             ))}
-            {form.services.length < 6 ? <Button title="Add a service" icon="plus" variant="secondary" onPress={() => set({ services: [...form.services, { name: '', from: '', to: '' }] })} /> : null}
+            {form.services.length < 6 ? <Button title="Add a Service" icon="plus" variant="secondary" onPress={() => set({ services: [...form.services, { name: '', from: '', to: '' }] })} /> : null}
           </FormSection>
 
           <FormSection title="Business day" text="Sales after midnight count for the evening before, until this time. Reports and the Overview use it.">

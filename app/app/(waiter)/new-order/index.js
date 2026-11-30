@@ -29,7 +29,7 @@ export default function OrderType() {
   };
 
   return (
-    <Screen edges={['top', 'left', 'right']} header={<AppHeader title="New order" />}>
+    <Screen edges={['top', 'left', 'right']} header={<AppHeader title="New Order" />}>
       <Txt size={22} weight={700} style={{ marginBottom: 16 }}>
         How will they order?
       </Txt>

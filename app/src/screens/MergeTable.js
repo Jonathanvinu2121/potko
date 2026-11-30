@@ -7,7 +7,7 @@ import { send } from '../lib/ws';
 import { toast } from '../store/toast';
 import { tableAllowed } from '../lib/access';
 import { groupLabel } from '../lib/units';
-import { money, plural } from '../lib/format';
+import { money, plural, tableName } from '../lib/format';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
 import { Txt } from '../components/Txt';
@@ -106,14 +106,14 @@ export function MergeTable({ tableId, orderPath }) {
         {order && orderPath ? <Button title="View Order" variant="secondary" onPress={() => router.replace(orderPath(order.order_id))} style={{ flex: 1 }} /> : null}
         <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
       </View>}>
-        <Success title="Tables Merged Successfully!" text={`Table ${together.replace(/ \+ ([^+]*)$/, ' and $1')} have been merged into a single table.`}>
+        <Success title="Tables Merged Successfully!" text={`${result.names.join(', ').replace(/, ([^,]*)$/, ' and $1')} have been merged into a single table.`}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
             <View style={{ flex: 1 }}>
               <Txt size={18} weight={700}>
                 {order?.table_label ?? name}
               </Txt>
               <Txt size={13} color="textSecondary">
-                {[people ? plural(people, 'person', 'people') : null, plural(items, 'item')].filter(Boolean).join(' · ')}
+                {[result.people ? plural(result.people, 'person', 'people') : null, plural(result.items, 'item')].filter(Boolean).join(' · ')}
               </Txt>
             </View>
             {order && prices.show ? (
@@ -138,7 +138,9 @@ export function MergeTable({ tableId, orderPath }) {
   const confirm = async () => {
     setBusy(true);
     try {
-      setResult(await send('table.merge', { tableIds: ids }));
+      // What was merged is kept with the answer: once joined, the other tables leave the lists above.
+      const merged = { names: picks.map((x) => tableName(x.label)), people, items };
+      setResult({ ...(await send('table.merge', { tableIds: ids })), ...merged });
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -211,7 +213,7 @@ export function MergeTable({ tableId, orderPath }) {
     >
       <View style={{ gap: 12 }}>
         <Txt size={13} color="textSecondary">
-          {joining ? `Select the tables to merge with ${groupLabel(start)}.` : `Select two or more parts of ${parent?.label ?? ''}.`}
+          {joining ? `Select the tables to merge with ${groupLabel(start).split(' + ').map(tableName).join(' + ')}.` : `Select two or more parts of ${tableName(parent?.label ?? '')}.`}
         </Txt>
         {joining ? (
           <Card style={{ gap: 2 }}>

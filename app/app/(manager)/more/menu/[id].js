@@ -95,7 +95,7 @@ export default function CategoryItems() {
     <Screen header={<AppHeader title={category?.name ?? 'Category'} subtitle={category ? [plural(mine.length, 'item'), category.active ? 'Active' : 'Inactive', category.code].filter(Boolean).join(' · ') : undefined} back />}>
       <View style={{ gap: 12 }}>
         <SearchField value={query} onChangeText={setQuery} placeholder="Search items" />
-        <Button title="Add" icon="plus" onPress={() => setAdding(true)} />
+        <Button title="Add Items" icon="plus" onPress={() => setAdding(true)} />
 
         {status === 'error' ? (
           <ListState error={error} onRetry={load} />

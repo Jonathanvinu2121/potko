@@ -68,8 +68,8 @@ export default function Details() {
   return (
     <Screen
       edges={['top', 'left', 'right']}
-      header={<AppHeader title={delivery ? 'Delivery details' : 'Car details'} back />}
-      footer={<Button title="Continue to menu" disabled={!valid} onPress={next} />}
+      header={<AppHeader title={delivery ? 'Delivery Details' : 'Car Details'} back />}
+      footer={<Button title="Continue to Menu" disabled={!valid} onPress={next} />}
     >
       <Txt size={22} weight={700}>
         {delivery ? 'Who is this for?' : 'Which car should we find?'}
@@ -83,7 +83,7 @@ export default function Details() {
           <>
             <TextField label="Customer name" required value={name} onChangeText={setName} placeholder="e.g. Rahul Mehta" autoCapitalize="words" maxLength={80} />
             <TextField label="Phone" value={phone} onChangeText={setPhone} placeholder="Optional" keyboardType="phone-pad" maxLength={20} />
-            <TextField label="Delivery address" value={address} onChangeText={setAddress} placeholder="Optional" autoCapitalize="sentences" maxLength={200} />
+            <TextField label="Delivery address" value={address} onChangeText={setAddress} placeholder="Optional" autoCapitalize="sentences" multiline maxLength={200} />
           </>
         ) : (
           <>

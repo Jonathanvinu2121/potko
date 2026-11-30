@@ -198,7 +198,7 @@ export default function DiningAreas() {
       <AreaSheet visible={editing !== undefined} area={editing?.id ? editing : null} floorId={editing?.floorId} onClose={() => setEditing(undefined)} onSaved={refresh} />
 
       <BottomSheet visible={!!floorForm} onClose={busy ? () => {} : () => setFloorForm(null)} title={floorForm?.id ? 'Rename Floor' : 'Add Floor'} footer={<Button title={floorForm?.id ? 'Save' : 'Add Floor'} disabled={!floorForm?.name?.trim()} loading={busy} onPress={saveFloor} />}>
-        <TextField label="Floor Name" required value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor, First Floor, Rooftop" autoCapitalize="words" maxLength={40} />
+        <TextField label="Floor Name" required value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor" autoCapitalize="words" maxLength={40} />
       </BottomSheet>
 
       <ActionSheet

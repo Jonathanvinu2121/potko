@@ -66,18 +66,23 @@ export default function ManagerLayout() {
         tabBarActiveTintColor: t.c.primary,
         tabBarInactiveTintColor: t.c.textSecondary,
         tabBarActiveBackgroundColor: t.c.primaryTint,
-        tabBarItemStyle: wide ? undefined : { borderRadius: t.radius.control, marginHorizontal: 2 },
+        // overflow: the library paints the active colour on an inner, square layer; clipping here
+        // keeps it rounded on Android as well as on the web.
+        tabBarItemStyle: wide ? undefined : { borderRadius: t.radius.control, marginHorizontal: 2, marginVertical: 4, overflow: 'hidden' },
         tabBarStyle: wide
           ? { minWidth: 230, paddingTop: 12, backgroundColor: t.c.card, borderRightColor: t.c.border, borderRightWidth: t.borderWidth }
           : {
-              height: 50 + Math.round(t.size(11) * 1.4) + insets.bottom,
+              height: 50 + Math.round(t.size(12) * 1.4) + insets.bottom,
               paddingTop: 6,
               paddingHorizontal: 4,
               backgroundColor: t.c.card,
               borderTopColor: t.c.border,
               borderTopWidth: t.borderWidth,
             },
-        tabBarLabelStyle: { fontFamily: fonts[600], fontSize: t.size(wide ? 14 : 11) },
+        // Labels follow the app's own text size (Small/Medium/Large) but not the phone's font setting:
+        // at 130% on a small phone "Payments" was cut to "Paymen…".
+        tabBarAllowFontScaling: false,
+        tabBarLabelStyle: { fontFamily: fonts[600], fontSize: t.size(wide ? 14 : 12) },
         tabBarBadgeStyle: { backgroundColor: t.c.error, color: t.c.onPrimary, fontFamily: fonts[700] },
         sceneStyle: { backgroundColor: t.c.background },
       }}
@@ -87,7 +92,8 @@ export default function ManagerLayout() {
       <Tabs.Screen
         name="payments"
         options={{
-          title: wide || width >= 400 ? 'Payments & Approvals' : 'Payments',
+          // The long name only beside the icon on a tablet's side bar; under a phone's icon it would be cut.
+          title: wide ? 'Payments & Approvals' : 'Payments',
           tabBarAccessibilityLabel: 'Payments and Approvals',
           tabBarIcon: icon('cash-register'),
           tabBarBadge: badge > 9 ? '9+' : badge > 0 ? badge : undefined,

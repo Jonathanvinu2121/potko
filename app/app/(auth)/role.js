@@ -15,6 +15,9 @@ import { Icon } from '../../src/components/Icon';
 import { Button } from '../../src/components/Button';
 
 // S1 Role select: tap one of four cards, then Continue.
+// One line on each card. A cashier has no card of their own: they work in the manager's workspace.
+const CARD_HINT = { admin: 'Owner, full access', manager: 'Managers and cashiers', chef: 'Kitchen screens', waiter: 'Orders and tables' };
+
 export default function RoleSelect() {
   const t = useTheme();
   const router = useRouter();
@@ -139,6 +142,9 @@ export default function RoleSelect() {
                 </Txt>
                 {active ? <Icon name="check-circle-outline" size={20} color="primary" /> : null}
               </View>
+              <Txt size={12} color="textSecondary" numberOfLines={2} style={{ marginTop: -6 }}>
+                {CARD_HINT[role.key]}
+              </Txt>
             </Pressable>
           );
         })}

@@ -145,7 +145,7 @@ export default function OrderDetail() {
         {/* What can be done now. Only what this order's state allows is offered. */}
         <View style={{ gap: 8 }}>
           {open && ready.length > 0 && manages ? (
-            <Button title={`Mark ${plural(ready.length, 'dish', 'dishes')} served`} icon="check-all" variant="secondary" loading={busy === 'serve'} onPress={() => act('serve', () => send('waiter.deliver', { itemIds: ready.map((i) => i.id) }), 'Marked served')} />
+            <Button title={`Mark Served (${ready.reduce((n, i) => n + i.qty, 0)})`} icon="check-all" variant="secondary" loading={busy === 'serve'} onPress={() => act('serve', () => send('waiter.deliver', { itemIds: ready.map((i) => i.id) }), 'Marked served')} />
           ) : null}
           {open && settled && !order.bill_requested_at && manages && order.pending_approvals.length === 0 ? (
             <Button title="Request Bill" icon="receipt-text-outline" variant="secondary" loading={busy === 'bill'} onPress={() => act('bill', () => send('bill.request', { orderId: order.id }), 'Added to the payment queue')} />

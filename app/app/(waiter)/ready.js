@@ -30,6 +30,8 @@ export default function Ready() {
   const readyIds = groups.flatMap((g) => g.items.map((i) => i.id));
   // A dish delivered from another screen may still be in the selection: only count what is still ready.
   const selected = picked.filter((id) => readyIds.includes(id));
+  // Counted in servings, like every other count of items (2× Spring Roll is 2 items).
+  const servings = (ids) => groups.flatMap((g) => g.items).filter((i) => ids.includes(i.id)).reduce((n, i) => n + i.qty, 0);
 
   const toggle = (id) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const setGroup = (items, on) =>
@@ -41,9 +43,10 @@ export default function Ready() {
   const deliver = async () => {
     setBusy(true);
     try {
-      const result = await send('waiter.deliver', { itemIds: selected });
+      const n = servings(selected);
+      await send('waiter.deliver', { itemIds: selected });
       setPicked([]);
-      toast(`${result.delivered} ${result.delivered === 1 ? 'item' : 'items'} delivered`, { tone: 'success' });
+      toast(`${n} ${n === 1 ? 'item' : 'items'} delivered`, { tone: 'success' });
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
     } finally {
@@ -55,11 +58,11 @@ export default function Ready() {
     <Screen
       scroll={groups.length > 0}
       edges={['top', 'left', 'right']}
-      header={<AppHeader title="Ready to deliver" />}
+      header={<AppHeader title="Ready to Deliver" />}
       footer={
         groups.length === 0 ? null : (
           <Button
-            title={selected.length === 0 ? 'Select items to deliver' : `Deliver selected (${selected.length})`}
+            title={selected.length === 0 ? 'Select Items to Deliver' : `Deliver Selected (${servings(selected)})`}
             disabled={selected.length === 0 || !online}
             loading={busy}
             onPress={deliver}
@@ -73,10 +76,10 @@ export default function Ready() {
         <View style={{ gap: 16 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 12, borderRadius: t.radius.control, backgroundColor: t.c.successTint }}>
             <Txt size={13} weight={700} color="successText" tabular>
-              {selected.length} selected
+              {servings(selected)} selected
             </Txt>
             <Txt size={13} weight={600} color="successText" tabular>
-              {readyIds.length} {readyIds.length === 1 ? 'item' : 'items'} ready
+              {servings(readyIds)} {servings(readyIds) === 1 ? 'item' : 'items'} ready
             </Txt>
           </View>
 
@@ -91,7 +94,7 @@ export default function Ready() {
                   <Txt size={12} color="textSecondary" tabular>
                     Order #{order.number}
                   </Txt>
-                  <Button title={allOn ? 'Clear' : 'Select all'} variant="link" onPress={() => setGroup(items, !allOn)} />
+                  <Button title={allOn ? 'Clear' : 'Select All'} variant="link" onPress={() => setGroup(items, !allOn)} />
                 </View>
                 {items.map((item) => {
                   const on = selected.includes(item.id);

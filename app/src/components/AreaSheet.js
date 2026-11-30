@@ -58,7 +58,7 @@ export function AreaSheet({ area, floorId, visible, onClose, onSaved }) {
       }
     >
       {floors.length > 1 ? <Choices label="Floor" required options={floors.map((f) => ({ value: f.id, label: f.name, icon: 'layers-outline' }))} value={form.floor_id} onChange={(floor_id) => set({ floor_id })} /> : null}
-      <TextField label="Area Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main Hall, Garden, Private Dining" autoCapitalize="words" maxLength={40} />
+      <TextField label="Area Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main Hall" autoCapitalize="words" maxLength={40} />
       <TextField label="Description (optional)" value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Main dining hall" autoCapitalize="sentences" maxLength={120} />
       <Choices label="Area Type" required options={AREA_KINDS} value={form.kind} onChange={(kind) => set({ kind })} />
       {area ? null : <NumberRow label="Number of tables (optional)" value={form.tables} min={0} max={60} onChange={(tables) => set({ tables })} unit="You can add or edit tables later" />}

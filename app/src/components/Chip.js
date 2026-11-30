@@ -13,7 +13,8 @@ const TONES = {
 
 // A fully rounded label. With onPress it becomes a choice chip; `selected` turns it orange.
 // A status chip always carries a label (and usually an icon), never colour alone.
-export function Chip({ label, tone = 'neutral', icon, selected, onPress, size = 13, style }) {
+// fixed: the label keeps the app's own text size and ignores the phone's font setting (for badges in tight rows).
+export function Chip({ label, tone = 'neutral', icon, selected, onPress, size = 13, style, fixed }) {
   const t = useTheme();
   const look = TONES[selected ? 'primary' : tone];
   const body = (
@@ -35,7 +36,7 @@ export function Chip({ label, tone = 'neutral', icon, selected, onPress, size = 
       ]}
     >
       {icon ? <Icon name={icon} size={t.size(size) + 2} color={look.fg} /> : null}
-      <Txt size={size} weight={600} color={look.fg}>
+      <Txt size={size} weight={600} color={look.fg} allowFontScaling={!fixed}>
         {label}
       </Txt>
     </View>

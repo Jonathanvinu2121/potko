@@ -195,7 +195,7 @@ export default function Login() {
         </View>
       ) : null}
 
-      <Button title="Sign in" onPress={submit} loading={busy} disabled={!!lockLeft} style={{ marginTop: 16 }} />
+      <Button title="Sign In" onPress={submit} loading={busy} disabled={!!lockLeft} style={{ marginTop: 16 }} />
 
       {slow ? (
         <Txt size={13} color="textSecondary" center style={{ marginTop: 12 }}>

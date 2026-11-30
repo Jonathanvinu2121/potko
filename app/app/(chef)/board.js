@@ -8,17 +8,16 @@ import { useNow } from '../../src/lib/useNow';
 import { kitchenStage, waitingItems, useKitchenOrders, useMyTerminals, useKitchenActions } from '../../src/lib/kitchen';
 import { Notice } from '../../src/components/Feedback';
 import { Screen } from '../../src/components/Screen';
-import { AppHeader } from '../../src/components/AppHeader';
+import { AppHeader, HeaderButton } from '../../src/components/AppHeader';
 import { Txt } from '../../src/components/Txt';
 import { EmptyState } from '../../src/components/EmptyState';
 import { Skeleton } from '../../src/components/Skeleton';
 import { KitchenTicket } from '../../src/components/KitchenTicket';
 import { DenySheet } from '../../src/components/DenySheet';
 import { toast } from '../../src/store/toast';
-import { Button } from '../../src/components/Button';
 
 const TABS = [
-  { key: 'new', label: 'New orders', empty: { icon: 'bell-outline', title: 'No new orders', text: 'New orders from the waiters appear here straight away.' } },
+  { key: 'new', label: 'New Orders', empty: { icon: 'bell-outline', title: 'No new orders', text: 'New orders from the waiters appear here straight away.' } },
   { key: 'preparing', label: 'Preparing', empty: { icon: 'pot-steam-outline', title: 'Nothing cooking', text: 'Orders you accept move here.' } },
   { key: 'done', label: 'Done', empty: { icon: 'check-all', title: 'Nothing finished yet', text: 'Orders you finish during this service are listed here.' } },
 ];
@@ -63,7 +62,7 @@ export default function Board() {
   const cardWidth = width ? Math.floor((width - gap * (columns - 1)) / columns) : 0;
 
   return (
-    <Screen header={<AppHeader title="Kitchen" subtitle={stations || undefined} right={<Button title="My dishes" icon="silverware-fork-knife" variant="secondary" onPress={() => router.push('/dishes')} />} />}>
+    <Screen header={<AppHeader title="Kitchen" subtitle={stations || undefined} right={<HeaderButton title="My Dishes" icon="silverware-fork-knife" onPress={() => router.push('/dishes')} />} />}>
       {synced && mine.length === 0 ? (
         <View style={{ marginBottom: 12 }}>
           <Notice tone="warning" icon="alert-outline" title="No kitchen assigned" text="A manager has to assign you to a kitchen (More, Kitchens) before tickets appear here." />
@@ -88,25 +87,28 @@ export default function Board() {
               accessibilityRole="tab"
               aria-selected={selected}
               accessibilityLabel={`${item.label} ${count}`}
+              // Each tab is as wide as its words, and the spare room is shared: equal thirds cut
+              // "New Orders" to "New Orde…" on a 360 dp phone while "Done" had room to spare.
               style={({ pressed }) => ({
-                flex: 1,
+                flexGrow: 1,
+                flexBasis: 'auto',
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 4,
                 minHeight: t.d.control,
-                paddingHorizontal: 2,
+                paddingHorizontal: 6,
                 borderRadius: t.radius.control,
                 borderWidth: selected || calling ? 2 : t.borderWidth,
                 borderColor: selected || calling ? t.c.primary : t.c.border,
                 backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card,
               })}
             >
-              <Txt size={13} weight={600} color={selected || calling ? 'primary' : 'text'} numberOfLines={1} style={{ flexShrink: 1 }}>
+              <Txt size={13} weight={600} color={selected || calling ? 'primary' : 'text'} numberOfLines={1} allowFontScaling={false} style={{ flexShrink: 1 }}>
                 {item.label}
               </Txt>
               <View style={{ minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: t.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: calling ? t.c.primary : selected ? t.c.card : t.c.pressed }}>
-                <Txt size={12} weight={700} color={calling ? 'onPrimary' : selected ? 'primary' : 'textSecondary'} tabular>
+                <Txt size={12} weight={700} color={calling ? 'onPrimary' : selected ? 'primary' : 'textSecondary'} tabular allowFontScaling={false}>
                   {count}
                 </Txt>
               </View>

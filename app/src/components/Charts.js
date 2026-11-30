@@ -1,4 +1,5 @@
 // Phone-sized charts drawn with plain views: vertical bars for a trend, horizontal bars for a ranking.
+import { useRef } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useTheme } from '../theme';
 import { Txt } from './Txt';
@@ -7,6 +8,7 @@ import { Txt } from './Txt';
 // when there are more bars than fit. The largest value is written above its bar.
 export function Bars({ data, format = (v) => String(v), height = 130, tone = 'primary' }) {
   const t = useTheme();
+  const scroller = useRef(null);
   const max = Math.max(1, ...data.map((d) => d.value));
   const peak = data.reduce((best, d, i) => (d.value > (data[best]?.value ?? -1) ? i : best), 0);
   const wide = data.length > 12;
@@ -21,12 +23,12 @@ export function Bars({ data, format = (v) => String(v), height = 130, tone = 'pr
         return (
           <View key={`${d.label}-${i}`} accessibilityLabel={`${d.hint ?? d.label}: ${format(d.value)}`} style={{ flex: wide ? undefined : 1, width: barWidth, alignItems: 'center', gap: 4 }}>
             <View style={{ width: 84, alignSelf: edge, alignItems: edge }}>
-              <Txt size={10} weight={700} color={i === peak && d.value > 0 ? 'text' : 'card'} numberOfLines={1} tabular>
+              <Txt size={11} weight={700} color={i === peak && d.value > 0 ? 'text' : 'card'} numberOfLines={1} tabular>
                 {i === peak && d.value > 0 ? format(d.value) : ' '}
               </Txt>
             </View>
             <View style={{ width: '100%', maxWidth: 34, height: h, borderRadius: 5, backgroundColor: d.value > 0 ? t.c[i === peak ? tone : `${tone}Tint`] ?? t.c.primaryTint : t.c.border }} />
-            <Txt size={10} color="textSecondary" numberOfLines={1} tabular>
+            <Txt size={11} color="textSecondary" numberOfLines={1} tabular>
               {d.label}
             </Txt>
           </View>
@@ -36,7 +38,9 @@ export function Bars({ data, format = (v) => String(v), height = 130, tone = 'pr
   );
   if (!wide) return body;
   return (
-    <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}>
+    // Opens at the latest bar (this hour, today): the newest numbers are the ones looked for, and
+    // a late-night service would otherwise sit out of sight at the far end.
+    <ScrollView ref={scroller} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
       {body}
     </ScrollView>
   );

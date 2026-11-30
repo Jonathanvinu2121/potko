@@ -1,7 +1,8 @@
 import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme';
 import { minutesSince } from '../lib/useNow';
-import { kitchenLabel, kotLabel, isWaiting, newItems, acceptedItems, cookingItems, liveItems, progress } from '../lib/kitchen';
+import { plural } from '../lib/format';
+import { kitchenLabel, kotLabel, isWaiting, newItems, acceptedItems, cookingItems, liveItems, progress, servings } from '../lib/kitchen';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
 import { Chip } from './Chip';
@@ -67,8 +68,8 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
   const blocked = !!busy || !online;
   const begun = cooking.length > 0 || ready > 0; // part of this ticket is already cooking or ready
   const state =
-    fresh.length > 0 ? (begun || accepted.length > 0 ? `${fresh.length} more to accept` : 'New')
-    : accepted.length > 0 ? (begun ? `${accepted.length} more to start` : 'Accepted')
+    fresh.length > 0 ? (begun || accepted.length > 0 ? `${servings(fresh)} more to accept` : 'New')
+    : accepted.length > 0 ? (begun ? `${servings(accepted)} more to start` : 'Accepted')
     : done ? 'All ready' : `${ready} of ${total} ready`;
 
   return (
@@ -88,14 +89,14 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${kitchenLabel(order)}, order ${order.number}, ${state}, ${minutes} minutes. Open ticket`}
+        accessibilityLabel={`${kitchenLabel(order)}, order ${order.number}, ${state}, ${plural(minutes, 'minute')}. Open ticket`}
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, opacity: pressed ? 0.7 : 1 })}
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Txt size={20} weight={700} numberOfLines={1}>
             {kitchenLabel(order)}
           </Txt>
-          <Txt size={13} weight={600} color="textSecondary" tabular numberOfLines={1}>
+          <Txt size={13} weight={600} color="textSecondary" tabular numberOfLines={2}>
             #{order.number}
             {kotLabel(order) ? ` · ${kotLabel(order)}` : ''} · {state}
           </Txt>
@@ -136,10 +137,10 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
       ) : accepted.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button title="Deny" variant="secondary" disabled={blocked} onPress={onDeny} style={{ flex: 1 }} />
-          <Button title="Start preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={blocked && busy !== `${order.id}:start`} onPress={onStart} style={{ flex: 2 }} />
+          <Button title="Start Preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={blocked && busy !== `${order.id}:start`} onPress={onStart} style={{ flex: 2 }} />
         </View>
       ) : cooking.length > 1 ? (
-        <Button title="All ready" variant="secondary" icon="check-all" loading={busy === `${order.id}:all`} disabled={blocked && busy !== `${order.id}:all`} onPress={onAllReady} />
+        <Button title="All Ready" variant="secondary" icon="check-all" loading={busy === `${order.id}:all`} disabled={blocked && busy !== `${order.id}:all`} onPress={onAllReady} />
       ) : null}
     </View>
   );

@@ -85,7 +85,7 @@ export default function PosDevices() {
           <FormSection title="Payment methods" text="The ways a bill can be paid. Staff confirm each payment themselves; a reference number can be noted.">
             <Card style={{ gap: 0 }}>
               {['cash', 'upi', 'card', 'paytm', 'phonepe', 'other'].map((key) => (
-                <Check key={key} label={METHODS[key].label} checked={form.methods.includes(key)} onChange={(on) => set({ methods: on ? [...form.methods, key] : form.methods.filter((m) => m !== key) })} />
+                <Check key={key} label={METHODS[key].label} checked={form.methods.includes(key)} disabled={!editable} onChange={(on) => set({ methods: on ? [...form.methods, key] : form.methods.filter((m) => m !== key) })} />
               ))}
             </Card>
             <TextField label="UPI ID shown when collecting by UPI (optional)" value={form.upi_id} onChangeText={(upi_id) => set({ upi_id })} placeholder="e.g. restaurant@upi" maxLength={80} editable={editable} />
@@ -94,9 +94,9 @@ export default function PosDevices() {
           <FormSection title="Tax and billing" text="Used for new orders from now on. Bills already made keep the tax they were made with. A dish can have its own rate under Menu.">
             <TextField label="GST rate (%)" required value={form.rate} onChangeText={(rate) => set({ rate: decimal(rate) })} keyboardType="decimal-pad" maxLength={5} error={!inRange(form.rate, 100)} editable={editable} />
             <Choices label="Menu prices" options={TAX_MODES} value={form.mode} onChange={(mode) => set({ mode })} columns={1} />
-            <SwitchRow title="Show as CGST + SGST" text={inRange(form.rate, 100) ? `The bill shows CGST ${half}% and SGST ${half}% instead of one tax line` : 'The bill shows two equal halves instead of one tax line'} value={form.split} onChange={(split) => set({ split })} />
+            <SwitchRow title="Show as CGST + SGST" text={inRange(form.rate, 100) ? `The bill shows CGST ${half}% and SGST ${half}% instead of one tax line` : 'The bill shows two equal halves instead of one tax line'} value={form.split} disabled={!editable} onChange={(split) => set({ split })} />
             <TextField label="Service charge on dine-in bills (%)" value={form.service} onChangeText={(service) => set({ service: decimal(service) })} keyboardType="decimal-pad" maxLength={5} error={!inRange(form.service, 30)} editable={editable} />
-            <SwitchRow title="Round the bill to the nearest rupee" text="The difference is shown on the bill as Round off" value={form.round_off} onChange={(round_off) => set({ round_off })} />
+            <SwitchRow title="Round the bill to the nearest rupee" text="The difference is shown on the bill as Round off" value={form.round_off} disabled={!editable} onChange={(round_off) => set({ round_off })} />
             <Notice icon="scale-balance" text="Check your tax rate, GSTIN and what is printed on bills with your accountant before real use." />
           </FormSection>
         </View>

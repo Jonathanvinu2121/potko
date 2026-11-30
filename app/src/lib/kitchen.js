@@ -73,9 +73,12 @@ export function kitchenStage(order) {
 }
 
 // "1 of 3 ready"
+// Counted in servings (2× Butter Naan is 2), like every other count of items in the app.
+export const servings = (items) => items.reduce((n, i) => n + (Number(i.qty) || 1), 0);
+
 export function progress(order) {
   const live = liveItems(order);
-  return { ready: live.filter((i) => i.status === 'ready' || i.status === 'delivered').length, total: live.length };
+  return { ready: servings(live.filter((i) => i.status === 'ready' || i.status === 'delivered')), total: servings(live) };
 }
 
 // The chef's actions, the same from the board and from an open ticket. Each one tells the server,

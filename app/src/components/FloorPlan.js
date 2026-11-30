@@ -25,8 +25,13 @@ export function autoPlace(tables) {
   return tables.map((t) => (placed.has(t.id) ? { ...t, pos_x: placed.get(t.id).x, pos_y: placed.get(t.id).y, unplaced: true } : t));
 }
 
-function tileSize(table) {
-  const side = SIDE[table.size] ?? SIDE.medium;
+// The plan is a scale drawing: places are fractions of its width and height, so the tables are drawn
+// to the same scale (sized for the plan on a 390-wide phone), or they would collide on a smaller one.
+const PLAN_WIDTH = 358;
+const planScale = (width) => (width > 0 ? Math.max(0.75, Math.min(1.3, width / PLAN_WIDTH)) : 1);
+
+function tileSize(table, scale = 1) {
+  const side = Math.round((SIDE[table.size] ?? SIDE.medium) * scale);
   return table.shape === 'rectangle' || table.shape === 'booth' ? { w: Math.round(side * 1.45), h: side } : { w: side, h: side };
 }
 
@@ -86,7 +91,7 @@ export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove,
 
 function Tile({ table, parts, lead, box, now, editable, selected, showAmount, onPress, onLongPress, onMove }) {
   const t = useTheme();
-  const size = tileSize(table);
+  const size = tileSize(table, planScale(box.w));
   const [drag, setDrag] = useState(null); // { dx, dy } while a finger is moving the tile
   const live = useRef({});
   live.current = { table, box, size, onMove, onPress };
@@ -121,7 +126,7 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
     ? parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, label: p.label, short: `.${partNumber(p.label)}` }))
     : [{ key: table.id, seats: table.seats, status: shown.status, label: table.label, short: table.label }];
   const left = Math.max(0, Math.min(box.w - size.w, table.pos_x * box.w - size.w / 2)) + (drag?.dx ?? 0);
-  const top = Math.max(0, Math.min(box.h - size.h - 14, table.pos_y * box.h - size.h / 2)) + (drag?.dy ?? 0);
+  const top = Math.max(0, Math.min(box.h - size.h - 8, table.pos_y * box.h - size.h / 2)) + (drag?.dy ?? 0);
   const minutes = !split && shown.order_created_at ? minutesSince(shown.order_created_at, now) : null;
   const caption = editable || split ? null : [minutes === null ? null : elapsed(minutes), showAmount && !lead && shown.order_total > 0 ? money(shown.order_total) : null].filter(Boolean).join(' · ');
   const said = split
@@ -136,10 +141,13 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
           <Icon name="link-variant" size={12} color="textSecondary" />
         </View>
       ) : null}
+      {/* Time and amount sit on the table's lower edge, inside its own footprint, never under the next table. */}
       {caption ? (
-        <Txt size={10} weight={600} color="textSecondary" tabular numberOfLines={1} style={{ marginTop: 2 }}>
-          {caption}
-        </Txt>
+        <View style={{ position: 'absolute', bottom: -8, alignSelf: 'center', paddingHorizontal: 6, borderRadius: t.radius.pill, backgroundColor: t.c.card, borderWidth: t.borderWidth, borderColor: t.c.border }}>
+          <Txt size={11} weight={600} color="textSecondary" tabular numberOfLines={1} allowFontScaling={false}>
+            {caption}
+          </Txt>
+        </View>
       ) : null}
     </View>
   );

@@ -38,10 +38,12 @@ export function Success({ title, text, children, tone = 'success' }) {
 export function ListState({ loading, error, empty, onRetry, icon, title, text, rows = 3, rowHeight = 64 }) {
   const t = useTheme();
   if (error) {
+    // Not allowed is not a connection problem: a lock, and no Try Again (it would fail the same way).
+    const denied = /permission|not allowed|cannot do this/i.test(String(error));
     return (
       <View style={{ gap: 12 }}>
-        <EmptyState icon="wifi-off" title="Couldn’t load this" text={error} />
-        {onRetry ? <Button title="Try again" variant="secondary" onPress={onRetry} /> : null}
+        <EmptyState icon={denied ? 'lock-outline' : 'wifi-off'} title={denied ? 'Not available to you' : 'Couldn’t load this'} text={error} />
+        {onRetry && !denied ? <Button title="Try Again" variant="secondary" onPress={onRetry} /> : null}
       </View>
     );
   }

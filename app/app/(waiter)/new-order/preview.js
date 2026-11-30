@@ -83,11 +83,13 @@ export default function Preview() {
         draft.clientId // the same id on a retry, so the kitchen never gets the order twice
       );
       // Only now, with the server's answer in hand, is success shown.
+      // The green banner says so here; the same news follows the waiter to the New Order page as a
+      // toast, shown only after the move so the two never sit on screen together.
       setSent(order);
-      toast(`Sent to kitchen · Order #${order.number}`, { tone: 'success' });
       setTimeout(() => {
         useDraft.getState().clear();
         router.dismissAll(); // back to the New Order page, ready for the next order
+        toast(`Sent to kitchen · Order #${order.number} · ${orderLabel(order)}`, { tone: 'success' });
       }, 1500);
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
@@ -109,7 +111,7 @@ export default function Preview() {
   return (
     <Screen
       edges={['top', 'left', 'right']}
-      header={<AppHeader title={adding ? 'Review added items' : 'Review order'} back={!sent} />}
+      header={<AppHeader title={adding ? 'Review Added Items' : 'Review Order'} back={!sent} />}
       footer={
         sent ? (
           <View
@@ -265,7 +267,7 @@ export default function Preview() {
         })}
 
         {sent ? null : (
-          <Button title="+ Add more items" variant="secondary" disabled={sending} onPress={() => router.back()} />
+          <Button title="+ Add More Items" variant="secondary" disabled={sending} onPress={() => router.back()} />
         )}
 
         {lines.length === 0 ? (

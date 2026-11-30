@@ -59,6 +59,9 @@ export default function AreaDetail() {
   const area = areas.find((a) => a.id === id);
   // Parts of a split table (T4.1) belong to service, not to the set-up.
   const tables = allTables.filter((x) => x.area_id === id && !x.parent_table_id);
+  // The plan also gets the parts of split tables, so a split table is drawn cut into its parts
+  // (with their states), as on the Tables screen, and never looks free while a part has guests.
+  const withParts = allTables.filter((x) => x.area_id === id);
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
   if (!area) {
@@ -191,14 +194,14 @@ export default function AreaDetail() {
             </>
           ) : (
             <>
-              <FloorPlan tables={tables} now={now} onPress={(table) => setMenu(table)} showAmount={false} />
+              <FloorPlan tables={withParts} now={now} onPress={(table) => setMenu(table)} showAmount={false} />
               <FloorLegend />
               {tables.some((x) => x.pos_x == null) ? <Notice text="Some tables have no place on the layout yet and were lined up for you. Tap Edit Layout to arrange them." /> : null}
             </>
           )
         ) : (
           <>
-            <SearchField value={query} onChangeText={setQuery} placeholder="Search table (e.g. T1, VIP, Booth)" />
+            <SearchField value={query} onChangeText={setQuery} placeholder="Search tables, e.g. T1" />
             <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {FILTERS.map((f) => (
                 <Chip key={f.key} label={`${f.label} ${f.key === 'all' ? tables.length : tables.filter((x) => (f.key === 'active' ? x.active : !x.active)).length}`} selected={filter === f.key} onPress={() => setFilter(f.key)} />

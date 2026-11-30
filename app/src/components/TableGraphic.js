@@ -105,7 +105,7 @@ export function TableGraphic({ width, height, shape = 'square', pieces, linked, 
               }}
             >
               {linked && index > 0 && share >= 48 ? <Icon name="link-variant" size={12} color="textSecondary" /> : null}
-              <Txt size={share < 40 ? Math.min(labelSize, 12) : labelSize} weight={700} tabular numberOfLines={1}>
+              <Txt size={share < 40 ? Math.min(labelSize, 12) : labelSize} weight={700} tabular numberOfLines={1} allowFontScaling={false}>
                 {share < 46 ? piece.short : piece.label}
               </Txt>
             </View>

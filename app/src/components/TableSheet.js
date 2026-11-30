@@ -96,7 +96,7 @@ export function TableSheet({ table, onClose, paths }) {
             title="Split Table"
             subtitle={
               isPart
-                ? `${table.parent_label} is in ${plural(siblings.length, 'part')}: change the split`
+                ? `${tableName(table.parent_label)} is in ${plural(siblings.length, 'part')}: change the split`
                 : table.seats < 2
                   ? 'This table has one seat'
                   : full
@@ -112,14 +112,14 @@ export function TableSheet({ table, onClose, paths }) {
             icon="call-merge"
             tone="primary"
             title="Merge Table"
-            subtitle={paid ? 'A paid bill cannot be merged' : isPart ? `Make ${table.parent_label} one table again` : 'Merge with adjacent tables'}
+            subtitle={paid ? 'A paid bill cannot be merged' : isPart ? `Make ${tableName(table.parent_label)} one table again` : 'Merge with adjacent tables'}
             disabled={paid || (isPart && siblings.length < 2)}
             onPress={() => go(paths.merge(table.id))}
           />
         ) : null}
         {mayAct && hasOrder ? <ActionRow icon="swap-horizontal" tone="primary" title="Transfer Table" subtitle="Move to another table" onPress={() => go(paths.transfer(table.order_id))} /> : null}
         {mayAct && joined.length > 0 ? (
-          <ActionRow icon="link-variant-off" title="Separate Tables" subtitle={`Free ${joined.map((j) => j.label).join(', ')}; the order stays on ${table.label}`} chevron={false} disabled={busy} onPress={separate} />
+          <ActionRow icon="link-variant-off" title="Separate Tables" subtitle={`Free ${joined.map((j) => tableName(j.label)).join(', ')}; the order stays on ${tableName(table.label)}`} chevron={false} disabled={busy} onPress={separate} />
         ) : null}
         {mayAct && paid && mayClose ? <ActionRow icon="check-circle-outline" tone="success" title="Close Table" subtitle="The guests have left: free the table" chevron={false} disabled={busy} onPress={closeTable} /> : null}
       </View>

@@ -5,7 +5,7 @@ import { useTheme } from '../theme';
 import { useLive } from '../store/live';
 import { send } from '../lib/ws';
 import { toast } from '../store/toast';
-import { plural } from '../lib/format';
+import { plural, tableName } from '../lib/format';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
 import { Txt } from '../components/Txt';
@@ -171,7 +171,7 @@ export function SplitTable({ tableId, orderPath, onSeat }) {
     const made = (result.parts || []).map((p) => tables.find((x) => x.id === p.table_id) ?? { id: p.table_id, label: p.table_label, seats: p.seats, order_id: p.order_id ?? null });
     return (
       <Screen header={<AppHeader title="Split Table" />} footer={<Button title="Done" onPress={() => router.back()} />}>
-        <Success title="Table Split Successfully!" text={`Table ${parent.label} has been split into ${plural(made.length, 'table')}.`}>
+        <Success title="Table Split Successfully!" text={`${tableName(parent.label)} has been split into ${plural(made.length, 'table')}.`}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignSelf: 'stretch' }}>
             {made.map((part) => (
               <Box key={part.id} style={{ flex: 1, minWidth: 130, alignItems: 'center' }}>
@@ -272,7 +272,7 @@ export function SplitTable({ tableId, orderPath, onSeat }) {
       <View style={{ gap: 16 }}>
         <View style={{ gap: 2 }}>
           <Txt size={20} weight={700}>
-            Table {parent.label}
+            {tableName(parent.label)}
           </Txt>
           <Txt size={14} color="textSecondary">
             Capacity: {plural(parent.seats, 'seat')}
@@ -290,7 +290,7 @@ export function SplitTable({ tableId, orderPath, onSeat }) {
           </View>
         ) : null}
         {full ? (
-          <Notice tone="warning" icon="account-group-outline" title="No free seats to split off" text={`The ${plural(party, 'guest')} at ${parent.label} fill all ${plural(parent.seats, 'seat')}. A table can be split only when some of its seats are free.`} />
+          <Notice tone="warning" icon="account-group-outline" title="No free seats to split off" text={`The ${plural(party, 'guest')} at ${tableName(parent.label)} fill all ${plural(parent.seats, 'seat')}. A table can be split only when some of its seats are free.`} />
         ) : (
           <>
             <Txt size={15} weight={600}>
@@ -358,7 +358,7 @@ export function SplitTable({ tableId, orderPath, onSeat }) {
             full
               ? 'Move the party to a bigger table, or free a seat first.'
               : party > 0
-                ? `The ${plural(party, 'guest')} stay together on ${parent.label}.1. The ${plural(parent.seats - party, 'free seat')} can make ${plan.most === 2 ? 'one more table' : `up to ${plan.most - 1} more tables`}.`
+                ? `The ${plural(party, 'guest')} stay together on ${tableName(`${parent.label}.1`)}. The ${plural(parent.seats - party, 'free seat')} can make ${plan.most === 2 ? 'one more table' : `up to ${plan.most - 1} more tables`}.`
                 : again
                   ? 'Tables with guests keep at least their seats; the free seats can be shared out again.'
                   : `You can split up to ${plural(plan.most, 'table')} based on the table capacity (${parent.seats}).`

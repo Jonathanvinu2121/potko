@@ -76,6 +76,9 @@ export default function OrderStatus() {
   }
 
   const ready = itemsWith(order, 'ready');
+  // Counted in servings, like every other count of items (2× Spring Roll is 2 items).
+  const servings = (items) => items.reduce((n, i) => n + i.qty, 0);
+  const readyQty = servings(ready);
   const unavailable = itemsWith(order, 'unavailable');
   const preparing = itemsWith(order, 'preparing');
   const waiting = itemsWith(order, 'accepted', 'sent');
@@ -100,7 +103,7 @@ export default function OrderStatus() {
 
   const deliver = () =>
     run('deliver', 'waiter.deliver', { itemIds: ready.map((i) => i.id) }, (r) =>
-      toast(`${r.delivered} ${r.delivered === 1 ? 'item' : 'items'} delivered`, { tone: 'success' })
+      toast(`${readyQty} ${readyQty === 1 ? 'item' : 'items'} delivered`, { tone: 'success' })
     );
 
   const addMore = (replaces = null) => {
@@ -211,7 +214,7 @@ export default function OrderStatus() {
           ) : null}
           {!paidBill && item.status === 'unavailable' ? (
             <>
-              <Button title="Replace item" variant="secondary" disabled={!!busy || !online} onPress={() => addMore(item)} />
+              <Button title="Replace Item" variant="secondary" disabled={!!busy || !online} onPress={() => addMore(item)} />
               <Button title="Remove" variant="secondary" disabled={!!busy || !online} onPress={() => setRemoving(item)} />
             </>
           ) : null}
@@ -219,7 +222,7 @@ export default function OrderStatus() {
             asked ? (
               <Chip label={`${item.status === 'delivered' ? 'Void' : 'Cancel'} requested · waiting for manager`} icon="shield-account-outline" tone="warning" />
             ) : (
-              <Button title={`Request ${item.status === 'delivered' ? 'void' : 'cancel'} (needs manager)`} variant="link" disabled={!!busy || !online} onPress={() => setCancelling(item)} />
+              <Button title={`Request ${item.status === 'delivered' ? 'Void' : 'Cancel'}`} variant="link" disabled={!!busy || !online} onPress={() => setCancelling(item)} />
             )
           ) : null}
         </View>
@@ -264,7 +267,7 @@ export default function OrderStatus() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button title="Add Items" icon="plus-circle-outline" variant="secondary" disabled={!!busy || !online} onPress={() => addMore()} style={{ flex: 1 }} />
               {ready.length > 0 ? (
-                <Button title={`Deliver ready (${ready.length})`} loading={busy === 'deliver'} disabled={!online} onPress={deliver} style={{ flex: 1.2 }} />
+                <Button title={`Deliver Ready (${readyQty})`} loading={busy === 'deliver'} disabled={!online} onPress={deliver} style={{ flex: 1.2 }} />
               ) : settled && seesBills ? (
                 <Button title="Bill & Payment" icon="receipt-text-outline" disabled={!!busy || !online} onPress={openBill} style={{ flex: 1.2 }} />
               ) : settled && canClose ? (
@@ -286,7 +289,7 @@ export default function OrderStatus() {
           <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: t.radius.control, backgroundColor: t.c.successTint }}>
             <Icon name="bell-ring-outline" color="successText" />
             <Txt weight={700} color="successText">
-              {ready.length} {ready.length === 1 ? 'item' : 'items'} ready to deliver
+              {readyQty} {readyQty === 1 ? 'item' : 'items'} ready to deliver
             </Txt>
           </View>
         ) : null}
@@ -308,7 +311,7 @@ export default function OrderStatus() {
         {group('Unavailable', unavailable)}
         {group('Ready', ready)}
         {group('Preparing', preparing)}
-        {group('Sent to kitchen', waiting)}
+        {group('Sent to Kitchen', waiting)}
 
         {delivered.length + cancelled.length > 0 ? (
           <View style={{ gap: 8 }}>
@@ -316,7 +319,7 @@ export default function OrderStatus() {
               onPress={() => setShowDelivered((v) => !v)}
               accessibilityRole="button"
               aria-expanded={showDelivered}
-              accessibilityLabel={`Delivered ${delivered.length}`}
+              accessibilityLabel={`Delivered ${servings(delivered)}${cancelled.length ? `, cancelled ${servings(cancelled)}` : ''}, ${showDelivered ? 'hide' : 'show'}`}
               style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -331,7 +334,7 @@ export default function OrderStatus() {
             >
               <Icon name="check-all" color="successText" />
               <Txt weight={700} style={{ flex: 1 }}>
-                Delivered ({delivered.length}){cancelled.length ? ` · Cancelled (${cancelled.length})` : ''}
+                Delivered ({servings(delivered)}){cancelled.length ? ` · Cancelled (${servings(cancelled)})` : ''}
               </Txt>
               <Icon name={showDelivered ? 'chevron-up' : 'chevron-down'} color="textSecondary" />
             </Pressable>

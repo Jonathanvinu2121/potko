@@ -8,7 +8,10 @@ import { toast } from '../store/toast';
 import { tableAllowed } from '../lib/access';
 import { groupLabel } from '../lib/units';
 import { usePrices } from '../lib/prices';
-import { money, plural } from '../lib/format';
+import { money, plural, tableName } from '../lib/format';
+
+// 'T1 + T2' -> 'Table 1 + Table 2': the words a guest would use, never 'Table T1'.
+const names = (label) => String(label).split(' + ').map(tableName).join(' + ');
 import { itemCount } from '../lib/orders';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
@@ -57,7 +60,7 @@ export function TransferTable({ orderId, orderPath }) {
           </View>
         }
       >
-        <Success title="Table Transferred Successfully!" text={`Table ${result.from} has been moved to Table ${result.to}.`}>
+        <Success title="Table Transferred Successfully!" text={`${names(result.from)} has been moved to ${names(result.to)}.`}>
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
             <View style={{ flex: 1 }}>
               <Txt size={18} weight={700}>
@@ -149,7 +152,7 @@ export function TransferTable({ orderId, orderPath }) {
               </Txt>
             </Card>
           </View>
-          <Notice text={`All order history, items and payment details will be moved to Table ${groupLabel(chosen)}. The kitchen is told at once.`} />
+          <Notice text={`All order history, items and payment details will be moved to ${names(groupLabel(chosen))}. The kitchen is told at once.`} />
         </View>
       </Screen>
     );

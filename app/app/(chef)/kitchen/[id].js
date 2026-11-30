@@ -5,7 +5,7 @@ import { useTheme } from '../../../src/theme';
 import { useLive } from '../../../src/store/live';
 import { useConnection } from '../../../src/lib/ws';
 import { useNow } from '../../../src/lib/useNow';
-import { kitchenLabel, kitchenStage, progress, kotLabel, waitingItems, newItems, acceptedItems, cookingItems, useKitchenOrder, useKitchenActions } from '../../../src/lib/kitchen';
+import { kitchenLabel, kitchenStage, progress, servings, kotLabel, waitingItems, newItems, acceptedItems, cookingItems, useKitchenOrder, useKitchenActions } from '../../../src/lib/kitchen';
 import { toast } from '../../../src/store/toast';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
@@ -88,9 +88,9 @@ export default function KitchenOrder() {
   };
 
   const strip = {
-    new: { text: cooking.length || ready || accepted.length ? `${fresh.length} more to accept` : 'New · waiting to be accepted', icon: 'bell-outline', tone: 'primary' },
+    new: { text: cooking.length || ready || accepted.length ? `${servings(fresh)} more to accept` : 'New · waiting to be accepted', icon: 'bell-outline', tone: 'primary' },
     accepted: { text: 'Accepted · not started yet', icon: 'check', tone: 'primary' },
-    preparing: { text: accepted.length ? `Preparing · ${accepted.length} more to start` : 'Preparing', icon: 'pot-steam-outline', tone: 'primary' },
+    preparing: { text: accepted.length ? `Preparing · ${servings(accepted)} more to start` : 'Preparing', icon: 'pot-steam-outline', tone: 'primary' },
     done: { text: 'All ready · the waiter has been told', icon: 'check-circle-outline', tone: 'successText' },
   }[stage] ?? { text: 'Nothing to cook · every item was denied or removed', icon: 'close-circle-outline', tone: 'error' };
 
@@ -106,8 +106,8 @@ export default function KitchenOrder() {
   const footer =
     fresh.length > 0 ? (
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title="Deny items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
-        <Button title="Accept order" icon="check" loading={busy === `${order.id}:accept`} disabled={!online || (!!busy && busy !== `${order.id}:accept`)} onPress={accept} style={{ flex: 1.6 }} />
+        <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
+        <Button title="Accept Order" icon="check" loading={busy === `${order.id}:accept`} disabled={!online || (!!busy && busy !== `${order.id}:accept`)} onPress={accept} style={{ flex: 1.6 }} />
       </View>
     ) : accepted.length > 0 ? (
       <View style={{ gap: 8 }}>
@@ -115,14 +115,14 @@ export default function KitchenOrder() {
           The waiter can’t change these dishes once you start.
         </Txt>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Deny items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
-          <Button title="Start preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={{ flex: 1.6 }} />
+          <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
+          <Button title="Start Preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={{ flex: 1.6 }} />
         </View>
       </View>
     ) : stage === 'preparing' ? (
-      <Button title="Mark all ready" icon="check-all" loading={busy === `${order.id}:all`} disabled={!online || (!!busy && busy !== `${order.id}:all`)} onPress={allReady} />
+      <Button title="Mark All Ready" icon="check-all" loading={busy === `${order.id}:all`} disabled={!online || (!!busy && busy !== `${order.id}:all`)} onPress={allReady} />
     ) : (
-      <Button title="Back to board" variant={stage === 'done' ? 'success' : 'secondary'} icon="arrow-left" onPress={toBoard} />
+      <Button title="Back to Board" variant={stage === 'done' ? 'success' : 'secondary'} icon="arrow-left" onPress={toBoard} />
     );
 
   return (

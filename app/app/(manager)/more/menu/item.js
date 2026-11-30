@@ -26,7 +26,7 @@ const STEPS = [
   { value: 'portions', label: 'Portions' },
   { value: 'addons', label: 'Add-ons' },
   { value: 'pairs', label: 'Goes Well With' },
-  { value: 'terminals', label: 'Terminals' },
+  { value: 'terminals', label: 'Kitchens' },
 ];
 // The same rule as the server and the menu file.
 const CODE = /^[A-Z0-9_-]{1,12}$/;
@@ -236,12 +236,12 @@ export default function ItemForm() {
             <PictureField imageId={form.image_id} onChange={(image_id) => set({ image_id })} icon="food-outline" label="Add Image (Optional)" hint="Tap to upload or select image. JPG or PNG." />
             <TextField label="Item Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Classic Burger" autoCapitalize="words" maxLength={80} />
             <View style={{ gap: 4 }}>
-              <TextField label="Item ID" value={form.code} onChangeText={(value) => set({ code: value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="e.g. ITM-001 (made for you if empty)" autoCapitalize="characters" maxLength={12} editable={codeEditable} />
+              <TextField label="Item ID" value={form.code} onChangeText={(value) => set({ code: value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="Made for you if empty" autoCapitalize="characters" maxLength={12} editable={codeEditable} />
               <Txt size={12} color="textSecondary">
                 {codeEditable ? 'Used in the menu file and in Goes Well With. 1 to 12 letters, digits, hyphens or underscores.' : 'Only an admin can change an Item ID.'}
               </Txt>
             </View>
-            <TextField label="Description (Optional)" value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Juicy grilled patty with fresh veggies" autoCapitalize="sentences" maxLength={200} />
+            <TextField label="Description (Optional)" value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Grilled, with mint" autoCapitalize="sentences" maxLength={200} />
             {fromCategory ? null : <Choices label="Category" required options={categories.map((c) => ({ value: c.id, label: c.name }))} value={form.category_id} onChange={(category_id) => set({ category_id, position: items.filter((i) => i.category_id === category_id && i.id !== itemId).length + 1 })} />}
             <Choices label="Type" options={[{ value: true, label: 'Veg' }, { value: false, label: 'Non-veg' }]} value={form.veg} onChange={(veg) => set({ veg })} />
             <NumberRow label="Display Order" value={Math.min(form.position, inCategory)} min={1} max={inCategory} onChange={(position) => set({ position })} unit="1 is shown first" />
@@ -284,7 +284,7 @@ export default function ItemForm() {
                 <Txt size={13} color="textSecondary">
                   Optional items that can be added with this item.
                 </Txt>
-                <PricedList rows={form.addons} onChange={(rows) => set({ addons: rows })} addLabel="Add Add-on" namePlaceholder="e.g. Extra Cheese" max={20} />
+                <PricedList rows={form.addons} onChange={(rows) => set({ addons: rows })} addLabel="Add an Add-on" namePlaceholder="e.g. Extra Cheese" max={20} />
                 {form.otherGroups.length ? <Notice icon="information-outline" text={`This item also has ${form.otherGroups.length} older add-on group${form.otherGroups.length === 1 ? '' : 's'}. They stay as they are.`} /> : null}
               </>
             ) : null}
@@ -329,10 +329,10 @@ export default function ItemForm() {
             {step === 'terminals' ? (
               <>
                 <Txt size={13} color="textSecondary">
-                  Select terminals where this item will be visible. Usually one; a ticket for this item shows at every terminal ticked.
+                  Select the kitchens that cook this item. Usually one; its ticket shows at every kitchen ticked.
                 </Txt>
                 <View style={{ borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card, paddingHorizontal: 12 }}>
-                  <Check label="All Terminals" checked={allTicked} onChange={(on) => set({ terminal_ids: on ? terminals.map((k) => k.id) : [] })} />
+                  <Check label="All Kitchens" checked={allTicked} onChange={(on) => set({ terminal_ids: on ? terminals.map((k) => k.id) : [] })} />
                   {terminals.map((k) => (
                     <Check key={k.id} label={k.name} checked={form.terminal_ids.includes(k.id)} onChange={(on) => tick(k.id, on)} />
                   ))}

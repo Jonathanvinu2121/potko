@@ -164,7 +164,7 @@ export default function Tables() {
       </Txt>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Cancel" variant="secondary" disabled={joinBusy} onPress={() => setJoining(null)} style={{ flex: 1 }} />
-        <Button title={joining.length < 2 ? 'Seat party' : `Seat at ${joinNames.join(' + ')}`} icon="link-variant" disabled={joining.length < 2} loading={joinBusy} onPress={seatJoined} style={{ flex: 2 }} />
+        <Button title={joining.length < 2 ? 'Seat Party' : `Seat at ${joinNames.join(' + ')}`} icon="link-variant" disabled={joining.length < 2} loading={joinBusy} onPress={seatJoined} style={{ flex: 2 }} />
       </View>
     </View>
   ) : null;
@@ -172,7 +172,7 @@ export default function Tables() {
   return (
     <Screen
       edges={['top', 'left', 'right']}
-      header={<AppHeader title={joining ? 'Join tables' : 'Tables'} subtitle={area ? [choice.picker.floors.length > 1 ? choice.floor?.name : null, area.name].filter(Boolean).join(' · ') : undefined} back onBack={joining ? () => setJoining(null) : undefined} />}
+      header={<AppHeader title={joining ? 'Join Tables' : 'Tables'} subtitle={area ? [choice.picker.floors.length > 1 ? choice.floor?.name : null, area.name].filter(Boolean).join(' · ') : undefined} back onBack={joining ? () => setJoining(null) : undefined} />}
       footer={footer}
     >
       <View style={{ gap: 12 }}>
@@ -244,7 +244,7 @@ export default function Tables() {
         visible={!!seating}
         onClose={() => setSeating(null)}
         title={seating ? `Seat guests at ${tableName(seating.table.label)}` : ''}
-        footer={<Button title={seating ? `Seat ${plural(seating.guests, 'guest')}` : 'Seat'} icon="account-group-outline" onPress={() => { const { table, guests } = seating; setSeating(null); seat(table, guests); }} />}
+        footer={<Button title={seating ? `Seat ${plural(seating.guests, 'Guest')}` : 'Seat'} icon="account-group-outline" onPress={() => { const { table, guests } = seating; setSeating(null); seat(table, guests); }} />}
       >
         {seating ? (
           <View style={{ alignItems: 'center', gap: 12 }}>

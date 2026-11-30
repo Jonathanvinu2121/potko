@@ -13,22 +13,8 @@ import { Chip } from '../../src/components/Chip';
 import { Button } from '../../src/components/Button';
 import { Segmented } from '../../src/components/Segmented';
 import { SwitchRow } from '../../src/components/Forms';
+import { ThemePicker, FONT_SIZES, DENSITIES } from '../../src/components/ThemePicker';
 
-const FONT_SIZES = [
-  { value: 'S', label: 'Small' },
-  { value: 'M', label: 'Medium' },
-  { value: 'L', label: 'Large' },
-];
-const THEMES = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'contrast', label: 'High contrast' },
-];
-const DENSITIES = [
-  { value: 'compact', label: 'Compact' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-];
 
 // Settings for a waiter or a chef, opened from the account menu: text size, theme, layout density
 // and sound, applied to the whole app as they are tapped and kept for this person on this device.
@@ -71,11 +57,11 @@ export default function MySettings() {
           }}
         />
       }
-      footer={<Button title="Save" disabled={!changed} loading={saving} onPress={save} />}
+      footer={<Button title="Save Changes" disabled={!changed} loading={saving} onPress={save} />}
     >
       <View style={{ gap: 24 }}>
+        <ThemePicker value={theme} onChange={(v) => preview({ theme: v })} />
         <Segmented label="Text size" options={FONT_SIZES} value={fontSize} onChange={(v) => preview({ fontSize: v })} />
-        <Segmented label="Theme" options={THEMES} value={theme} onChange={(v) => preview({ theme: v })} />
         <Segmented label="Layout density" options={DENSITIES} value={density} onChange={(v) => preview({ density: v })} />
         <SwitchRow icon="bell-ring-outline" title="Sound and vibration" text="When something new needs you" value={sound} onChange={(v) => preview({ sound: v })} />
 

@@ -19,7 +19,7 @@ import { ListState, Notice } from '../../../src/components/Feedback';
 import { IconTile, Avatar } from '../../../src/components/Picture';
 
 const TYPES = [
-  { key: 'dine_in', label: 'Dine In' },
+  { key: 'dine_in', label: 'Dine-in' },
   { key: 'takeaway', label: 'Takeaway' },
   { key: 'delivery', label: 'Delivery' },
 ];
@@ -108,12 +108,12 @@ export default function Payments() {
                     <IconTile icon={TYPE_ICON[order.type]} tone={order.paid_total > 0 ? 'warning' : 'primary'} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Txt size={18} weight={700} numberOfLines={1}>
-                        {order.type === 'dine_in' ? order.table_label : orderLabel(order)}
+                        {orderLabel(order)}
                       </Txt>
                       <Txt size={13} color="textSecondary" numberOfLines={2}>
-                        {[order.guests ? plural(order.guests, 'Guest') : null, order.area_name, order.waiter_name, handedOver(order) ? (order.type === 'dine_in' ? 'Table closed' : 'Closed') : null].filter(Boolean).join(' · ')}
+                        {[order.guests ? plural(order.guests, 'guest') : null, order.area_name, order.waiter_name, handedOver(order) ? (order.type === 'dine_in' ? 'Table closed' : 'Closed') : null].filter(Boolean).join(' · ')}
                       </Txt>
-                      <Txt size={12} color="textSecondary" tabular numberOfLines={1}>
+                      <Txt size={12} color="textSecondary" tabular numberOfLines={2}>
                         #{order.number} · {plural(itemCount(order), 'item')} · waiting {duration(minutesSince(order.bill_requested_at ?? order.created_at, now))}
                         {order.paid_total > 0 ? ` · ${money(order.paid_total)} paid` : ''}
                       </Txt>

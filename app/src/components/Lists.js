@@ -39,7 +39,8 @@ export function SearchField({ value, onChangeText, placeholder = 'Search', style
 // A disabled row stays visible and says why in its second line.
 export function ActionRow({ icon, title, subtitle, tone = 'neutral', destructive, disabled, onPress, right, chevron = true, tile = true }) {
   const t = useTheme();
-  const colour = destructive ? 'error' : tone === 'primary' ? 'primary' : 'text';
+  // The tone colours the icon tile only; every row title reads the same, except a destructive one.
+  const colour = destructive ? 'error' : 'text';
   return (
     <Pressable
       onPress={onPress}

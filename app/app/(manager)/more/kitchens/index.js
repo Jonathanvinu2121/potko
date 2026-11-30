@@ -101,14 +101,17 @@ export default function Kitchens() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <IconTile icon="monitor-dashboard" tone={terminal.is_default ? 'primary' : 'neutral'} size={44} />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Txt size={17} weight={700} numberOfLines={1}>
-                      {terminal.name}
-                    </Txt>
+                    {/* The badge sits beside the name, so the line under it has the card's whole width. */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Txt size={17} weight={700} numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {terminal.name}
+                      </Txt>
+                      {terminal.is_default ? <Chip label="Default" tone="primary" size={12} /> : !terminal.active ? <Chip label="Off" size={12} /> : null}
+                    </View>
                     <Txt size={13} color="textSecondary" numberOfLines={2}>
                       {terminal.is_default ? 'Cooks every dish not given to another kitchen' : terminal.active ? 'Cooks only the dishes given to it' : 'Switched off'}
                     </Txt>
                   </View>
-                  {terminal.is_default ? <Chip label="Default" tone="primary" size={12} /> : !terminal.active ? <Chip label="Off" size={12} /> : null}
                   <MoreButton label={`Actions for ${terminal.name}`} onPress={() => setMenu(terminal)} />
                 </View>
 
@@ -121,7 +124,7 @@ export default function Kitchens() {
                       {plural(terminal.item_count, 'dish', 'dishes')}
                     </Txt>
                   </View>
-                  {mayDishes ? <Button title={terminal.item_count ? 'Change' : 'Add dishes'} variant="secondary" icon="silverware-fork-knife" onPress={() => router.push(`/more/kitchens/${terminal.id}`)} /> : null}
+                  {mayDishes ? <Button title={terminal.item_count ? 'Change' : 'Add Dishes'} variant="secondary" icon="silverware-fork-knife" onPress={() => router.push(`/more/kitchens/${terminal.id}`)} /> : null}
                 </View>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, borderTopWidth: t.borderWidth, borderTopColor: t.c.border }}>
@@ -144,7 +147,7 @@ export default function Kitchens() {
                       </View>
                     )}
                   </View>
-                  {mayAssign ? <Button title={here.length ? 'Change' : 'Add chefs'} variant="secondary" icon="account-multiple-plus-outline" onPress={() => setAssign({ terminal, ids: here.map((c) => c.id) })} /> : null}
+                  {mayAssign ? <Button title={here.length ? 'Change' : 'Add Chefs'} variant="secondary" icon="account-multiple-plus-outline" onPress={() => setAssign({ terminal, ids: here.map((c) => c.id) })} /> : null}
                 </View>
               </View>
             );
@@ -153,7 +156,7 @@ export default function Kitchens() {
       </View>
 
       <BottomSheet visible={!!form} onClose={busy ? () => {} : () => setForm(null)} title={form?.id ? 'Rename Kitchen' : 'Add Kitchen'} footer={<Button title={form?.id ? 'Save' : 'Add Kitchen'} disabled={!form?.name?.trim()} loading={busy} onPress={save} />}>
-        <TextField label="Kitchen Name" required value={form?.name ?? ''} onChangeText={(name) => setForm((f) => ({ ...f, name }))} placeholder="e.g. Tandoor, Chinese, Grill, Dessert" autoCapitalize="words" maxLength={40} />
+        <TextField label="Kitchen Name" required value={form?.name ?? ''} onChangeText={(name) => setForm((f) => ({ ...f, name }))} placeholder="e.g. Tandoor, Grill" autoCapitalize="words" maxLength={40} />
       </BottomSheet>
 
       <BottomSheet

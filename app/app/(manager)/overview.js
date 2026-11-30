@@ -7,7 +7,7 @@ import { useLive } from '../../src/store/live';
 import { useMenu } from '../../src/store/menu';
 import { api } from '../../src/lib/api';
 import { useNow, minutesSince } from '../../src/lib/useNow';
-import { money, count, orderLabel, duration, tableName, plural } from '../../src/lib/format';
+import { money, count, orderLabel, duration, tableName, plural, clock } from '../../src/lib/format';
 import { isOpen, APPROVAL_TYPES } from '../../src/lib/orders';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader } from '../../src/components/AppHeader';
@@ -34,9 +34,10 @@ function Kpi({ label, value, now, before }) {
   return (
     <View
       accessibilityLabel={`${label} ${value}${change === null ? '' : `, ${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% on yesterday`}`}
-      style={{ flexGrow: 1, flexBasis: 72, gap: 2, paddingVertical: 10, paddingHorizontal: 10, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}
+      // Two to a row on a phone, four on a tablet: a day's sales (₹1,23,456) always fits whole.
+      style={{ flexGrow: 1, flexBasis: 140, gap: 2, paddingVertical: 10, paddingHorizontal: 12, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}
     >
-      <Txt size={18} weight={700} tabular numberOfLines={1} adjustsFontSizeToFit>
+      <Txt size={20} weight={700} tabular numberOfLines={1} adjustsFontSizeToFit>
         {value}
       </Txt>
       <Txt size={12} color="textSecondary" numberOfLines={1}>
@@ -158,7 +159,7 @@ export default function Overview() {
               {greeting(date.getHours())}, {user?.name?.split(' ')[0]}
             </Txt>
             <Txt size={13} color="textSecondary">
-              {date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · {date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+              {date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · {clock(date)}
             </Txt>
           </View>
         </View>
@@ -176,7 +177,7 @@ export default function Overview() {
               </Txt>
               {service ? (
                 <Txt size={13} weight={700} color="onPrimary">
-                  · {service.live ? 'Live' : `Starts ${hours(service.from)}`}
+                  · {service.live ? 'Live' : 'Up next'}
                 </Txt>
               ) : null}
             </View>
@@ -223,9 +224,13 @@ export default function Overview() {
 
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt size={18} weight={700} color="primary">
-              Attention · {attention.length}
-            </Txt>
+            {/* Same heading as Restaurant Service above; the count is a badge, red while anything waits. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 }}>
+              <Txt size={15} weight={700}>
+                Attention
+              </Txt>
+              <Chip label={String(attention.length)} tone={attention.length ? 'error' : 'neutral'} size={12} />
+            </View>
             {attention.length > 4 ? (
               <Pressable onPress={() => setAllShown((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}>
                 <Txt size={14} weight={600}>

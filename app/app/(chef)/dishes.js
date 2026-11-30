@@ -47,7 +47,7 @@ export default function MyDishes() {
   const shown = items.filter((i) => !q || i.name.toLowerCase().includes(q));
 
   return (
-    <Screen header={<AppHeader title="My dishes" subtitle={stations || undefined} back />}>
+    <Screen header={<AppHeader title="My Dishes" subtitle={stations || undefined} back />}>
       <View style={{ gap: 16 }}>
         <SearchField value={query} onChangeText={setQuery} placeholder="Search dishes…" />
         {status !== 'ready' ? (

@@ -100,10 +100,21 @@ export function Choices({ label, required, options, value, onChange, columns }) 
 }
 
 // An on/off setting with a title and a line that says what it does.
+// The whole row is the switch: a tap on its words flips it too, and a screen reader hears the
+// title with On or Off. The Switch inside only shows the state (it takes no touches of its own,
+// so one tap never flips it twice).
 export function SwitchRow({ title, text, value, onChange, disabled, icon }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, opacity: disabled ? 0.5 : 1 }}>
+    <Pressable
+      onPress={() => onChange(!value)}
+      disabled={disabled}
+      accessibilityRole="switch"
+      accessibilityLabel={title}
+      accessibilityState={{ checked: !!value, disabled: !!disabled }}
+      aria-checked={!!value}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 })}
+    >
       {icon ? <Icon name={icon} color="textSecondary" /> : null}
       <View style={{ flex: 1 }}>
         <Txt size={15} weight={600}>
@@ -115,16 +126,16 @@ export function SwitchRow({ title, text, value, onChange, disabled, icon }) {
           </Txt>
         ) : null}
       </View>
-      <Switch
-        value={!!value}
-        onValueChange={onChange}
-        disabled={disabled}
-        accessibilityLabel={title}
-        trackColor={{ false: t.c.disabled, true: t.c.primary }}
-        thumbColor={t.c.card}
-        activeThumbColor={t.c.card}
-      />
-    </View>
+      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Switch
+          value={!!value}
+          disabled={disabled}
+          trackColor={{ false: t.c.disabled, true: t.c.primary }}
+          thumbColor={t.c.card}
+          activeThumbColor={t.c.card}
+        />
+      </View>
+    </Pressable>
   );
 }
 

@@ -105,7 +105,7 @@ export default function Setup() {
         <TextField label="Restaurant Name" required value={form.restaurantName} onChangeText={(restaurantName) => set({ restaurantName })} placeholder="e.g. Spice Route Indiranagar" autoCapitalize="words" maxLength={80} editable={!busy} />
         <TextField label="Setup Code" required secure value={form.setupCode} onChangeText={(setupCode) => set({ setupCode })} placeholder="The code you were given" editable={!busy} />
         <TextField label="Your Name" required value={form.adminName} onChangeText={(adminName) => set({ adminName })} placeholder="e.g. Priya" autoCapitalize="words" maxLength={60} editable={!busy} />
-        <TextField label="Staff ID" required value={form.loginId} onChangeText={(loginId) => set({ loginId: loginId.replace(/\s/g, '') })} placeholder="e.g. A-101 (you sign in with this)" autoCapitalize="characters" maxLength={60} editable={!busy} />
+        <TextField label="Staff ID (you sign in with this)" required value={form.loginId} onChangeText={(loginId) => set({ loginId: loginId.replace(/\s/g, '') })} placeholder="e.g. A-101" autoCapitalize="characters" maxLength={60} editable={!busy} />
         <TextField label="Password" required secure value={form.password} onChangeText={(password) => set({ password })} placeholder="At least 6 characters" editable={!busy} />
         <TextField label="Confirm Password" required secure value={form.confirm} onChangeText={(confirm) => set({ confirm })} placeholder="The same password again" editable={!busy} />
         <View style={{ gap: 4 }}>

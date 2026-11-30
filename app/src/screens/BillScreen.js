@@ -21,12 +21,12 @@ import { Button } from '../components/Button';
 import { TextField } from '../components/TextField';
 import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
-import { Toggle } from '../components/Bits';
 import { Line, Tabs } from '../components/Lists';
 import { Success, Notice } from '../components/Feedback';
 import { OrderLines } from '../components/OrderLines';
 import { BillSummary } from '../components/BillSummary';
 import { ConfirmSheet } from '../components/ConfirmSheet';
+import { SwitchRow } from '../components/Forms';
 
 const num = (text) => Number(String(text).replace(/[^0-9.]/g, '')) || 0;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -143,7 +143,7 @@ function DiscountSheet({ visible, order, onClose }) {
       {needsApproval ? (
         <Notice tone="warning" icon="shield-account-outline" text={`You can give up to ${limit}% yourself. This goes to a manager, and the bill waits for the answer.`} />
       ) : null}
-      {order.discount_amount > 0 ? <Button title="Remove the current discount" variant="link" disabled={busy} onPress={remove} /> : null}
+      {order.discount_amount > 0 ? <Button title="Remove Discount" variant="link" disabled={busy} onPress={remove} /> : null}
     </BottomSheet>
   );
 }
@@ -243,6 +243,9 @@ export function BillScreen({ orderId, paths }) {
       setReference('');
       setPart('');
       if (isOpen(after)) {
+        // The usual next step is the rest in one go, by another method: split is switched off, so
+        // Confirm Payment offers what is left instead of ₹0. It can be switched on again for a third part.
+        setSplit(false);
         toast(`${money(amount)} by ${methodLabel(chosen)} recorded · ${money(amountDue(after))} left`, { tone: 'success', duration: 4000 });
         return;
       }
@@ -346,17 +349,7 @@ export function BillScreen({ orderId, paths }) {
           </View>
 
           <Card style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Txt size={15} weight={600}>
-                  Split payment
-                </Txt>
-                <Txt size={13} color="textSecondary">
-                  Pay part now by this method and the rest by another
-                </Txt>
-              </View>
-              <Toggle label={split ? 'On' : 'Off'} value={split} onChange={(on) => { setSplit(on); setPart(''); }} />
-            </View>
+            <SwitchRow title="Split payment" text="Pay part now by this method and the rest by another" value={split} onChange={(on) => { setSplit(on); setPart(''); }} />
             {split ? <TextField label={`Amount by ${METHODS[chosen]?.label ?? chosen} (up to ${money(due)})`} value={part} onChangeText={(text) => setPart(text.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" maxLength={9} placeholder="0" /> : null}
           </Card>
 

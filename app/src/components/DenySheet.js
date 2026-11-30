@@ -61,7 +61,7 @@ export function DenySheet({ visible, items, onClose, onSubmit }) {
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Cancel" variant="secondary" onPress={onClose} style={{ flex: 1 }} />
             <Button
-              title={all ? 'Deny whole order' : `Next (${ticked.length})`}
+              title={all ? 'Deny Whole Order' : `Next (${ticked.length})`}
               disabled={ticked.length === 0}
               onPress={() => setStep(2)}
               style={{ flex: 1 }}
@@ -70,7 +70,7 @@ export function DenySheet({ visible, items, onClose, onSubmit }) {
         ) : (
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button title="Back" variant="secondary" disabled={busy} onPress={() => setStep(1)} style={{ flex: 1 }} />
-            <Button title="Share with waiter" disabled={!reason} loading={busy} onPress={share} style={{ flex: 1.4 }} />
+            <Button title="Share with Waiter" disabled={!reason} loading={busy} onPress={share} style={{ flex: 1.4 }} />
           </View>
         )
       }
