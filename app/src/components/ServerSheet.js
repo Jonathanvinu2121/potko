@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
+import { Pressable } from 'react-native';
 import { useTheme } from '../theme';
-import { BUILT_IN, useServer, tidyAddress, checkServer, saveServer } from '../lib/server';
+import { BUILT_IN, useServer, shortAddress, tidyAddress, checkServer, saveServer } from '../lib/server';
 import { toast } from '../store/toast';
 import { BottomSheet } from './BottomSheet';
 import { TextField } from './TextField';
 import { Button } from './Button';
+import { Icon } from './Icon';
 import { Txt } from './Txt';
 
 // Lets the installed app be pointed at the POTKO server (the restaurant's laptop on Wi-Fi, or the
 // online address). The address is only saved once a POTKO server has answered there.
-export function ServerSheet({ visible, onClose }) {
+export function ServerSheet({ visible, onClose, onSaved }) {
   const t = useTheme();
   const current = useServer((s) => s.url);
   const [text, setText] = useState(current);
@@ -35,6 +37,7 @@ export function ServerSheet({ visible, onClose }) {
     }
     await saveServer(url);
     toast('Server address saved', { tone: 'success' });
+    onSaved?.();
     onClose();
   };
 
@@ -77,5 +80,36 @@ export function ServerSheet({ visible, onClose }) {
         Using now: {current}
       </Txt>
     </BottomSheet>
+  );
+}
+
+// Which server this device talks to, and the way to change it. Small on purpose: it is set once,
+// when the app is installed, and needed again only when the server has moved.
+export function ServerLine({ onSaved, style }) {
+  const t = useTheme();
+  const url = useServer((s) => s.url);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Server address, ${shortAddress(url)}. Change`}
+        style={({ pressed }) => [
+          { alignSelf: 'center', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: t.radius.control, opacity: pressed ? 0.6 : 1 },
+          style,
+        ]}
+      >
+        <Icon name="server-network" size={16} color="textSecondary" />
+        <Txt size={12} color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+          Server: {shortAddress(url)}
+        </Txt>
+        <Txt size={12} weight={700}>
+          Change
+        </Txt>
+      </Pressable>
+      <ServerSheet visible={open} onClose={() => setOpen(false)} onSaved={onSaved} />
+    </>
   );
 }

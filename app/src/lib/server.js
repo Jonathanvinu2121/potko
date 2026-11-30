@@ -14,6 +14,12 @@ export const BUILT_IN = ADDRESS === 'same-origin' && typeof window !== 'undefine
 export const useServer = create(() => ({ url: BUILT_IN }));
 
 export const serverUrl = () => useServer.getState().url;
+// The address as people say it, without the http:// in front.
+export const shortAddress = (url) => url.replace(/^https?:\/\//i, '');
+// The online server may be asleep and take about a minute to answer. A server on the restaurant's
+// own Wi-Fi answers at once or is not there, so waiting a minute for it helps nobody.
+export const mayBeAsleep = (url) => /^https:/i.test(url);
+export const wakeTimeout = () => (mayBeAsleep(serverUrl()) ? 75000 : 15000);
 // The live connection is the same server: http -> ws, https -> wss.
 export const socketUrl = () => `${serverUrl().replace(/^http/i, 'ws')}/ws`;
 

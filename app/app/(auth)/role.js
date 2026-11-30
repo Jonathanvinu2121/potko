@@ -8,7 +8,7 @@ import { useServer } from '../../src/lib/server';
 import { api } from '../../src/lib/api';
 import { ROLE_LABEL, ROLE_ICON } from '../../src/lib/roles';
 import { toast } from '../../src/store/toast';
-import { ServerSheet } from '../../src/components/ServerSheet';
+import { ServerLine } from '../../src/components/ServerSheet';
 import { Screen } from '../../src/components/Screen';
 import { Txt } from '../../src/components/Txt';
 import { Icon } from '../../src/components/Icon';
@@ -23,7 +23,6 @@ export default function RoleSelect() {
   const router = useRouter();
   const user = useAuth((s) => s.user);
   const [selected, setSelected] = useState(null);
-  const [serverOpen, setServerOpen] = useState(false);
   const server = useServer((s) => s.url);
   const focused = useIsFocused();
   const [dev, setDev] = useState(null); // developer mode: the people who can be signed in as with one tap
@@ -198,28 +197,7 @@ export default function RoleSelect() {
         </View>
       ) : null}
 
-      {/* Which server this device talks to. Small on purpose: it is set once, when the app is installed. */}
-      <Pressable
-        onPress={() => setServerOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel="Server address"
-        style={({ pressed }) => ({
-          alignSelf: 'center',
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 6,
-          minHeight: 44,
-          marginTop: 12,
-          paddingHorizontal: 12,
-          opacity: pressed ? 0.6 : 1,
-        })}
-      >
-        <Icon name="server-network" size={16} color="textSecondary" />
-        <Txt size={12} color="textSecondary" numberOfLines={1}>
-          Server: {server.replace(/^https?:\/\//, '')}
-        </Txt>
-      </Pressable>
-      <ServerSheet visible={serverOpen} onClose={() => setServerOpen(false)} />
+      <ServerLine style={{ marginTop: 12 }} />
     </Screen>
   );
 }

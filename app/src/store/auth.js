@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, setToken, setUnauthorizedHandler } from '../lib/api';
 import * as ws from '../lib/ws';
-import { loadServer } from '../lib/server';
+import { loadServer, wakeTimeout } from '../lib/server';
 import { useSettings } from './settings';
 import { useDraft } from './draft';
 import { useLive } from './live';
@@ -38,7 +38,7 @@ export const useAuth = create((set, get) => ({
 
   async login({ loginId, password, role, otp }) {
     // A sleeping free server can take about a minute to answer the first request.
-    const data = await api('/auth/login', { method: 'POST', body: { loginId, password, role, otp }, timeout: 75000 });
+    const data = await api('/auth/login', { method: 'POST', body: { loginId, password, role, otp }, timeout: wakeTimeout() });
     await get().enter(data);
   },
 

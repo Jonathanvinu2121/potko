@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
 import { roleInfo, homeFor } from '../../src/lib/roles';
+import { useServer, mayBeAsleep, shortAddress } from '../../src/lib/server';
 import { toast } from '../../src/store/toast';
 import { Screen } from '../../src/components/Screen';
 import { Txt } from '../../src/components/Txt';
@@ -11,6 +12,7 @@ import { Icon } from '../../src/components/Icon';
 import { Chip } from '../../src/components/Chip';
 import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
+import { ServerLine } from '../../src/components/ServerSheet';
 
 const countdown = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -26,7 +28,9 @@ export default function Login() {
   const [otp, setOtp] = useState('');
   const [needOtp, setNeedOtp] = useState(false); // the restaurant asks this role for a one-time code
   const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false); // the free server is probably waking up
+  const [unreachable, setUnreachable] = useState(false); // no answer from the server: not a wrong ID or password
+  const [slow, setSlow] = useState(false); // no answer yet after a few seconds
+  const server = useServer((s) => s.url);
   const [lockedUntil, setLockedUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
   const shake = useRef(new Animated.Value(0)).current;
@@ -61,6 +65,7 @@ export default function Login() {
       return shakeOnce();
     }
     setError(null);
+    setUnreachable(false);
     setBusy(true);
     const slowTimer = setTimeout(() => setSlow(true), 4000);
     try {
@@ -83,6 +88,13 @@ export default function Login() {
         setNow(Date.now());
         setLockedUntil(Date.now() + (err.data.retryAfter || 60) * 1000);
         setError(null);
+      } else if (err.status === 0) {
+        setUnreachable(true);
+        setError(
+          mayBeAsleep(server)
+            ? err.message
+            : `No answer from the server at ${shortAddress(server)}. Check that this device is on the same Wi-Fi as the server, or change the address below.`
+        );
       } else {
         setError(err.message);
       }
@@ -136,7 +148,7 @@ export default function Login() {
           onChangeText={setLoginId}
           placeholder="e.g. W-104"
           autoCapitalize="characters"
-          error={!!error}
+          error={!!error && !unreachable}
           editable={!busy}
           returnKeyType="next"
         />
@@ -147,7 +159,7 @@ export default function Login() {
           value={password}
           onChangeText={setPassword}
           placeholder="Password"
-          error={!!error}
+          error={!!error && !unreachable}
           editable={!busy}
           returnKeyType="go"
           onSubmitEditing={submit}
@@ -162,7 +174,7 @@ export default function Login() {
               placeholder="6 digits"
               keyboardType="number-pad"
               maxLength={6}
-              error={!!error}
+              error={!!error && !unreachable}
               editable={!busy}
               autoFocus
               returnKeyType="go"
@@ -199,8 +211,18 @@ export default function Login() {
 
       {slow ? (
         <Txt size={13} color="textSecondary" center style={{ marginTop: 12 }}>
-          The server is waking up. The first sign-in of the day can take about a minute.
+          {mayBeAsleep(server) ? 'The server is waking up. The first sign-in of the day can take about a minute.' : `Still trying ${shortAddress(server)}…`}
         </Txt>
+      ) : null}
+
+      {unreachable ? (
+        <ServerLine
+          style={{ marginTop: 8 }}
+          onSaved={() => {
+            setUnreachable(false);
+            setError(null);
+          }}
+        />
       ) : null}
 
       <Button
