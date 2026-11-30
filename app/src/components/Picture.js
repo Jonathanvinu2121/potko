@@ -1,15 +1,14 @@
-import { Image, Platform, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { useTheme } from '../theme';
-import { authHeader, fileUrl } from '../lib/api';
-import { serverUrl } from '../lib/server';
+import { fileUrl } from '../lib/api';
 import { initials } from '../lib/format';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
 
-// Where a saved picture is loaded from. Phones send the login in a header; a browser cannot,
-// so there it travels in the address.
-export const pictureSource = (imageId) =>
-  Platform.OS === 'web' ? { uri: fileUrl(`/images/${imageId}`) } : { uri: `${serverUrl()}/images/${imageId}`, headers: authHeader() };
+// Where a saved picture is loaded from. The login travels in the address everywhere: a browser
+// cannot send a header with a picture, and Android's picture loader drops `headers` (checked on
+// the emulator: the request arrived without a login and was refused, so every picture was blank).
+export const pictureSource = (imageId) => ({ uri: fileUrl(`/images/${imageId}`) });
 
 // A square picture of a dish, category or area, or a quiet icon tile when there is none.
 export function Picture({ imageId, icon = 'image-outline', size = 48, radius, tone = 'primary', style }) {
