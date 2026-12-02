@@ -9,7 +9,7 @@
 const express = require('express');
 const db = require('../db');
 const { AppError } = require('../errors');
-const { requirePerm } = require('../permissions');
+const { requirePerm, numbersFor } = require('../permissions');
 const { settingsOf, businessDayStart, zoneParts, zoneTime } = require('../settings');
 const { kpis } = require('./manage');
 
@@ -337,7 +337,8 @@ async function staffRows(restaurantId, from, to, onlyUser = null) {
 // Hours signed in are shown next to each, so a short shift is not read as poor work.
 router.get('/staff', async (req, res) => {
   const period = await readPeriod(req);
-  const rows = await staffRows(req.user.restaurantId, period.from, period.to);
+  // Nobody reads the numbers of someone above them.
+  const rows = (await staffRows(req.user.restaurantId, period.from, period.to)).filter((r) => numbersFor(req.user, r));
   const worked = (r) => r.orders_handled > 0 || r.payments_collected > 0 || r.items_prepared > 0;
   const keep = (r) => (r.deleted || !r.active ? worked(r) : true);
   res.json({
@@ -354,7 +355,7 @@ router.get('/staff/:id', async (req, res) => {
   const { restaurantId } = req.user;
   const id = Number(req.params.id);
   const [person] = await staffRows(restaurantId, period.from, period.to, id);
-  if (!person) throw new AppError(404, 'no_user', 'No such person');
+  if (!person || !numbersFor(req.user, person)) throw new AppError(404, 'no_user', 'No such person');
   const args = [restaurantId, period.from, period.to, period.zone, period.offsetMinutes, id];
   const trend = person.role === 'chef'
     ? (await db.query(

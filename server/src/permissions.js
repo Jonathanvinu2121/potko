@@ -41,6 +41,14 @@ const RANK = { admin: 3, manager: 2, cashier: 1, waiter: 1, chef: 1 };
 const outranks = (viewer, person) => (RANK[viewer.role] || 0) > (RANK[person.role] || 0);
 const visibleTo = (viewer, person) => viewer.role === 'admin' || viewer.id === person.id || outranks(viewer, person);
 
+// The name of a person as `viewer` may read it. An admin stands above everyone: to anyone else they
+// are only "Admin", never a name.
+const nameFor = (viewer, name, role) => (name != null && role === 'admin' && viewer?.role !== 'admin' ? 'Admin' : name);
+
+// Whose numbers (sales, hours, what they did) a person may read in the reports: their own, those of
+// the roles below them, and those of the roles beside them on the floor. Never those of someone above.
+const numbersFor = (viewer, person) => visibleTo(viewer, person) || (RANK[viewer.role] === 1 && RANK[person.role] === 1);
+
 // The roles that work in the manager workspace.
 const OFFICE_ROLES = ['admin', 'manager', 'cashier'];
 
@@ -109,4 +117,4 @@ function readOverrides(role, input) {
   return out;
 }
 
-module.exports = { PAYMENT_LEVELS, paymentLevel, PERMISSIONS, PRESETS, OFFICE_ROLES, RANK, outranks, visibleTo, permissionsOf, discountLimit, can, need, requirePerm, readOverrides };
+module.exports = { PAYMENT_LEVELS, paymentLevel, PERMISSIONS, PRESETS, OFFICE_ROLES, RANK, outranks, visibleTo, nameFor, numbersFor, permissionsOf, discountLimit, can, need, requirePerm, readOverrides };

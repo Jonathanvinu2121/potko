@@ -1,7 +1,7 @@
 // Shared approval query. A request travels with who asked, which order (table, area, guests,
 // amounts) and, for a cancel or a void, which dish.
 const APPROVAL_SELECT = `
-  SELECT a.*, u.name AS requested_by_name, u.role AS requested_by_role, d.name AS decided_by_name,
+  SELECT a.*, u.name AS requested_by_name, u.role AS requested_by_role, d.name AS decided_by_name, d.role AS decided_by_role,
          o.number AS order_number, o.type AS order_type, o.customer_name, o.car_number, o.guests AS order_guests,
          o.subtotal AS order_subtotal, o.total AS order_total, o.created_at AS order_created_at,
          t.label AS table_label, da.name AS area_name,

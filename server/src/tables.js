@@ -3,13 +3,13 @@
 // finished, that order's number, start time and amount (for the timer and the amount on the card).
 // An order whose table was closed by its waiter (handed over to the counter) no longer holds it.
 const TABLE_SELECT = `
-  SELECT t.*, u.name AS locked_by_name, da.name AS area_name, da.floor_id, fl.name AS floor_name,
+  SELECT t.*, u.name AS locked_by_name, u.role AS locked_by_role, da.name AS area_name, da.floor_id, fl.name AS floor_name,
          pt.label AS parent_label, pt.seats AS parent_seats, jt.label AS joined_to_label,
          COALESCE((SELECT json_agg(json_build_object('id', j.id, 'label', j.label, 'seats', j.seats) ORDER BY j.sort, j.id)
                      FROM tables j WHERE j.joined_to_id = t.id AND NOT j.archived), '[]') AS joined,
          ao.id AS order_id, ao.number AS order_number, ao.created_at AS order_created_at,
          ao.guests AS order_guests, ao.total AS order_total, ao.status AS order_status,
-         ao.waiter_id AS order_waiter_id, ao.waiter_name AS order_waiter_name,
+         ao.waiter_id AS order_waiter_id, ao.waiter_name AS order_waiter_name, ao.waiter_role AS order_waiter_role,
          ao.bill_requested_at AS order_bill_requested_at, ao.item_count AS order_item_count
     FROM tables t
     JOIN dining_areas da ON da.id = t.area_id
@@ -19,7 +19,7 @@ const TABLE_SELECT = `
     LEFT JOIN users u ON u.id = t.locked_by
     LEFT JOIN LATERAL (
       SELECT o.id, o.number, o.created_at, o.guests, o.total, o.status, o.waiter_id, o.bill_requested_at,
-             w.name AS waiter_name,
+             w.name AS waiter_name, w.role AS waiter_role,
              (SELECT COALESCE(sum(i.qty), 0)::int FROM order_items i
                WHERE i.order_id = o.id AND i.status NOT IN ('unavailable', 'removed', 'cancelled')) AS item_count
         FROM orders o JOIN users w ON w.id = o.waiter_id

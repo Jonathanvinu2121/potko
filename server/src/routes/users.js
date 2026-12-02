@@ -10,7 +10,7 @@ const { requirePerm, can, readOverrides, PERMISSIONS, PRESETS } = require('../pe
 const ws = require('../ws/events');
 const { audit } = require('../orders');
 const { publicUser, USER_SELECT } = require('./auth');
-const { outranks, visibleTo, PAYMENT_LEVELS } = require('../permissions');
+const { outranks, visibleTo, nameFor, PAYMENT_LEVELS } = require('../permissions');
 
 const router = express.Router();
 const view = requirePerm('staff.view', 'staff.manage');
@@ -224,12 +224,14 @@ router.get('/:id', view, async (req, res) => {
     },
     sessions: sessions.map((s) => ({ ...s, online: live.has(s.id) })),
     performance: { from, to, ...(await performance(restaurantId, user, from, to)) },
-    activity,
+    activity: activity.map((a) => ({ ...a, by_name: nameFor(req.user, a.by_name, a.by_role) })),
   });
 });
 
 // GET /users/:id/orders — the latest orders this person handled (waiter) for their profile.
 router.get('/:id/orders', view, async (req, res) => {
+  const person = (await db.query('SELECT id, role FROM users WHERE id = $1 AND restaurant_id = $2', [Number(req.params.id), req.user.restaurantId])).rows[0];
+  if (!person || !visibleTo(req.user, person)) throw new AppError(404, 'no_user', 'No such person');
   const { rows } = await db.query(
     `SELECT o.id, o.number, o.type, o.status, o.total, o.created_at, o.paid_at, o.customer_name, o.car_number, t.label AS table_label,
             (SELECT COALESCE(sum(i.qty), 0)::int FROM order_items i WHERE i.order_id = o.id AND i.status NOT IN ('unavailable', 'removed', 'cancelled')) AS item_count

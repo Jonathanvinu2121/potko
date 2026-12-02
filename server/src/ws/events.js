@@ -6,7 +6,7 @@ const { WebSocketServer } = require('ws');
 const db = require('../db');
 const { verifyToken, stillValid } = require('../auth');
 const { AppError } = require('../errors');
-const { can } = require('../permissions');
+const { can, visibleTo } = require('../permissions');
 
 const sockets = new Set(); // every open socket; each carries ws.user = { id, restaurantId, role, name, sessionId, perms, ... }
 const handlers = {}; // message type -> async (user, payload, actionId) => result
@@ -73,7 +73,8 @@ function presence(user, online) {
   }
   const stillHere = onlineUsers(user.restaurantId).has(user.id);
   if (online || !stillHere) {
-    toPerm(user.restaurantId, 'staff.view', 'staff.presence', { userId: user.id, online: online || stillHere, at: new Date().toISOString() });
+    const here = { userId: user.id, online: online || stillHere, at: new Date().toISOString() };
+    emit(user.restaurantId, 'staff.presence', here, (u) => can(u, 'staff.view') && visibleTo(u, user));
   }
 }
 

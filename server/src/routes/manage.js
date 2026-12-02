@@ -4,7 +4,8 @@
 const express = require('express');
 const db = require('../db');
 const { AppError } = require('../errors');
-const { requirePerm } = require('../permissions');
+const { requirePerm, nameFor } = require('../permissions');
+const { orderFor, approvalFor, auditFor } = require('../scope');
 const { ORDER_SELECT, audit } = require('../orders');
 const { APPROVAL_SELECT } = require('../approvals');
 const { settingsOf, readSettings, readProfile, businessDayStart, currentService } = require('../settings');
@@ -113,10 +114,10 @@ router.get('/orders', requirePerm('orders.view'), async (req, res) => {
       LIMIT 200`,
     [req.user.restaurantId, from, to, req.query.status || null, req.query.type || null]
   );
-  res.json({ orders: rows });
+  res.json({ orders: rows.map((o) => orderFor(req.user, o)).filter(Boolean) });
 });
 
-const AUDIT_SELECT = `SELECT l.*, u.name AS user_name, COALESCE(l.actor_role, u.role) AS user_role FROM audit_logs l LEFT JOIN users u ON u.id = l.user_id`;
+const AUDIT_SELECT = `SELECT l.*, u.name AS user_name, COALESCE(l.actor_role, u.role) AS user_role, u.role AS person_role FROM audit_logs l LEFT JOIN users u ON u.id = l.user_id`;
 
 // GET /orders/:id — one order (open or closed) with everything that ever happened to it.
 router.get('/orders/:id', requirePerm('orders.view'), async (req, res) => {
@@ -135,13 +136,18 @@ router.get('/orders/:id', requirePerm('orders.view'), async (req, res) => {
   );
   const approvals = await db.query(`${APPROVAL_SELECT} WHERE a.restaurant_id = $1 AND a.order_id = $2 ORDER BY a.id`, [req.user.restaurantId, id]);
   const kots = await db.query(
-    `SELECT k.id, k.number, k.sent_at, k.table_label, t.name AS terminal_name, s.name AS sent_by_name
+    `SELECT k.id, k.number, k.sent_at, k.table_label, t.name AS terminal_name, s.name AS sent_by_name, s.role AS sent_by_role
        FROM kots k JOIN kitchen_terminals t ON t.id = k.terminal_id LEFT JOIN users s ON s.id = k.sent_by
       WHERE k.restaurant_id = $1 AND k.id IN (SELECT kot_id FROM order_items WHERE order_id = $2)
       ORDER BY k.number`,
     [req.user.restaurantId, id]
   );
-  res.json({ order, audit: trail.rows, approvals: approvals.rows, kots: kots.rows });
+  res.json({
+    order: orderFor(req.user, order),
+    audit: trail.rows.map((line) => auditFor(req.user, line)),
+    approvals: approvals.rows.map((a) => approvalFor(req.user, a)),
+    kots: kots.rows.map((k) => ({ ...k, sent_by_name: nameFor(req.user, k.sent_by_name, k.sent_by_role) })),
+  });
 });
 
 // GET /approvals?status=decided — requests decided in the last 24 hours, newest first, to show
@@ -153,7 +159,7 @@ router.get('/approvals', requirePerm('approvals.decide', 'orders.view'), async (
       ORDER BY a.decided_at DESC LIMIT 50`,
     [req.user.restaurantId]
   );
-  res.json({ approvals: rows });
+  res.json({ approvals: rows.map((a) => approvalFor(req.user, a)) });
 });
 
 // GET /approvals/:id — one request with the order it is about, for the approval screen.
@@ -161,7 +167,7 @@ router.get('/approvals/:id', requirePerm('approvals.decide', 'orders.view'), asy
   const approval = (await db.query(`${APPROVAL_SELECT} WHERE a.restaurant_id = $1 AND a.id = $2`, [req.user.restaurantId, Number(req.params.id)])).rows[0];
   if (!approval) throw new AppError(404, 'no_approval', 'No such request');
   const order = (await db.query(`${ORDER_SELECT} WHERE o.restaurant_id = $1 AND o.id = $2`, [req.user.restaurantId, approval.order_id])).rows[0];
-  res.json({ approval, order });
+  res.json({ approval: approvalFor(req.user, approval), order: orderFor(req.user, order) });
 });
 
 // GET /audit?before=<id>&entity=&q= — the full audit log, newest first, 100 at a time.
@@ -174,7 +180,7 @@ router.get('/audit', requirePerm('audit.view'), async (req, res) => {
       ORDER BY l.id DESC LIMIT 100`,
     [req.user.restaurantId, before, entity]
   );
-  res.json({ entries: rows });
+  res.json({ entries: rows.map((line) => auditFor(req.user, line)) });
 });
 
 module.exports = router;

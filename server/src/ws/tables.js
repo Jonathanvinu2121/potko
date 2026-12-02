@@ -1,6 +1,7 @@
 // Table locking: one waiter per table. Tables joined for one party are taken and given back together.
 const db = require('../db');
 const { AppError } = require('../errors');
+const { nameFor } = require('../permissions');
 const { getTable, tableAllowed } = require('../tables');
 const ws = require('./events');
 
@@ -44,7 +45,7 @@ ws.on('table.lock', async (user, payload) => {
     [user.id, tableId, user.restaurantId]
   );
   const table = await getTable(db, user.restaurantId, tableId);
-  if (!rows[0]) throw new AppError(409, 'taken', `Taken by ${table.locked_by_name}`);
+  if (!rows[0]) throw new AppError(409, 'taken', `Taken by ${nameFor(user, table.locked_by_name, table.locked_by_role)}`);
 
   locksPending = true;
   ws.tableToRestaurant(user.restaurantId, table);

@@ -5,7 +5,7 @@ const { settingsOf } = require('./settings');
 const { markTables } = require('./tables');
 
 const ORDER_SELECT = `
-  SELECT o.*, t.area_id, t.parent_table_id, da.name AS area_name, da.floor_id, fl.name AS floor_name, u.name AS waiter_name,
+  SELECT o.*, t.area_id, t.parent_table_id, da.name AS area_name, da.floor_id, fl.name AS floor_name, u.name AS waiter_name, u.role AS waiter_role,
          -- "T3", or "T3+T4" while T4 is joined to T3 for this party.
          t.label || COALESCE((SELECT string_agg('+' || j.label, '' ORDER BY j.sort, j.id)
                                 FROM tables j WHERE j.joined_to_id = t.id AND NOT j.archived), '') AS table_label,
@@ -14,7 +14,7 @@ const ORDER_SELECT = `
          COALESCE((SELECT json_agg(json_build_object('id', p.id, 'kind', p.kind, 'method', p.method, 'amount', p.amount,
                                                      'status', p.status, 'reference', p.reference, 'received', p.received,
                                                      'change_due', p.change_due, 'created_at', p.created_at,
-                                                     'created_by', p.created_by, 'by_name', pu.name) ORDER BY p.id)
+                                                     'created_by', p.created_by, 'by_name', pu.name, 'by_role', pu.role) ORDER BY p.id)
                      FROM payments p LEFT JOIN users pu ON pu.id = p.created_by WHERE p.order_id = o.id), '[]') AS payments,
          COALESCE((SELECT json_agg(json_build_object('id', a.id, 'type', a.type, 'order_item_id', a.order_item_id,
                                                      'payload', a.payload) ORDER BY a.id)

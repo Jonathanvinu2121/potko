@@ -7,7 +7,8 @@
 //            waiter who takes payments still needs the amount to collect
 //   anyone without "may see bills" (a waiter who does not take payment)   the bill's amounts are
 //            taken out as well: totals, tax, payments, and the amounts on their own requests
-const { can } = require('./permissions');
+//   everyone but an admin   never reads the name of an admin, only "Admin"
+const { can, nameFor } = require('./permissions');
 const { tableAllowed } = require('./tables');
 
 // An order's money, as the bill shows it. Sent as null to someone who may not see bills.
@@ -27,8 +28,41 @@ const atMyTerminals = (user, line) => lineTerminals(line).some((id) => terminals
 function tableFor(user, table) {
   if (!table) return null;
   if (isWaiter(user) && !tableAllowed(user.access, table)) return null;
-  if (!can(user, 'bills.view') && table.order_total != null) return { ...table, order_total: null };
-  return table;
+  const out = namesInTable(user, table);
+  if (!can(user, 'bills.view') && out.order_total != null) return { ...out, order_total: null };
+  return out;
+}
+
+// The same record with the names this person may read.
+function namesInTable(user, table) {
+  if (user.role === 'admin') return table;
+  return {
+    ...table,
+    locked_by_name: nameFor(user, table.locked_by_name, table.locked_by_role),
+    order_waiter_name: nameFor(user, table.order_waiter_name, table.order_waiter_role),
+  };
+}
+function namesInOrder(user, order) {
+  if (user.role === 'admin') return order;
+  return {
+    ...order,
+    waiter_name: nameFor(user, order.waiter_name, order.waiter_role),
+    payments: (order.payments || []).map((p) => ({ ...p, by_name: nameFor(user, p.by_name, p.by_role) })),
+  };
+}
+function namesInApproval(user, approval) {
+  if (user.role === 'admin') return approval;
+  return {
+    ...approval,
+    requested_by_name: nameFor(user, approval.requested_by_name, approval.requested_by_role),
+    decided_by_name: nameFor(user, approval.decided_by_name, approval.decided_by_role),
+  };
+}
+// A line of the audit trail. Someone who was or is an admin is "Admin" to everyone else.
+function auditFor(user, line) {
+  const { person_role, ...rest } = line;
+  if (user.role === 'admin' || (person_role !== 'admin' && line.user_role !== 'admin')) return rest;
+  return { ...rest, user_name: 'Admin', user_role: 'admin' };
 }
 
 function areaFor(user, area) {
@@ -51,8 +85,9 @@ function orderFor(user, order) {
     if (items.length === 0) return null;
   }
   if (!can(user, 'prices.view')) items = items.map(withoutLinePrices);
-  if (!can(user, 'bills.view')) return { ...withoutBill(order), items };
-  return { ...order, items };
+  const named = namesInOrder(user, order);
+  if (!can(user, 'bills.view')) return { ...withoutBill(named), items };
+  return { ...named, items };
 }
 
 function withoutAmounts(payload) {
@@ -73,25 +108,34 @@ function withoutBill(order) {
 // A manager request as this person may see it: their own request without the bill's amounts when
 // they may not see bills.
 function approvalFor(user, approval) {
-  if (!approval || can(user, 'bills.view')) return approval;
-  return { ...approval, order_subtotal: null, order_total: null, item_amount: null, payload: withoutAmounts(approval.payload) };
+  if (!approval) return approval;
+  const named = namesInApproval(user, approval);
+  if (can(user, 'bills.view')) return named;
+  return { ...named, order_subtotal: null, order_total: null, item_amount: null, payload: withoutAmounts(approval.payload) };
 }
 
-// What a waiter gets back from their own action: an order, a table or a request shaped exactly as
-// the live updates send it to them (no prices or bill they may not see).
+// What a person gets back from their own action. A waiter: an order, a table or a request shaped
+// exactly as the live updates send it to them (no prices or bill they may not see). The kitchen and
+// the office: the same answer with only the names they may read.
 // (Split and merge answers carry bill summaries, not orders: floor.js shapes those itself.)
 const isOrder = (value) => !!value && Array.isArray(value.items) && 'waiter_id' in value;
 const isTable = (value) => !!value && 'seats' in value && 'area_id' in value && !('items' in value);
+const isRequest = (value) => !!value && 'requested_by' in value && 'payload' in value;
 function replyFor(user, result) {
-  if (!isWaiter(user) || !result || typeof result !== 'object' || Array.isArray(result)) return result;
-  if (isOrder(result)) return orderFor(user, result);
-  if ('requested_by' in result && 'payload' in result) return approvalFor(user, result);
-  if (isTable(result)) return tableFor(user, result);
+  if (user.role === 'admin' || !result || typeof result !== 'object' || Array.isArray(result)) return result;
+  const order = isWaiter(user) ? orderFor : namesInOrder;
+  const table = isWaiter(user) ? tableFor : namesInTable;
+  const request = isWaiter(user) ? approvalFor : namesInApproval;
+  if (isOrder(result)) return order(user, result);
+  if (isRequest(result)) return request(user, result);
+  if (isTable(result)) return table(user, result);
   const out = { ...result };
-  if (isOrder(out.order)) out.order = orderFor(user, out.order);
-  if (Array.isArray(out.orders)) out.orders = out.orders.map((o) => (isOrder(o) ? orderFor(user, o) : o)).filter(Boolean);
-  if (Array.isArray(out.tables)) out.tables = out.tables.map((t) => (isTable(t) ? tableFor(user, t) : t)).filter(Boolean);
-  if (isTable(out.table)) out.table = tableFor(user, out.table);
+  if (isOrder(out.order)) out.order = order(user, out.order);
+  if (Array.isArray(out.orders)) out.orders = out.orders.map((o) => (isOrder(o) ? order(user, o) : o)).filter(Boolean);
+  if (Array.isArray(out.closed)) out.closed = out.closed.map((o) => (isOrder(o) ? order(user, o) : o)).filter(Boolean);
+  if (Array.isArray(out.tables)) out.tables = out.tables.map((t) => (isTable(t) ? table(user, t) : t)).filter(Boolean);
+  if (isTable(out.table)) out.table = table(user, out.table);
+  if (isRequest(out.approval)) out.approval = request(user, out.approval);
   return out;
 }
 
@@ -122,4 +166,4 @@ function menuFor(user, menu, defaultTerminalId) {
   return { ...menu, items: items.map((m) => itemFor(user, m)) };
 }
 
-module.exports = { tableFor, areaFor, orderFor, approvalFor, replyFor, itemFor, menuFor, atMyTerminals, lineTerminals };
+module.exports = { tableFor, areaFor, orderFor, approvalFor, auditFor, replyFor, itemFor, menuFor, atMyTerminals, lineTerminals };

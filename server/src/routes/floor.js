@@ -8,6 +8,7 @@ const { requirePerm } = require('../permissions');
 const { forgetUser } = require('../auth');
 const { audit } = require('../orders');
 const { getTable, listTables } = require('../tables');
+const { tableFor } = require('../scope');
 const ws = require('../ws/events');
 
 const router = express.Router();
@@ -317,7 +318,7 @@ router.put('/areas/:id/tables/order', manage, async (req, res) => {
 
 // GET /tables — every table with its live state (configuration screens also want the switched-off ones).
 router.get('/tables', async (req, res) => {
-  res.json({ tables: await listTables(db, req.user.restaurantId) });
+  res.json({ tables: (await listTables(db, req.user.restaurantId)).map((t) => tableFor(req.user, t)).filter(Boolean) });
 });
 
 async function ownArea(restaurantId, areaId) {
@@ -367,7 +368,7 @@ router.post('/tables', manage, async (req, res) => {
   const table = await getTable(db, restaurantId, rows[0].id);
   ws.tableToRestaurant(restaurantId, table);
   floorChanged(restaurantId);
-  res.status(201).json({ table });
+  res.status(201).json({ table: tableFor(req.user, table) });
 });
 
 // PATCH /tables/:id { label?, seats?, area_id?, kind?, shape?, size?, active?, pos_x?, pos_y? }
@@ -400,7 +401,7 @@ router.patch('/tables/:id', manage, async (req, res) => {
   const table = await getTable(db, restaurantId, id);
   ws.tableToRestaurant(restaurantId, table);
   if (fields.area_id) floorChanged(restaurantId);
-  res.json({ table });
+  res.json({ table: tableFor(req.user, table) });
 });
 
 // PUT /areas/:id/layout { positions: [{ id, x, y }] } — where each table sits on the area's plan (0..1).
