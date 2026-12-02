@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, View } from 'react-native';
+import { Animated, Platform, View, useWindowDimensions } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
 import { roleInfo, homeFor } from '../../src/lib/roles';
 import { useServer, mayBeAsleep, shortAddress } from '../../src/lib/server';
 import { toast } from '../../src/store/toast';
 import { Screen } from '../../src/components/Screen';
-import { Txt } from '../../src/components/Txt';
-import { Icon } from '../../src/components/Icon';
+import { GuestHeader } from '../../src/components/AppHeader';
+import { Small } from '../../src/components/Txt';
 import { Chip } from '../../src/components/Chip';
 import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
+import { Notice } from '../../src/components/Feedback';
 import { ServerLine } from '../../src/components/ServerSheet';
 
 const countdown = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 // S2 Login: ID and password for the role picked on the first screen.
 export default function Login() {
-  const t = useTheme();
   const router = useRouter();
   const role = roleInfo(useLocalSearchParams().role);
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width < 350 * Math.max(1, fontScale); // the role stands under the title
+  const chosen = <Chip tall label={`${role.label} selected`} icon={role.icon} tone="primary" style={{ alignSelf: narrow ? 'flex-start' : 'center' }} />;
 
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
@@ -109,110 +111,77 @@ export default function Login() {
     }
   };
 
-  const message = lockLeft ? `Too many wrong tries. Try again in ${countdown(lockLeft)}` : error;
+  // What is wrong stands under the last field; the fields it may be about have a red ring.
+  const message = lockLeft ? `Too many wrong tries. Try again in ${countdown(lockLeft)}` : unreachable ? null : error;
+  const codeWrong = needOtp && !lockLeft && !!message;
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/role'));
 
   return (
-    <Screen narrow>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Back to role select"
-          style={({ pressed }) => ({
-            width: 44,
-            height: 44,
-            marginLeft: -10,
-            borderRadius: t.radius.pill,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: pressed ? t.c.pressed : 'transparent',
-          })}
-        >
-          <Icon name="arrow-left" />
-        </Pressable>
-        <Chip label={`${role.label} selected`} icon={role.icon} tone="primary" style={{ alignSelf: 'center' }} />
-      </View>
-
-      <Txt size={26} weight={700}>
-        Welcome back
-      </Txt>
-      <Txt color="textSecondary" style={{ marginTop: 4, marginBottom: 16 }}>
-        Use your team credentials to continue.
-      </Txt>
-
-      <Animated.View style={{ gap: t.d.gap, transform: [{ translateX: shake }] }}>
+    <Screen
+      narrow
+      header={
+        <GuestHeader
+          title="Welcome back"
+          subtitle="Use your team credentials to continue."
+          right={narrow ? null : chosen}
+          back
+          onBack={back}
+          trail={[{ label: 'Welcome', icon: 'home', onPress: back }, { label: 'Sign In', icon: 'login' }]}
+        />
+      }
+    >
+      {narrow ? <View style={{ paddingHorizontal: 4, paddingBottom: 10 }}>{chosen}</View> : null}
+      <Animated.View style={{ gap: 18, paddingTop: 8, transform: [{ translateX: shake }] }}>
         <TextField
           label="Staff ID"
-          required
+          icon="account-outline"
           value={loginId}
           onChangeText={setLoginId}
           placeholder="e.g. W-104"
           autoCapitalize="characters"
-          error={!!error && !unreachable}
+          error={!!message && !codeWrong}
           editable={!busy}
           returnKeyType="next"
         />
         <TextField
           label="Password"
-          required
+          icon="lock-outline"
           secure
           value={password}
           onChangeText={setPassword}
           placeholder="Password"
-          error={!!error && !unreachable}
+          error={codeWrong ? undefined : message ?? undefined}
           editable={!busy}
           returnKeyType="go"
           onSubmitEditing={submit}
         />
         {needOtp ? (
-          <View style={{ gap: 6 }}>
-            <TextField
-              label="One-time code"
-              required
-              value={otp}
-              onChangeText={(v) => setOtp(v.replace(/[^0-9]/g, ''))}
-              placeholder="6 digits"
-              keyboardType="number-pad"
-              maxLength={6}
-              error={!!error && !unreachable}
-              editable={!busy}
-              autoFocus
-              returnKeyType="go"
-              onSubmitEditing={submit}
-            />
-            <Txt size={12} color="textSecondary">
-              Ask your manager or admin for a code. They make it on their Staff screen; it works once, for 10 minutes.
-            </Txt>
-          </View>
+          <TextField
+            label="One-time code"
+            icon="key-outline"
+            value={otp}
+            onChangeText={(v) => setOtp(v.replace(/[^0-9]/g, ''))}
+            placeholder="6 digits"
+            keyboardType="number-pad"
+            maxLength={6}
+            error={codeWrong ? message : undefined}
+            hint="Ask your manager or admin for a code. They make it on their Staff screen; it works once, for 10 minutes."
+            editable={!busy}
+            autoFocus
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
         ) : null}
       </Animated.View>
 
-      {message ? (
-        <View
-          accessibilityRole="alert"
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 8,
-            marginTop: t.d.gap,
-            padding: 12,
-            borderRadius: t.radius.control,
-            backgroundColor: t.c.errorTint,
-          }}
-        >
-          <Icon name={lockLeft ? 'lock-clock' : 'alert-circle-outline'} size={18} color="error" />
-          <Txt size={13} weight={600} color="error" tabular style={{ flex: 1 }}>
-            {message}
-          </Txt>
-        </View>
-      ) : null}
+      {unreachable && error ? <Notice tone="error" icon="wifi-off" title="Cannot reach the server" text={error} style={{ marginTop: 18 }} /> : null}
 
-      <Button title="Sign In" onPress={submit} loading={busy} disabled={!!lockLeft} style={{ marginTop: 16 }} />
+      <Button title="Sign In" onPress={submit} loading={busy} disabled={!!lockLeft} style={{ marginTop: 24 }} />
 
       {slow ? (
-        <Txt size={13} color="textSecondary" center style={{ marginTop: 12 }}>
+        <Small center accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
           {mayBeAsleep(server) ? 'The server is waking up. The first sign-in of the day can take about a minute.' : `Still trying ${shortAddress(server)}…`}
-        </Txt>
+        </Small>
       ) : null}
 
       {unreachable ? (
@@ -225,12 +194,9 @@ export default function Login() {
         />
       ) : null}
 
-      <Button
-        title="Need help signing in?"
-        variant="link"
-        onPress={() => toast('Ask your manager to reset your password', { icon: 'account-question-outline', duration: 4000 })}
-        style={{ marginTop: 8 }}
-      />
+      <View style={{ alignItems: 'center', paddingTop: 10 }}>
+        <Button title="Need help signing in?" variant="link" onPress={() => toast('Ask your manager to reset your password', { icon: 'account-question-outline', duration: 4000 })} />
+      </View>
     </Screen>
   );
 }

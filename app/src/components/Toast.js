@@ -1,43 +1,56 @@
 import { Pressable, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { useToast, hideToast } from '../store/toast';
+import { useToast, useToastRoom, hideToast } from '../store/toast';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
 
-// Draws the current toast above the bottom bar and the sticky action bar. Mounted once in the root layout.
+// A plain message steps aside as soon as the person touches the screen anywhere, so it never stands
+// over the next thing they want to tap. A mistake and a message with Undo stay for their full time.
+export function stepAside() {
+  const current = useToast.getState().current;
+  if (current && !current.action && current.tone !== 'error') hideToast();
+}
+
+// Draws the current toast above the tab bar and the main button. Mounted once in the root layout.
+// Every toast is dark; its icon says what kind it is (and is red when something went wrong).
+// A plain message lets touches through to what is under it (and steps aside); one with Undo or a
+// mistake can be tapped, which closes it.
 export function ToastHost() {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
+  const bottom = useToastRoom((s) => s.bottom);
   const current = useToast((s) => s.current);
   if (!current) return null;
-
-  const success = current.tone === 'success';
-  const error = current.tone === 'error';
-  const bg = success ? t.c.success : error ? t.c.error : t.c.toast;
-  const fg = success || error ? 'onPrimary' : 'onToast';
+  const stays = !!current.action || current.tone === 'error';
 
   return (
     <View
-      style={{ pointerEvents: 'box-none', position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 156, alignItems: 'center', paddingHorizontal: t.space.screen }}
+      style={{ pointerEvents: 'box-none', position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center', paddingHorizontal: t.space.screen }}
     >
-      <View
+      <Pressable
+        onPress={hideToast}
         accessibilityRole="alert"
         accessibilityLiveRegion="polite"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          maxWidth: 480,
-          minHeight: 48,
-          paddingHorizontal: 16,
-          paddingVertical: 10,
-          borderRadius: t.radius.control,
-          backgroundColor: bg,
-        }}
+        accessibilityHint={stays ? 'Closes this message' : undefined}
+        style={[
+          { pointerEvents: stays ? 'auto' : 'none' },
+          {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            width: '100%',
+            maxWidth: 480,
+            minHeight: 56,
+            paddingLeft: 18,
+            paddingRight: current.action ? 8 : 18,
+            paddingVertical: 10,
+            borderRadius: t.radius.button,
+            backgroundColor: t.c.toast,
+          },
+          t.float,
+        ]}
       >
-        <Icon name={current.icon} size={20} color={fg} />
-        <Txt size={14} weight={600} color={fg} style={{ flexShrink: 1 }}>
+        <Icon name={current.icon} size={20} color={current.tone === 'error' ? 'toastError' : current.tone === 'success' ? 'toastSuccess' : 'onToast'} />
+        <Txt weight={500} color="onToast" style={{ flex: 1 }}>
           {current.text}
         </Txt>
         {current.action ? (
@@ -46,16 +59,15 @@ export function ToastHost() {
               current.action.onPress();
               hideToast();
             }}
-            hitSlop={12}
             accessibilityRole="button"
-            style={{ marginLeft: 8 }}
+            style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <Txt size={14} weight={700} color="primary">
+            <Txt weight={600} color="toastAction">
               {current.action.label}
             </Txt>
           </Pressable>
         ) : null}
-      </View>
+      </Pressable>
     </View>
   );
 }

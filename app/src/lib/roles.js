@@ -20,6 +20,9 @@ export const ROLE_TEXT = {
 };
 export const ROLE_ICON = { admin: 'shield-crown-outline', manager: 'crown-outline', cashier: 'cash-register', chef: 'chef-hat', waiter: 'room-service-outline' };
 
+// "Maya (waiter)". An admin is only "Admin" to everyone below, and that is not said twice.
+export const personLine = (name, role) => (!name ? null : !role || name.toLowerCase() === role.toLowerCase() ? name : `${name} (${role})`);
+
 export const roleInfo = (key) => ROLES.find((r) => r.key === key) ?? OTHER[key];
 export const homeFor = (key) => roleInfo(key)?.home ?? '/role';
 // The roles that use the manager workspace.

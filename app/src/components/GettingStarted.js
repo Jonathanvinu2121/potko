@@ -1,12 +1,16 @@
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../theme';
 import { useAuth, useCan } from '../store/auth';
 import { api } from '../lib/api';
-import { Txt } from './Txt';
+import { Title, Small } from './Txt';
 import { Icon } from './Icon';
+import { Group } from './Card';
+import { ListRow } from './Rows';
+import { Track } from './Bits';
+import { Button } from './Button';
 
 // The four things a new restaurant sets up, each ticked as soon as it is done (read from the
 // server each time the Overview opens):
@@ -60,46 +64,37 @@ export function GettingStarted() {
   };
 
   return (
-    <View style={{ gap: 4, padding: 16, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Txt size={17} weight={700} style={{ flex: 1 }}>
-          Getting started
-        </Txt>
-        <Txt size={13} color="textSecondary" tabular>
-          {done} of {steps.length} done
-        </Txt>
-      </View>
-      <View style={{ height: 6, borderRadius: t.radius.pill, backgroundColor: t.c.border, overflow: 'hidden', marginVertical: 6 }}>
-        <View style={{ width: `${(done / steps.length) * 100}%`, height: 6, backgroundColor: t.c.primary }} />
+    <Group style={{ paddingBottom: 4 }}>
+      <View style={{ gap: 12, paddingTop: 18, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <Title accessibilityRole="header" style={{ flex: 1 }}>
+            Getting started
+          </Title>
+          <Small tabular>
+            {done} of {steps.length} done
+          </Small>
+        </View>
+        <Track pct={(done / steps.length) * 100} color={t.c.success} />
       </View>
       {steps.map((s) => {
         const ok = counts[s.key] > 0;
         return (
-          <Pressable
+          <ListRow
             key={s.key}
+            left={
+              <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center', borderColor: ok ? t.c.success : t.c.off, backgroundColor: ok ? t.c.success : 'transparent' }}>
+                {ok ? <Icon name="check-bold" size={18} color="onSolid" /> : null}
+              </View>
+            }
+            title={s.title}
+            sub={s.text}
+            chevron
             onPress={() => router.push(s.href)}
-            accessibilityRole="button"
-            accessibilityLabel={`${s.title}${ok ? ', done' : ''}. Open`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 6, opacity: pressed ? 0.6 : 1 })}
-          >
-            <Icon name={ok ? 'check-circle' : 'checkbox-blank-circle-outline'} size={22} color={ok ? 'success' : 'textSecondary'} />
-            <View style={{ flex: 1 }}>
-              <Txt size={15} weight={600} style={ok ? { textDecorationLine: 'line-through' } : null} color={ok ? 'textSecondary' : 'text'}>
-                {s.title}
-              </Txt>
-              <Txt size={12} color="textSecondary">
-                {s.text}
-              </Txt>
-            </View>
-            <Icon name="chevron-right" color="textSecondary" />
-          </Pressable>
+            label={`${s.title}${ok ? ', done' : ''}. Open`}
+          />
         );
       })}
-      <Pressable onPress={hide} accessibilityRole="button" style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-        <Txt size={13} color="textSecondary" style={{ textDecorationLine: 'underline' }}>
-          Hide this
-        </Txt>
-      </Pressable>
-    </View>
+      <Button title="Hide this" variant="link" quiet onPress={hide} style={{ alignSelf: 'center', paddingHorizontal: 20 }} />
+    </Group>
   );
 }

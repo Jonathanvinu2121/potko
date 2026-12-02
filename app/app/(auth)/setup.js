@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Image, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
 import { homeFor } from '../../src/lib/roles';
 import { api } from '../../src/lib/api';
 import { toast } from '../../src/store/toast';
 import { Screen } from '../../src/components/Screen';
-import { Txt } from '../../src/components/Txt';
+import { GuestHeader } from '../../src/components/AppHeader';
+import { Small } from '../../src/components/Txt';
 import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
 import { Notice } from '../../src/components/Feedback';
@@ -16,7 +16,6 @@ import { Notice } from '../../src/components/Feedback';
 // creates the restaurant and their own admin account (with the setup code they were given), is
 // signed in, and sets up everything else in the app. Once done, this screen never shows again.
 export default function Setup() {
-  const t = useTheme();
   const router = useRouter();
   const [state, setState] = useState(null); // { needed, ready } from the server
   const [form, setForm] = useState({ restaurantName: '', setupCode: '', adminName: '', loginId: '', password: '', confirm: '', pin: '' });
@@ -78,42 +77,40 @@ export default function Setup() {
   return (
     <Screen
       narrow
+      header={<GuestHeader title="Set up your restaurant" subtitle="Create your restaurant and your admin account. You do this once." trail={[{ label: 'Set up', icon: 'storefront-outline' }]} />}
       footer={
         <View style={{ gap: 8 }}>
           <Button title="Create Restaurant" icon="check" loading={busy} disabled={!!problem || state?.ready === false} onPress={submit} />
-          <Txt size={12} color="textSecondary" center>
+          <Small center accessibilityLiveRegion="polite">
             {problem ?? 'You become the admin. Everything else is set up inside the app.'}
-          </Txt>
+          </Small>
         </View>
       }
     >
-      <Image source={require('../../assets/logo.png')} accessibilityRole="image" accessibilityLabel="POTKO logo" style={{ width: 64, height: 64, marginBottom: 16 }} />
-      <Txt size={26} weight={700}>
-        Set up your restaurant
-      </Txt>
-      <Txt color="textSecondary" style={{ marginTop: 4, marginBottom: 16 }}>
-        Create your restaurant and your admin account. You do this once.
-      </Txt>
-
-      {state?.ready === false ? (
-        <View style={{ marginBottom: 16 }}>
+      <View style={{ gap: 18, paddingTop: 8 }}>
+        {state?.ready === false ? (
           <Notice tone="warning" icon="alert-outline" title="Not ready yet" text="This server has no setup code yet. Ask the person who gave you the app to switch set-up on, then open the app again." />
-        </View>
-      ) : null}
-
-      <View style={{ gap: t.d.gap }}>
-        <TextField label="Restaurant Name" required value={form.restaurantName} onChangeText={(restaurantName) => set({ restaurantName })} placeholder="e.g. Spice Route Indiranagar" autoCapitalize="words" maxLength={80} editable={!busy} />
-        <TextField label="Setup Code" required secure value={form.setupCode} onChangeText={(setupCode) => set({ setupCode })} placeholder="The code you were given" editable={!busy} />
-        <TextField label="Your Name" required value={form.adminName} onChangeText={(adminName) => set({ adminName })} placeholder="e.g. Priya" autoCapitalize="words" maxLength={60} editable={!busy} />
-        <TextField label="Staff ID (you sign in with this)" required value={form.loginId} onChangeText={(loginId) => set({ loginId: loginId.replace(/\s/g, '') })} placeholder="e.g. A-101" autoCapitalize="characters" maxLength={60} editable={!busy} />
-        <TextField label="Password" required secure value={form.password} onChangeText={(password) => set({ password })} placeholder="At least 6 characters" editable={!busy} />
-        <TextField label="Confirm Password" required secure value={form.confirm} onChangeText={(confirm) => set({ confirm })} placeholder="The same password again" editable={!busy} />
-        <View style={{ gap: 4 }}>
-          <TextField label="Approval PIN" required secure value={form.pin} onChangeText={(pin) => set({ pin: pin.replace(/[^0-9]/g, '') })} placeholder="4 digits" keyboardType="number-pad" maxLength={4} editable={!busy} returnKeyType="go" onSubmitEditing={submit} />
-          <Txt size={12} color="textSecondary">
-            You type it to approve discounts, refunds and cancelled dishes.
-          </Txt>
-        </View>
+        ) : null}
+        <TextField label="Restaurant Name" icon="storefront-outline" value={form.restaurantName} onChangeText={(restaurantName) => set({ restaurantName })} placeholder="e.g. Spice Route" autoCapitalize="words" maxLength={80} editable={!busy} />
+        <TextField label="Setup Code" icon="key-outline" secure value={form.setupCode} onChangeText={(setupCode) => set({ setupCode })} placeholder="Code you were given" editable={!busy} />
+        <TextField label="Your Name" icon="account-outline" value={form.adminName} onChangeText={(adminName) => set({ adminName })} placeholder="e.g. Priya" autoCapitalize="words" maxLength={60} editable={!busy} />
+        <TextField label="Staff ID" optional="you sign in with this" icon="badge-account-horizontal-outline" value={form.loginId} onChangeText={(loginId) => set({ loginId: loginId.replace(/\s/g, '') })} placeholder="e.g. A-101" autoCapitalize="characters" maxLength={60} editable={!busy} />
+        <TextField label="Password" icon="lock-outline" secure value={form.password} onChangeText={(password) => set({ password })} placeholder="At least 6 characters" editable={!busy} />
+        <TextField label="Confirm Password" icon="lock-outline" secure value={form.confirm} onChangeText={(confirm) => set({ confirm })} placeholder="Type it again" editable={!busy} />
+        <TextField
+          label="Approval PIN"
+          icon="shield-key-outline"
+          secure
+          value={form.pin}
+          onChangeText={(pin) => set({ pin: pin.replace(/[^0-9]/g, '') })}
+          placeholder="4 digits"
+          keyboardType="number-pad"
+          maxLength={4}
+          editable={!busy}
+          returnKeyType="go"
+          onSubmitEditing={submit}
+          hint="You type it to approve discounts, refunds and cancelled dishes."
+        />
       </View>
     </Screen>
   );

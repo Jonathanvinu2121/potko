@@ -1,21 +1,21 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../../../src/theme';
 import { useLive } from '../../../src/store/live';
 import { useNow } from '../../../src/lib/useNow';
-import { orderLabel } from '../../../src/lib/format';
-import { isOpen, onFloor, itemCount, readyItems, unavailableItems, TYPE_ICON } from '../../../src/lib/orders';
+import { orderLabel, plural } from '../../../src/lib/format';
+import { isOpen, onFloor, itemCount, itemsWith, orderTile, readyItems, unavailableItems, TYPE_ICON } from '../../../src/lib/orders';
 import { areaAllowed } from '../../../src/lib/access';
 import { useAuth } from '../../../src/store/auth';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
-import { Icon } from '../../../src/components/Icon';
-import { Chip } from '../../../src/components/Chip';
+import { Tabs } from '../../../src/components/Lists';
+import { Group } from '../../../src/components/Card';
+import { Head, ListRow, Tile } from '../../../src/components/Rows';
+import { ListState } from '../../../src/components/Feedback';
 import { EmptyState } from '../../../src/components/EmptyState';
-import { Skeleton } from '../../../src/components/Skeleton';
-import { TimerChip } from '../../../src/components/TimerChip';
+import { Age } from '../../../src/components/TimerChip';
 import { OrderTags } from '../../../src/components/OrderTags';
 import { AreaPicker, useAreaChoice } from '../../../src/components/AreaPicker';
 
@@ -26,10 +26,23 @@ const FILTERS = [
   { key: 'takeaway', label: 'Takeaway' },
 ];
 
-// W10 Given Orders: every order this waiter has open, and paid tables not yet closed, each with
-// its status tags. The list can be narrowed to a floor and a dining area. Tap one to see and change it.
+// Where an order stands for the waiter. Orders that need the waiter come first (something
+// unavailable, something ready), then paid tables to close, then the rest.
+const GROUPS = [
+  { key: 'needs', title: 'Needs you', icon: 'bell-outline' },
+  { key: 'paid', title: 'Paid', icon: 'cash-check' },
+  { key: 'kitchen', title: 'In the kitchen', icon: 'pot-steam-outline' },
+  { key: 'served', title: 'Served', icon: 'room-service-outline' },
+];
+const groupOf = (order) => {
+  if (!isOpen(order)) return 'paid';
+  if (unavailableItems(order).length || readyItems(order).length) return 'needs';
+  return itemsWith(order, 'sent', 'accepted', 'preparing').length ? 'kitchen' : 'served';
+};
+
+// Every order this waiter has open, and paid tables not yet closed, each with its state. The list
+// can be narrowed to a floor and a dining area. Tap one to see and change it.
 export default function GivenOrders() {
-  const t = useTheme();
   const router = useRouter();
   const orders = useLive((s) => s.orders);
   const synced = useLive((s) => s.synced);
@@ -41,91 +54,62 @@ export default function GivenOrders() {
   const place = useAreaChoice(areas, { allowAll: true });
   const narrowed = !!place.floor || !!place.area;
 
-  // Orders that need the waiter first (something unavailable, something ready), then oldest first.
-  // A paid table waiting to be closed comes last.
-  const urgency = (o) => (!isOpen(o) ? 3 : unavailableItems(o).length ? 0 : readyItems(o).length ? 1 : 2);
-  const open = orders
-    .filter(onFloor)
-    .sort((a, b) => urgency(a) - urgency(b) || new Date(a.created_at) - new Date(b.created_at));
+  const urgency = (o) => (unavailableItems(o).length ? 0 : 1);
+  const open = orders.filter(onFloor).sort((a, b) => urgency(a) - urgency(b) || new Date(a.created_at) - new Date(b.created_at));
   // Takeaway and delivery have no table, so they show only while every floor is in view.
   const inPlace = (o) => (o.type === 'dine_in' ? !narrowed || place.areaIds.includes(o.area_id) : !narrowed);
   const visible = open.filter((o) => (filter === 'all' || o.type === filter) && inPlace(o));
 
+  const row = (order) => {
+    const paid = !isOpen(order);
+    return (
+      <ListRow
+        key={order.id}
+        top
+        left={<Tile text={order.type === 'dine_in' ? order.table_label : undefined} icon={order.type === 'dine_in' ? undefined : TYPE_ICON[order.type]} tone={orderTile(order)} />}
+        title={orderLabel(order)}
+        sub={`#${order.number} · ${plural(itemCount(order), 'item')}${order.type === 'dine_in' && order.area_name ? ` · ${order.area_name}` : ''}`}
+        right={<Age since={order.created_at} now={now} plain={paid} />}
+        label={`${orderLabel(order)}, order ${order.number}`}
+        onPress={() => router.push(`/given-orders/${order.id}`)}
+      >
+        <OrderTags order={order} style={{ marginTop: 4 }} />
+        {paid ? (
+          <Txt size={13} weight={600} color="success" style={{ paddingTop: 4 }}>
+            {order.type === 'dine_in' ? 'Close the table when the guests leave.' : 'Complete the order.'}
+          </Txt>
+        ) : null}
+      </ListRow>
+    );
+  };
+
   return (
-    <Screen edges={['top', 'left', 'right']} header={<AppHeader title="Given Orders" />}>
-      <View style={{ marginBottom: 8 }}>
+    <Screen header={<AppHeader title="Given Orders" />}>
+      <View style={{ gap: 10 }}>
         <AreaPicker {...place.picker} />
+        <Tabs options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={filter} onChange={setFilter} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }} style={{ flexGrow: 0, marginBottom: 12 }}>
-        {FILTERS.map((f) => (
-          <Chip key={f.key} label={f.label} selected={filter === f.key} onPress={() => setFilter(f.key)} />
-        ))}
-      </ScrollView>
 
       {!synced ? (
-        <View style={{ gap: t.d.gap }}>
-          {[0, 1, 2].map((n) => (
-            <Skeleton key={n} height={96} radius={t.radius.card} />
-          ))}
+        <View style={{ paddingTop: 20 }}>
+          <ListState loading rows={3} rowHeight={84} />
         </View>
       ) : visible.length === 0 ? (
         <EmptyState
-          icon="receipt-text-outline"
+          art="slip"
           title={open.length === 0 ? 'No open orders' : 'None of this type'}
           text={open.length === 0 ? 'Orders you send to the kitchen are listed here until the table is closed.' : 'Choose another filter to see the rest.'}
         />
       ) : (
-        <View style={{ gap: t.d.gap }}>
-          {visible.map((order) => {
-            const ready = readyItems(order).length;
-            const unavailable = unavailableItems(order).length;
-            const count = itemCount(order);
-            const paid = !isOpen(order);
-            return (
-              <Pressable
-                key={order.id}
-                onPress={() => router.push(`/given-orders/${order.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${orderLabel(order)}, order ${order.number}`}
-                style={({ pressed }) => [
-                  {
-                    gap: 12,
-                    padding: t.d.pad,
-                    borderRadius: t.radius.card,
-                    borderWidth: unavailable || ready ? 2 : t.borderWidth,
-                    borderColor: unavailable ? t.c.error : ready ? t.c.success : t.c.border,
-                    backgroundColor: pressed ? t.c.pressed : t.c.card,
-                    transform: [{ scale: pressed ? 0.98 : 1 }],
-                  },
-                  t.shadow,
-                ]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ width: 44, height: 44, borderRadius: t.radius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }}>
-                    <Icon name={TYPE_ICON[order.type]} color="primary" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Txt size={17} weight={700} numberOfLines={2}>
-                      {orderLabel(order)}
-                    </Txt>
-                    <Txt size={13} color="textSecondary" tabular>
-                      #{order.number} · {count} {count === 1 ? 'item' : 'items'}
-                      {order.type === 'dine_in' && order.area_name ? ` · ${order.area_name}` : ''}
-                    </Txt>
-                  </View>
-                  <TimerChip since={order.created_at} now={now} />
-                  <Icon name="chevron-right" color="textSecondary" />
-                </View>
-                <OrderTags order={order} size={13} />
-                {paid ? (
-                  <Txt size={13} weight={600} color="successText">
-                    {order.type === 'dine_in' ? 'Close the table when the guests leave.' : 'Complete the order.'}
-                  </Txt>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
+        GROUPS.map((g) => {
+          const mine = visible.filter((o) => groupOf(o) === g.key);
+          return mine.length === 0 ? null : (
+            <View key={g.key}>
+              <Head title={g.title} icon={g.icon} style={{ paddingTop: 18, paddingBottom: 8 }} />
+              <Group inset={78}>{mine.map(row)}</Group>
+            </View>
+          );
+        })
       )}
     </Screen>
   );

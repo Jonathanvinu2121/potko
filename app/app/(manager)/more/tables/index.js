@@ -14,15 +14,18 @@ import { Icon } from '../../../../src/components/Icon';
 import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { BottomSheet } from '../../../../src/components/BottomSheet';
-import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
+import { ConfirmSheet, SheetButtons } from '../../../../src/components/ConfirmSheet';
 import { SearchField } from '../../../../src/components/Lists';
-import { Toggle } from '../../../../src/components/Bits';
+import { Head } from '../../../../src/components/Rows';
+import { SetupRow } from '../../../../src/components/Bits';
 import { DragList } from '../../../../src/components/DragList';
 import { useSwitchConfirm } from '../../../../src/components/SwitchConfirm';
 import { ListState } from '../../../../src/components/Feedback';
 import { Picture } from '../../../../src/components/Picture';
 import { ActionSheet, MoreButton } from '../../../../src/components/Forms';
 import { AreaSheet } from '../../../../src/components/AreaSheet';
+
+const areaTone = (area) => (!area.active ? 'neutral' : area.kind === 'outdoor' ? 'success' : area.kind === 'private' ? 'warning' : 'primary');
 
 // More > Tables: the restaurant's dining areas (Main Hall, Garden, Rooftop), built like the menu's
 // categories: search, switch on and off (asked first), drag into order, and open one for its
@@ -59,7 +62,7 @@ export default function DiningAreas() {
     switcher.ask({
       name: row.name,
       on: !row.active,
-      text: row.active ? `Waiters won't see ${row.name} and no new orders can be taken there.` : `${row.name} shows for the waiters again.`,
+      text: row.active ? `Waiters won’t see ${row.name} and no new orders can be taken there.` : `${row.name} shows for the waiters again.`,
       apply: () => toggle(kind, row),
     });
   // Dragged into a new order: saved at once; the list reloads from the server either way.
@@ -96,43 +99,20 @@ export default function DiningAreas() {
   const areaRow = (area, handle) => {
     const kind = areaKind(area.kind);
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 2, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-      {handle}
-      <Pressable
+      <SetupRow
+        handle={handle}
+        left={<Picture imageId={area.image_id} icon={kind.icon} tone={areaTone(area)} />}
+        title={area.name}
+        lines={[area.description, `${plural(area.table_count, 'table')} · ${kind.label}`]}
+        label={`${area.name}, ${plural(area.table_count, 'table')}, ${kind.label}${area.active ? '' : ', switched off'}. Open.`}
         onPress={() => router.push(`/more/tables/${area.id}`)}
-        accessibilityRole="button"
-        accessibilityLabel={`${area.name}, ${plural(area.table_count, 'table')}, ${kind.label}${area.active ? '' : ', switched off'}. Open.`}
-        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : area.active ? 1 : 0.55 })}
-      >
-        <Picture imageId={area.image_id} icon={kind.icon} size={52} tone={area.kind === 'outdoor' ? 'success' : area.kind === 'private' ? 'warning' : 'primary'} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Txt size={17} weight={700} numberOfLines={2}>
-            {area.name}
-          </Txt>
-          {area.description ? (
-            <Txt size={13} color="textSecondary" numberOfLines={2}>
-              {area.description}
-            </Txt>
-          ) : null}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name="table-furniture" size={14} color="textSecondary" />
-              <Txt size={13} color="textSecondary" tabular>
-                {plural(area.table_count, 'table')}
-              </Txt>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Icon name={kind.icon} size={14} color="textSecondary" />
-              <Txt size={13} color="textSecondary">
-                {kind.label}
-              </Txt>
-            </View>
-          </View>
-        </View>
-      </Pressable>
-        <Toggle quiet label={area.active ? `${area.name} is on. Switch off` : `${area.name} is off. Switch on`} value={area.active} disabled={switcher.busy} onChange={() => askToggle('area', area)} />
-        <MoreButton label={`Actions for ${area.name}`} onPress={() => setMenu({ area })} />
-      </View>
+        on={area.active}
+        switchLabel={area.active ? `${area.name} is on. Switch off` : `${area.name} is off. Switch on`}
+        busy={switcher.busy}
+        onSwitch={() => askToggle('area', area)}
+        more={() => setMenu({ area })}
+        moreLabel={`Actions for ${area.name}`}
+      />
     );
   };
 
@@ -142,63 +122,64 @@ export default function DiningAreas() {
 
   return (
     <Screen
+      narrow
       header={<AppHeader title="Tables" subtitle="Dining areas and their tables" back />}
       footer={<Button title="Add Dining Area" icon="plus" disabled={floors.length === 0} onPress={() => setEditing({ floorId: floors[0]?.id })} />}
     >
-      <View style={{ gap: manyFloors ? 24 : 12 }}>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search dining area" />
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search dining area" />
 
-        {!synced ? (
+      {!synced || floors.length === 0 ? (
+        <View style={{ paddingTop: 14 }}>
           <ListState loading rowHeight={84} />
-        ) : floors.length === 0 ? (
-          <ListState loading rowHeight={84} />
-        ) : (
-          floors.map((floor, index) => {
-            const here = areas.filter((a) => a.floor_id === floor.id);
-            const shown = here.filter(matches);
-            if (words && shown.length === 0) return null;
-            return (
-              <View key={floor.id} style={{ gap: 12 }}>
-                {manyFloors ? (
-                <View accessibilityRole="header" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, opacity: floor.active ? 1 : 0.7 }}>
-                  <Icon name="layers-outline" size={20} color="textSecondary" />
-                  <View style={{ flex: 1 }}>
-                    <Txt size={18} weight={700} numberOfLines={1}>
-                      {floor.name}
-                    </Txt>
-                    <Txt size={12} color="textSecondary" tabular>
-                      {plural(here.length, 'dining area')} · {plural(here.reduce((n, a) => n + a.table_count, 0), 'table')}
-                      {floor.active ? '' : ' · switched off'}
-                    </Txt>
-                  </View>
-                  <MoreButton label={`Actions for ${floor.name}`} onPress={() => setMenu({ floor, index })} />
-                </View>
-                ) : null}
-                {shown.length ? <DragList data={shown} keyOf={(a) => a.id} disabled={!!words} onReorder={reorder} renderRow={areaRow} /> : null}
-                {here.length === 0 ? (
-                  <Pressable
-                    onPress={() => setEditing({ floorId: floor.id })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add a dining area on ${floor.name}`}
-                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 56, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderStyle: 'dashed', borderColor: t.c.disabled, backgroundColor: pressed ? t.c.pressed : 'transparent' })}
-                  >
-                    <Icon name="plus" size={18} color="primary" />
-                    <Txt size={14} weight={600} color="primary">
-                      {manyFloors ? `Add a dining area on ${floor.name}` : 'Add your first dining area'}
-                    </Txt>
-                  </Pressable>
-                ) : null}
-              </View>
-            );
-          })
-        )}
-        {synced && words && !areas.some(matches) ? <ListState empty icon="floor-plan" title="No area matches" text="Try another name." /> : null}
-      </View>
+        </View>
+      ) : (
+        floors.map((floor, index) => {
+          const here = areas.filter((a) => a.floor_id === floor.id);
+          const shown = here.filter(matches);
+          if (words && shown.length === 0) return null;
+          return (
+            <View key={floor.id} style={{ gap: 8, paddingTop: 14 }}>
+              {manyFloors ? (
+                <Head
+                  title={floor.name}
+                  icon="layers-outline"
+                  text={`${plural(here.length, 'dining area')} · ${plural(here.reduce((n, a) => n + a.table_count, 0), 'table')}${floor.active ? '' : ' · switched off'}`}
+                  right={<View style={{ marginVertical: -6, marginRight: -6 }}><MoreButton label={`Actions for ${floor.name}`} onPress={() => setMenu({ floor, index })} /></View>}
+                />
+              ) : null}
+              {shown.length ? <DragList data={shown} keyOf={(a) => a.id} disabled={!!words} onReorder={reorder} renderRow={areaRow} /> : null}
+              {here.length === 0 ? (
+                <Pressable
+                  onPress={() => setEditing({ floorId: floor.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Add a dining area on ${floor.name}`}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 60, paddingHorizontal: 12, borderRadius: t.radius.card, borderWidth: 2, borderStyle: 'dashed', borderColor: t.c.chair, backgroundColor: pressed ? t.c.fill : 'transparent' })}
+                >
+                  <Icon name="plus" size={20} color="accent" />
+                  <Txt weight={600} color="orangeInk">
+                    {manyFloors ? `Add a dining area on ${floor.name}` : 'Add your first dining area'}
+                  </Txt>
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })
+      )}
+      {synced && words && !areas.some(matches) ? <ListState empty art="find" title="No area matches" text="Try another name." /> : null}
 
       <AreaSheet visible={editing !== undefined} area={editing?.id ? editing : null} floorId={editing?.floorId} onClose={() => setEditing(undefined)} onSaved={refresh} />
 
-      <BottomSheet visible={!!floorForm} onClose={busy ? () => {} : () => setFloorForm(null)} title={floorForm?.id ? 'Rename Floor' : 'Add Floor'} footer={<Button title={floorForm?.id ? 'Save' : 'Add Floor'} disabled={!floorForm?.name?.trim()} loading={busy} onPress={saveFloor} />}>
-        <TextField label="Floor Name" required value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor" autoCapitalize="words" maxLength={40} />
+      <BottomSheet
+        visible={!!floorForm}
+        onClose={busy ? () => {} : () => setFloorForm(null)}
+        title={floorForm?.id ? 'Rename Floor' : 'Add Floor'}
+        footer={
+          <SheetButtons onCancel={() => setFloorForm(null)} disabled={busy}>
+            <Button title={floorForm?.id ? 'Save' : 'Add Floor'} disabled={!floorForm?.name?.trim()} loading={busy} onPress={saveFloor} />
+          </SheetButtons>
+        }
+      >
+        <TextField label="Floor Name" icon="layers-outline" value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor" autoCapitalize="words" maxLength={40} />
       </BottomSheet>
 
       <ActionSheet
@@ -217,8 +198,8 @@ export default function DiningAreas() {
         actions={floorMenu ? [
           { icon: 'plus', title: 'Add Dining Area Here', onPress: () => setEditing({ floorId: floorMenu.id }) },
           { icon: 'pencil-outline', title: 'Rename Floor', onPress: () => setFloorForm({ id: floorMenu.id, name: floorMenu.name }) },
-          { icon: 'arrow-up', title: 'Move Up', disabled: menu.index === 0, onPress: () => moveFloor(floorMenu, 'up') },
-          { icon: 'arrow-down', title: 'Move Down', disabled: menu.index === floors.length - 1, onPress: () => moveFloor(floorMenu, 'down') },
+          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first floor' : undefined, disabled: menu.index === 0, onPress: () => moveFloor(floorMenu, 'up') },
+          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === floors.length - 1 ? 'It is the last floor' : undefined, disabled: menu.index === floors.length - 1, onPress: () => moveFloor(floorMenu, 'down') },
           { icon: floorMenu.active ? 'eye-off-outline' : 'eye-outline', title: floorMenu.active ? 'Switch Off' : 'Switch On', subtitle: floorMenu.active ? 'Hides the floor from the waiters and the Tables screen' : undefined, onPress: () => askToggle('floor', floorMenu) },
           { icon: 'trash-can-outline', title: 'Delete Floor', destructive: true, onPress: () => setRemoving({ floor: floorMenu }) },
         ] : []}
@@ -237,6 +218,7 @@ export default function DiningAreas() {
         }
         confirmLabel={removing?.floor ? 'Delete Floor' : 'Delete Area'}
         destructive
+        blocked={!!(removing?.floor ? removing.floor.area_count : removingRow?.table_count)}
         busy={busy}
         onConfirm={remove}
         onClose={() => setRemoving(null)}

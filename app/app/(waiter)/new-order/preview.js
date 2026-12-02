@@ -6,25 +6,22 @@ import { useMenu } from '../../../src/store/menu';
 import { useDraft, lineTotal, totals } from '../../../src/store/draft';
 import { useConnection, send } from '../../../src/lib/ws';
 import { toast } from '../../../src/store/toast';
-import { money, orderLabel } from '../../../src/lib/format';
+import { money, orderLabel, plural } from '../../../src/lib/format';
 import { usePrices } from '../../../src/lib/prices';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt } from '../../../src/components/Txt';
+import { H, Small, Title, Txt } from '../../../src/components/Txt';
 import { Icon } from '../../../src/components/Icon';
-import { Card } from '../../../src/components/Card';
-import { Chip } from '../../../src/components/Chip';
+import { Group } from '../../../src/components/Card';
+import { ListRow, Sec } from '../../../src/components/Rows';
 import { Button } from '../../../src/components/Button';
 import { Stepper } from '../../../src/components/Stepper';
 import { VegMark } from '../../../src/components/VegMark';
+import { EmptyState } from '../../../src/components/EmptyState';
+import { Why } from '../../../src/components/Feedback';
 import { ItemSheet } from '../../../src/components/ItemSheet';
 
-const TYPE_ICONS = { dine_in: 'silverware-fork-knife', delivery: 'moped-outline', takeaway: 'car-outline' };
-// Padding inside a dish's box. The remove cross is pulled back out by the same amounts to sit in the corner.
-const BOX_PAD_X = 14;
-const BOX_PAD_Y = 12;
-
-// W7 Order preview: check the items, edit or remove, then Send to Kitchen.
+// The order before it is sent: check the items, edit or remove, then Send to Kitchen.
 export default function Preview() {
   const t = useTheme();
   const prices = usePrices();
@@ -83,7 +80,7 @@ export default function Preview() {
         draft.clientId // the same id on a retry, so the kitchen never gets the order twice
       );
       // Only now, with the server's answer in hand, is success shown.
-      // The green banner says so here; the same news follows the waiter to the New Order page as a
+      // The green bar says so here; the same news follows the waiter to the New Order page as a
       // toast, shown only after the move so the two never sit on screen together.
       setSent(order);
       setTimeout(() => {
@@ -107,198 +104,124 @@ export default function Preview() {
   };
 
   const lines = draft.lines;
+  const more = sent ? null : (
+    <ListRow key="more" low left={<Icon name="plus" size={20} />} title="Add More Items" disabled={sending} onPress={() => router.back()} />
+  );
 
   return (
     <Screen
-      edges={['top', 'left', 'right']}
-      header={<AppHeader title={adding ? 'Review Added Items' : 'Review Order'} back={!sent} />}
+      header={<AppHeader title={adding ? 'Review Added Items' : 'Review Order'} subtitle={label} back={!sent} still={!!sent} />}
       footer={
         sent ? (
           <View
             accessibilityRole="alert"
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 12,
-              minHeight: t.d.control,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: t.radius.control,
-              backgroundColor: t.c.successTint,
-            }}
+            style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, minHeight: t.d.button, paddingHorizontal: 18, paddingVertical: 8, borderRadius: t.radius.button, backgroundColor: t.c.success }, t.float]}
           >
-            <Icon name="check-circle" size={26} color="success" />
-            <View>
-              <Txt size={15} weight={700} color="successText">
+            <Icon name="check-bold" size={20} color="onSolid" />
+            <View style={{ flexShrink: 1 }}>
+              <Txt weight={600} color="onSolid">
                 Sent to kitchen
               </Txt>
-              <Txt size={12} color="successText" tabular>
+              <Txt size={13} weight={500} color="onSolid" tabular>
                 Order #{sent.number} · {label}
               </Txt>
             </View>
           </View>
         ) : (
-          <View style={{ gap: 6 }}>
-            {!online ? (
-              <Txt size={12} color="error" center>
-                Not connected. You can send as soon as the connection is back.
-              </Txt>
-            ) : null}
-            <Button
-              title={prices.withPrice('Send to Kitchen', subtotal)}
-              icon="send-outline"
-              loading={sending}
-              disabled={!online || count === 0}
-              onPress={sendToKitchen}
-            />
+          <View>
+            {!online ? <Why>Not connected. You can send as soon as the connection is back.</Why> : null}
+            <Button title="Send to Kitchen" amount={prices.show && count > 0 ? money(subtotal) : undefined} icon="send-outline" loading={sending} disabled={!online || count === 0} onPress={sendToKitchen} />
           </View>
         )
       }
     >
       {draft.type === 'dine_in' && !adding && !sent ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
-          <Txt size={15} weight={600}>
-            Guests
-          </Txt>
-          <Stepper value={draft.guests ?? 1} min={1} max={99} onChange={(guests) => useDraft.setState({ guests })} />
-        </View>
+        <Group>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 8, paddingLeft: 16, paddingRight: 10 }}>
+            <Icon name="account-group-outline" size={20} color="textSecondary" />
+            <H style={{ flex: 1 }}>Guests</H>
+            <Stepper name="guests" value={draft.guests ?? 1} min={1} max={99} onChange={(guests) => useDraft.setState({ guests })} />
+          </View>
+        </Group>
       ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Chip label={label} icon={TYPE_ICONS[sent?.type ?? draft.type]} tone="primary" />
-        <Txt size={12} weight={700} color="textSecondary" tabular style={{ letterSpacing: 1.2 }}>
-          {count} {count === 1 ? 'ITEM' : 'ITEMS'}
-        </Txt>
-      </View>
 
-      <View style={{ gap: t.d.gap }}>
-        {/* One box per dish. Tap the name to edit it, − / + for quantity, and the red cross in the
-            box's top-right corner (where a window's close button is) takes the dish off the order. */}
-        {lines.map((line) => {
-          const extras = [...(line.addons || []).map((a) => a.name), ...line.customisations, line.note].filter(Boolean).join(' · ');
-          return (
-            <View
-              key={line.key}
-              style={[
-                {
-                  flexDirection: 'row',
-                  alignItems: 'stretch',
-                  gap: 8,
-                  paddingHorizontal: BOX_PAD_X,
-                  paddingVertical: BOX_PAD_Y,
-                  borderRadius: t.radius.card,
-                  borderWidth: t.borderWidth,
-                  borderColor: t.c.border,
-                  backgroundColor: t.c.card,
-                },
-                t.shadow,
-              ]}
-            >
-              <Pressable
-                onPress={() => setEditing(line)}
-                disabled={locked}
-                accessibilityRole="button"
-                accessibilityLabel={`Edit ${line.qty} ${line.name}`}
-                style={({ pressed }) => ({ flex: 1, minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                  {/* the veg mark lines up with the first line of the name */}
-                  <View style={{ height: Math.round(t.size(15) * 1.35), justifyContent: 'center' }}>
+      {lines.length === 0 ? (
+        <>
+          {more ? <Group style={{ marginTop: 12 }}>{more}</Group> : null}
+          <EmptyState compact art="plate" title="Nothing in this order yet" text="Add items to send it to the kitchen." />
+        </>
+      ) : (
+        <>
+          <Sec title={plural(count, 'item')} style={{ paddingBottom: 8, paddingTop: draft.type === 'dine_in' && !adding && !sent ? 20 : 4 }} />
+          {/* Tap a dish to edit it, − / + for how many, and the bin takes it off the order. */}
+          <Group inset={46}>
+            {lines.map((line) => {
+              const extras = [...(line.addons || []).map((a) => a.name), ...line.customisations, line.note].filter(Boolean).join(' · ');
+              return (
+                <View key={line.key} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingBottom: locked ? 14 : 8, paddingHorizontal: 16 }}>
+                  <View style={{ height: t.text(17).lineHeight, marginTop: 14, justifyContent: 'center' }}>
                     <VegMark veg={line.veg} />
                   </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Txt size={15} weight={600}>
-                      {line.name}
-                      {line.size ? ` (${line.size})` : ''}
-                    </Txt>
-                    {extras ? (
-                      <Txt size={13} color="primary">
-                        {extras}
-                      </Txt>
-                    ) : null}
-                    {line.allergyNote ? (
-                      <Txt size={13} weight={600} color="error">
-                        Allergy: {line.allergyNote}
-                      </Txt>
-                    ) : null}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Pressable
+                      onPress={() => setEditing(line)}
+                      disabled={locked}
+                      accessibilityRole={locked ? undefined : 'button'}
+                      accessibilityLabel={locked ? undefined : `Edit ${line.qty} ${line.name}`}
+                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 14, paddingBottom: locked ? 0 : 6, opacity: pressed ? 0.6 : 1 })}
+                    >
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <H>
+                          {line.name}
+                          {line.size ? ` (${line.size})` : ''}
+                        </H>
+                        {extras ? <Small>{extras}</Small> : null}
+                        {line.allergyNote ? (
+                          <Txt size={13} weight={600} color="error">
+                            Allergy: {line.allergyNote}
+                          </Txt>
+                        ) : null}
+                      </View>
+                      {locked ? <H color="textSecondary" tabular>{line.qty}×</H> : null}
+                      {prices.show ? <H tabular>{money(lineTotal(line))}</H> : null}
+                    </Pressable>
+                    {locked ? null : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 }}>
+                        <Stepper value={line.qty} onChange={(qty) => draft.updateLine(line.key, { qty })} />
+                        <Pressable
+                          onPress={() => remove(line)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${line.name}`}
+                          style={({ pressed }) => ({ width: 44, height: 44, marginRight: -10, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
+                        >
+                          <Icon name="trash-can-outline" size={20} color="textSecondary" />
+                        </Pressable>
+                      </View>
+                    )}
                   </View>
                 </View>
-              </Pressable>
+              );
+            })}
+            {more}
+          </Group>
 
-              <View style={{ justifyContent: 'center' }}>
-                {locked ? (
-                  <Txt size={15} weight={700} color="primary" tabular>
-                    {line.qty}×
-                  </Txt>
-                ) : (
-                  <Stepper compact value={line.qty} onChange={(qty) => draft.updateLine(line.key, { qty })} />
-                )}
+          {prices.show ? (
+            <View style={{ paddingHorizontal: 4, paddingTop: 20, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+                <H style={{ flex: 1 }}>Items total</H>
+                <Title tabular>{money(subtotal)}</Title>
               </View>
-
-              {/* right-hand column: the cross sits flush in the box's corner, the price under it */}
-              <View style={{ minWidth: 46, alignItems: 'flex-end', justifyContent: locked ? 'center' : 'space-between' }}>
-                {locked ? null : (
-                  <Pressable
-                    onPress={() => remove(line)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${line.name}`}
-                    hitSlop={{ left: 8, bottom: 8 }}
-                    style={({ pressed }) => ({
-                      width: 36,
-                      height: 36,
-                      marginTop: -BOX_PAD_Y,
-                      marginRight: -BOX_PAD_X,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      opacity: pressed ? 0.6 : 1,
-                      transform: [{ scale: pressed ? 0.9 : 1 }],
-                    })}
-                  >
-                    <View style={{ width: 24, height: 24, borderRadius: t.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.error }}>
-                      <Icon name="close" size={16} color="onPrimary" />
-                    </View>
-                  </Pressable>
-                )}
-                <Txt size={15} weight={700} tabular>
-                  {prices.show ? money(lineTotal(line)) : ''}
-                </Txt>
-              </View>
+              <Small>Tax, any service charge and discounts are worked out on the bill.</Small>
             </View>
-          );
-        })}
-
-        {sent ? null : (
-          <Button title="+ Add More Items" variant="secondary" disabled={sending} onPress={() => router.back()} />
-        )}
-
-        {lines.length === 0 ? (
-          <Txt color="textSecondary" center style={{ paddingVertical: 12 }}>
-            Nothing in this order yet. Add items to send it to the kitchen.
-          </Txt>
-        ) : !prices.show ? null : (
-          <Card style={{ gap: 8 }}>
-            <Txt size={12} weight={700} color="textSecondary" style={{ letterSpacing: 1.2 }}>
-              ORDER SUMMARY
-            </Txt>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Txt size={17} weight={700}>
-                Items total
-              </Txt>
-              <Txt size={20} weight={700} tabular>
-                {money(subtotal)}
-              </Txt>
-            </View>
-            <Txt size={12} color="textSecondary">
-              Tax, any service charge and discounts are worked out on the bill.
-            </Txt>
-          </Card>
-        )}
-      </View>
+          ) : null}
+        </>
+      )}
 
       <ItemSheet
         item={editing ? menuItems.find((m) => m.id === editing.itemId) ?? null : null}
         line={editing}
         onClose={() => setEditing(null)}
-        onDone={(message) => toast(message)}
+        onDone={(message) => toast(message, { icon: 'check' })}
       />
     </Screen>
   );

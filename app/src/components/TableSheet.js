@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTheme } from '../theme';
 import { useAuth, useCan } from '../store/auth';
 import { useLive } from '../store/live';
 import { send } from '../lib/ws';
@@ -11,18 +12,18 @@ import { groupLabel } from '../lib/units';
 import { plural, tableName, elapsed } from '../lib/format';
 import { BottomSheet } from './BottomSheet';
 import { useManyFloors } from './AreaPicker';
-import { Txt } from './Txt';
-import { Chip } from './Chip';
+import { Txt, Title, Small } from './Txt';
 import { Button } from './Button';
 import { ActionRow } from './Lists';
+import { Tile, StateWord } from './Rows';
 
-// What can be done with a table (the "finals" Table Actions sheet, opened by holding a table):
-// Split Table, Merge Table, Transfer Table, Cancel. Only table operations: the order itself opens
-// with a tap on the table. Only what the table's state allows is offered. Two rows appear only
-// when they are the one way forward: Close Table once the bill is paid, and Separate Tables for
-// tables merged for one party.
+// What can be done with a table (opened by holding a table): Split Table, Merge Table, Transfer
+// Table, Cancel. Only table operations: the order itself opens with a tap on the table. Only what
+// the table's state allows is offered. Two rows appear only when they are the one way forward:
+// Close Table once the bill is paid, and Separate Tables for tables merged for one party.
 //   paths    where each action leads for this role: { split(tableId), merge(tableId), transfer(orderId) }
 export function TableSheet({ table, onClose, paths }) {
+  const t = useTheme();
   const router = useRouter();
   const userId = useAuth((s) => s.user?.id);
   const manageAll = useCan('orders.manage');
@@ -32,6 +33,8 @@ export function TableSheet({ table, onClose, paths }) {
   const now = useNow();
   const manyFloors = useManyFloors();
   const [busy, setBusy] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width < 350 * Math.max(1, fontScale);
 
   if (!table) return <BottomSheet visible={false} onClose={onClose} />;
 
@@ -68,60 +71,81 @@ export function TableSheet({ table, onClose, paths }) {
 
   const minutes = table.order_created_at ? minutesSince(table.order_created_at, now) : null;
   const where = [manyFloors ? table.floor_name : null, table.area_name].filter(Boolean).join(' · ');
+  const facts = [table.order_guests ? plural(table.order_guests, 'person', 'people') : plural(seats, 'seat'), minutes === null ? null : elapsed(minutes)].filter(Boolean).join(' · ');
+
+  const rows = [
+    mayAct && joined.length === 0 ? (
+      <ActionRow
+        key="split"
+        tile={false}
+        icon="call-split"
+        title="Split Table"
+        subtitle={
+          isPart
+            ? `${tableName(table.parent_label)} is in ${plural(siblings.length, 'part')}: change the split`
+            : table.seats < 2
+              ? 'This table has one seat'
+              : full
+                ? `No free seats: the ${plural(table.order_guests, 'guest')} fill all ${plural(table.seats, 'seat')}`
+                : 'Split this table into multiple tables'
+        }
+        disabled={!isPart && (table.seats < 2 || full)}
+        onPress={() => go(paths.split(table.id))}
+      />
+    ) : null,
+    mayAct ? (
+      <ActionRow
+        key="merge"
+        tile={false}
+        icon="call-merge"
+        title="Merge Table"
+        subtitle={paid ? 'A paid bill cannot be merged' : isPart ? `Make ${tableName(table.parent_label)} one table again` : 'Merge with adjacent tables'}
+        disabled={paid || (isPart && siblings.length < 2)}
+        onPress={() => go(paths.merge(table.id))}
+      />
+    ) : null,
+    mayAct && hasOrder ? <ActionRow key="transfer" tile={false} icon="swap-horizontal" title="Transfer Table" subtitle="Move to another table" onPress={() => go(paths.transfer(table.order_id))} /> : null,
+    mayAct && joined.length > 0 ? (
+      <ActionRow key="separate" tile={false} icon="link-variant-off" title="Separate Tables" subtitle={`Free ${joined.map((j) => tableName(j.label)).join(', ')}; the order stays on ${tableName(table.label)}`} chevron={false} disabled={busy} onPress={separate} />
+    ) : null,
+    mayAct && paid && mayClose ? (
+      <ActionRow key="close" tile={false} icon="check-circle-outline" colour="success" title="Close Table" subtitle="The guests have left: free the table" chevron={false} disabled={busy} onPress={closeTable} />
+    ) : null,
+  ].filter(Boolean);
 
   return (
-    <BottomSheet visible onClose={busy ? () => {} : onClose} footer={<Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} />}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Txt size={joined.length ? 24 : 30} weight={700} tabular>
-          {name}
-        </Txt>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Chip label={status.label} icon={status.icon} tone={status.tone} />
-          <Txt size={13} color="textSecondary" tabular>
-            {[table.order_guests ? plural(table.order_guests, 'person', 'people') : plural(seats, 'seat'), minutes === null ? null : elapsed(minutes), where].filter(Boolean).join(' · ')}
-          </Txt>
+    <BottomSheet visible onClose={busy ? () => {} : onClose} flush footer={<Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} />}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingBottom: 4 }}>
+        <Tile text={name} tone={status.tile} size={56} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {tableName(name) !== name && !isPart ? <Title accessibilityRole="header">{tableName(name)}</Title> : null}
+          <Small tabular>{facts}</Small>
+          {where ? <Small>{where}</Small> : null}
+          {narrow ? (
+            <StateWord tone={status.tone} style={{ marginTop: 4 }}>
+              {status.label}
+            </StateWord>
+          ) : null}
         </View>
+        {narrow ? null : (
+          <StateWord tone={status.tone} style={{ maxWidth: '36%' }}>
+            {status.label}
+          </StateWord>
+        )}
       </View>
 
       <View>
         {mayAct ? null : (
-          <Txt size={14} color="textSecondary">
+          <Txt color="textSecondary" style={{ paddingHorizontal: 20, paddingVertical: 4 }}>
             {hasOrder ? `Only ${table.order_waiter_name ?? 'the waiter serving it'} or a manager can change this table.` : `${table.locked_by_name ?? 'Another waiter'} is seating guests here.`}
           </Txt>
         )}
-        {mayAct && joined.length === 0 ? (
-          <ActionRow
-            icon="call-split"
-            tone="primary"
-            title="Split Table"
-            subtitle={
-              isPart
-                ? `${tableName(table.parent_label)} is in ${plural(siblings.length, 'part')}: change the split`
-                : table.seats < 2
-                  ? 'This table has one seat'
-                  : full
-                    ? `No free seats: the ${plural(table.order_guests, 'guest')} fill all ${plural(table.seats, 'seat')}`
-                    : 'Split this table into multiple tables'
-            }
-            disabled={!isPart && (table.seats < 2 || full)}
-            onPress={() => go(paths.split(table.id))}
-          />
-        ) : null}
-        {mayAct ? (
-          <ActionRow
-            icon="call-merge"
-            tone="primary"
-            title="Merge Table"
-            subtitle={paid ? 'A paid bill cannot be merged' : isPart ? `Make ${tableName(table.parent_label)} one table again` : 'Merge with adjacent tables'}
-            disabled={paid || (isPart && siblings.length < 2)}
-            onPress={() => go(paths.merge(table.id))}
-          />
-        ) : null}
-        {mayAct && hasOrder ? <ActionRow icon="swap-horizontal" tone="primary" title="Transfer Table" subtitle="Move to another table" onPress={() => go(paths.transfer(table.order_id))} /> : null}
-        {mayAct && joined.length > 0 ? (
-          <ActionRow icon="link-variant-off" title="Separate Tables" subtitle={`Free ${joined.map((j) => tableName(j.label)).join(', ')}; the order stays on ${tableName(table.label)}`} chevron={false} disabled={busy} onPress={separate} />
-        ) : null}
-        {mayAct && paid && mayClose ? <ActionRow icon="check-circle-outline" tone="success" title="Close Table" subtitle="The guests have left: free the table" chevron={false} disabled={busy} onPress={closeTable} /> : null}
+        {rows.map((row, index) => (
+          <View key={row.key}>
+            {index > 0 ? <View style={{ height: t.hair, marginLeft: 58, marginRight: 20, backgroundColor: t.c.line }} /> : null}
+            <View style={{ paddingHorizontal: 4 }}>{row}</View>
+          </View>
+        ))}
       </View>
     </BottomSheet>
   );

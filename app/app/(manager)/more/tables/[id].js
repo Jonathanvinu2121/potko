@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useLive } from '../../../../src/store/live';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
@@ -10,18 +9,17 @@ import { plural } from '../../../../src/lib/format';
 import { areaKind, tableKind } from '../../../../src/lib/floor';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
 import { Chip } from '../../../../src/components/Chip';
 import { Button } from '../../../../src/components/Button';
-import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
+import { ConfirmSheet, SheetButtons } from '../../../../src/components/ConfirmSheet';
 import { EmptyState } from '../../../../src/components/EmptyState';
-import { SearchField, Tabs } from '../../../../src/components/Lists';
-import { Toggle } from '../../../../src/components/Bits';
+import { ChipRow, SearchField, Tabs } from '../../../../src/components/Lists';
+import { SetupRow } from '../../../../src/components/Bits';
 import { DragList } from '../../../../src/components/DragList';
 import { useSwitchConfirm } from '../../../../src/components/SwitchConfirm';
 import { ListState, Notice } from '../../../../src/components/Feedback';
 import { IconTile } from '../../../../src/components/Picture';
-import { ActionSheet, MoreButton } from '../../../../src/components/Forms';
+import { ActionSheet } from '../../../../src/components/Forms';
 import { FloorPlan, FloorLegend, autoPlace } from '../../../../src/components/FloorPlan';
 import { TableFormSheet } from '../../../../src/components/AreaSheet';
 
@@ -36,7 +34,6 @@ const FILTERS = [
 // The layout only arranges tables. What is happening at a table is shown, never set, here.
 // The area itself is edited from the Dining Areas list (its ⋮), as a category is.
 export default function AreaDetail() {
-  const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const areas = useLive((s) => s.areas);
@@ -67,7 +64,7 @@ export default function AreaDetail() {
   if (!area) {
     return (
       <Screen scroll={false} header={<AppHeader title="Dining Area" back />}>
-        {synced ? <EmptyState icon="floor-plan" title="This area is no longer there" text="It may have been deleted from another screen." /> : <ListState loading />}
+        {synced ? <EmptyState art="table" title="This area is no longer there" text="It may have been deleted from another screen." /> : <ListState loading />}
       </Screen>
     );
   }
@@ -82,6 +79,10 @@ export default function AreaDetail() {
     setMoves([]);
     setUndone([]);
     setEditingLayout(true);
+  };
+  const stopEdit = () => {
+    setEditingLayout(false);
+    setMoves([]);
   };
   const tidy = () => {
     // Puts every table back on an even grid, three across.
@@ -107,8 +108,7 @@ export default function AreaDetail() {
     try {
       await api(`/areas/${id}/layout`, { method: 'PUT', body: { positions: placed.map((p) => ({ id: p.id, x: p.pos_x, y: p.pos_y })) } });
       toast('Layout saved', { tone: 'success' });
-      setEditingLayout(false);
-      setMoves([]);
+      stopEdit();
     } catch (err) {
       fail(err);
     } finally {
@@ -126,7 +126,7 @@ export default function AreaDetail() {
     return switcher.ask({
       name: table.label,
       on: !table.active,
-      text: table.active ? `Waiters won't see ${table.label} until it is switched on again.` : `${table.label} shows for the waiters again.`,
+      text: table.active ? `Waiters won’t see ${table.label} until it is switched on again.` : `${table.label} shows for the waiters again.`,
       apply: () => toggle(table),
     });
   };
@@ -152,63 +152,58 @@ export default function AreaDetail() {
   const shown = tables
     .filter((x) => (filter === 'active' ? x.active : filter === 'inactive' ? !x.active : true))
     .filter((x) => x.label.toLowerCase().includes(query.trim().toLowerCase()) || tableKind(x.kind).label.toLowerCase().includes(query.trim().toLowerCase()));
+  const third = { flex: 1, paddingHorizontal: 8 };
 
   return (
     <Screen
-      header={
-        <AppHeader
-          title={area.name}
-          subtitle={[plural(tables.length, 'table'), area.description, kind.label].filter(Boolean).join(' · ')}
-          back
-        />
-      }
+      narrow
+      header={<AppHeader title={area.name} subtitle={[plural(tables.length, 'table'), area.description, kind.label].filter(Boolean).join(' · ')} crumbIcon={kind.icon} back />}
       footer={
         tab === 'layout' && editingLayout ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Cancel" variant="secondary" disabled={saving} onPress={() => { setEditingLayout(false); setMoves([]); }} style={{ flex: 1 }} />
-            <Button title="Save Layout" icon="check" loading={saving} onPress={saveLayout} style={{ flex: 1.5 }} />
-          </View>
+          <SheetButtons onCancel={stopEdit} disabled={saving}>
+            <Button title="Save Layout" icon="check" loading={saving} onPress={saveLayout} />
+          </SheetButtons>
         ) : (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {tab === 'layout' ? <Button title="Edit Layout" icon="pencil-outline" variant="secondary" disabled={tables.length === 0} onPress={startEdit} style={{ flex: 1 }} /> : null}
-            <Button title="Add Table" icon="plus" onPress={() => setForm(null)} style={{ flex: 1 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {tab === 'layout' && tables.length > 0 ? <Button title="Edit Layout" icon="pencil-outline" variant="secondary" onPress={startEdit} style={{ flex: 1, paddingHorizontal: 12 }} /> : null}
+            <Button title="Add Table" icon="plus" onPress={() => setForm(null)} style={{ flex: 1, paddingHorizontal: 12 }} />
           </View>
         )
       }
     >
       <View style={{ gap: 12 }}>
-        {editingLayout ? null : <Tabs underline options={[{ value: 'layout', label: 'Layout' }, { value: 'list', label: 'Table List' }]} value={tab} onChange={setTab} />}
+        {editingLayout ? null : <Tabs options={[{ value: 'layout', label: 'Layout' }, { value: 'list', label: 'Table List' }]} value={tab} onChange={setTab} />}
 
         {tab === 'layout' ? (
           tables.length === 0 ? (
-            <EmptyState icon="table-furniture" title="No tables here yet" text={`Add the first table to ${area.name}.`} />
+            <EmptyState art="table" title="No tables here yet" text={`Add the first table to ${area.name}.`} />
           ) : editingLayout ? (
             <>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Button title="Undo" icon="undo" variant="secondary" disabled={moves.length === 0} onPress={undo} style={{ flex: 1 }} />
-                <Button title="Redo" icon="redo" variant="secondary" disabled={undone.length === 0} onPress={redo} style={{ flex: 1 }} />
-                <Button title="Tidy" icon="view-grid-outline" variant="secondary" onPress={tidy} style={{ flex: 1 }} />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button title="Undo" icon="undo" variant="secondary" small disabled={moves.length === 0} onPress={undo} style={third} />
+                <Button title="Redo" icon="redo" variant="secondary" small disabled={undone.length === 0} onPress={redo} style={third} />
+                <Button title="Tidy" icon="view-grid-outline" variant="secondary" small onPress={tidy} style={third} />
               </View>
               <FloorPlan tables={placed} editable onMove={(tableId, x, y) => { setMoves((list) => [...list, { id: tableId, x, y }]); setUndone([]); }} />
-              <Notice icon="gesture-swipe" text="Drag a table to where it stands in the room. Nothing changes for the waiters until you save." />
+              <Notice icon="cursor-move" text="Drag a table to where it stands in the room. Nothing changes for the waiters until you save." />
             </>
           ) : (
             <>
+              {tables.some((x) => x.pos_x == null) ? <Notice tone="warning" icon="cursor-move" text="Some tables have no place on the layout yet and were lined up for you. Tap Edit Layout to arrange them." /> : null}
               <FloorPlan tables={withParts} now={now} onPress={(table) => setMenu(table)} showAmount={false} />
               <FloorLegend />
-              {tables.some((x) => x.pos_x == null) ? <Notice text="Some tables have no place on the layout yet and were lined up for you. Tap Edit Layout to arrange them." /> : null}
             </>
           )
         ) : (
           <>
             <SearchField value={query} onChangeText={setQuery} placeholder="Search tables, e.g. T1" />
-            <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            <ChipRow>
               {FILTERS.map((f) => (
                 <Chip key={f.key} label={`${f.label} ${f.key === 'all' ? tables.length : tables.filter((x) => (f.key === 'active' ? x.active : !x.active)).length}`} selected={filter === f.key} onPress={() => setFilter(f.key)} />
               ))}
-            </ScrollView>
+            </ChipRow>
             {shown.length === 0 ? (
-              <ListState empty icon="table-furniture" title={tables.length ? 'No table matches' : 'No tables here yet'} text={tables.length ? 'Try another name or filter.' : `Add the first table to ${area.name}.`} />
+              <ListState empty art={tables.length ? 'find' : 'table'} title={tables.length ? 'No table matches' : 'No tables here yet'} text={tables.length ? 'Try another name or filter.' : `Add the first table to ${area.name}.`} />
             ) : (
               <DragList
                 data={shown}
@@ -218,27 +213,20 @@ export default function AreaDetail() {
                 renderRow={(table, handle) => {
                   const tk = tableKind(table.kind);
                   return (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 2, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-                      {handle}
-                      <Pressable
-                        onPress={() => setForm(table)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${table.label}, ${plural(table.seats, 'seat')}, ${tk.label}, ${table.active ? 'active' : 'switched off'}. Edit.`}
-                        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : table.active ? 1 : 0.55 })}
-                      >
-                        <IconTile icon={tk.icon} tone={table.kind === 'vip' ? 'warning' : table.kind === 'outdoor' ? 'success' : 'primary'} size={40} />
-                        <View style={{ flex: 1 }}>
-                          <Txt size={16} weight={700} tabular>
-                            {table.label}
-                          </Txt>
-                          <Txt size={13} color="textSecondary">
-                            {plural(table.seats, 'seat')} · {tk.label}
-                          </Txt>
-                        </View>
-                      </Pressable>
-                      <Toggle quiet label={table.active ? `${table.label} is on. Switch off` : `${table.label} is off. Switch on`} value={table.active} disabled={switcher.busy} onChange={() => askToggle(table)} />
-                      <MoreButton label={`Actions for ${table.label}`} onPress={() => setMenu(table)} />
-                    </View>
+                    <SetupRow
+                      handle={handle}
+                      left={<IconTile icon={tk.icon} tone={!table.active ? 'neutral' : table.kind === 'vip' ? 'warning' : table.kind === 'outdoor' ? 'success' : 'primary'} />}
+                      title={table.label}
+                      lines={[`${plural(table.seats, 'seat')} · ${tk.label}`]}
+                      label={`${table.label}, ${plural(table.seats, 'seat')}, ${tk.label}, ${table.active ? 'active' : 'switched off'}. Edit.`}
+                      onPress={() => setForm(table)}
+                      on={table.active}
+                      switchLabel={table.active ? `${table.label} is on. Switch off` : `${table.label} is off. Switch on`}
+                      busy={switcher.busy}
+                      onSwitch={() => askToggle(table)}
+                      more={() => setMenu(table)}
+                      moreLabel={`Actions for ${table.label}`}
+                    />
                   );
                 }}
               />
@@ -250,7 +238,8 @@ export default function AreaDetail() {
       <TableFormSheet visible={form !== undefined} table={form} areaId={id} areas={areas} onClose={() => setForm(undefined)} />
       <ActionSheet
         visible={!!menu}
-        title={menu ? `${menu.label} · ${plural(menu.seats, 'seat')}` : ''}
+        title={menu?.label}
+        subtitle={menu ? plural(menu.seats, 'seat') : undefined}
         onClose={() => setMenu(null)}
         actions={menu ? [
           { icon: 'pencil-outline', title: 'Edit Table', subtitle: 'Name, capacity, type, area and shape', onPress: () => setForm(menu) },

@@ -52,12 +52,12 @@ export function ago(iso, now = Date.now()) {
   return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
-// How long a table has been going, short enough for a table card: 18m, 2h 5m, 3d.
+// How long a table has been going, short enough to stand under a table: 18 min, 2h 5m, 3 days.
 export const elapsed = (minutes) => {
   const m = Math.max(0, Math.round(minutes));
-  if (m < 100) return `${m}m`;
+  if (m < 100) return `${m} min`;
   if (m < 60 * 48) return `${Math.floor(m / 60)}h${m % 60 && m < 600 ? ` ${m % 60}m` : ''}`;
-  return `${Math.floor(m / 1440)}d`;
+  return `${Math.floor(m / 1440)} days`;
 };
 
 // "9:05 PM". Built by hand: what toLocaleTimeString gives depends on the phone or browser
@@ -81,4 +81,7 @@ export function dayTime(iso) {
 }
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// A Staff ID as it is shown: never broken at its hyphen (a word joiner, which nobody sees or hears, follows it).
+export const staffId = (id) => String(id ?? '').replace(/-/g, '-\u2060');
 export const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';

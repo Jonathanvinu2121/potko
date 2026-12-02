@@ -1,22 +1,22 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme, breakpoints } from '../../../src/theme';
 import { useLive } from '../../../src/store/live';
 import { useCan } from '../../../src/store/auth';
 import { useNow, minutesSince } from '../../../src/lib/useNow';
-import { money, orderLabel, plural, duration, tableName } from '../../../src/lib/format';
-import { onFloor, itemCount, TABLE_STATUS, TYPE_ICON, TYPE_LABEL } from '../../../src/lib/orders';
+import { money, orderLabel, plural, duration, elapsed, tableName } from '../../../src/lib/format';
+import { onFloor, isOpen, itemCount, orderTile, unavailableItems, TABLE_STATUS, TYPE_ICON, TYPE_LABEL } from '../../../src/lib/orders';
 import { floorUnits, unitTables, groupLabel } from '../../../src/lib/units';
-import { tableKind } from '../../../src/lib/floor';
 import { MANAGER_PATHS } from '../../../src/lib/paths';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt } from '../../../src/components/Txt';
-import { Icon } from '../../../src/components/Icon';
+import { H, Small } from '../../../src/components/Txt';
 import { Chip } from '../../../src/components/Chip';
 import { Button } from '../../../src/components/Button';
-import { Tabs, SearchField } from '../../../src/components/Lists';
+import { Group } from '../../../src/components/Card';
+import { ListRow, Sec, Tile, WORD } from '../../../src/components/Rows';
+import { ChipRow, Tabs, SearchField } from '../../../src/components/Lists';
 import { ListState } from '../../../src/components/Feedback';
 import { BottomSheet } from '../../../src/components/BottomSheet';
 import { TableCard, TableGroupCard } from '../../../src/components/TableCard';
@@ -30,7 +30,7 @@ const VIEWS = [
   { value: 'list', label: 'List View' },
 ];
 
-// The status chips of the design. A table belongs to one state; VIP is a kind of table.
+// The states a table can be in, as chips. A table belongs to one state; VIP is a kind of table.
 const CHIPS = [
   { key: 'all', label: 'All', test: () => true },
   { key: 'free', label: 'Available', test: (x) => x.status === 'free' },
@@ -39,7 +39,7 @@ const CHIPS = [
   { key: 'bill', label: 'Bill Requested', test: (x) => x.status === 'needs_payment' },
 ];
 
-// "Occupied · 12 min", "Bill Requested · ₹1,850", "Available".
+// "Preparing · 12 min", "Bill requested · ₹1,850", "Available": how a table is read out.
 function statusText(table, now) {
   const status = TABLE_STATUS[table.status] ?? TABLE_STATUS.free;
   if (table.status === 'free') return status.label;
@@ -47,10 +47,10 @@ function statusText(table, now) {
   return table.order_created_at ? `${status.label} · ${duration(minutesSince(table.order_created_at, now))}` : status.label;
 }
 
-// M2 Tables (the manager's floor), as in the "finals" design:
+// Tables (the manager's floor):
 //   Floor View  one dining area at a time (the dropdown), its room plan with coloured tables
 //   List View   the tables of any mix of dining areas (ticked in the dropdown), searchable, each
-//               with its state ("Occupied · 12 min")
+//               with its state
 // Both are narrowed by the same chips. Tapping a busy table opens its order; holding a table opens
 // what can be done with it (Split, Merge, Transfer), as on the waiter's Tables screen. Takeaway and
 // delivery orders have no table: they are listed under the tables.
@@ -64,6 +64,7 @@ export default function TablesScreen() {
   const mayManage = useCan('orders.manage');
   const manyFloors = useManyFloors();
   const now = useNow();
+  const across = useWindowDimensions().width >= breakpoints.desktop; // a tablet on its side: the choices stand in the header
   const [view, setView] = useState('floor');
   const [chip, setChip] = useState('all');
   const [query, setQuery] = useState('');
@@ -94,18 +95,42 @@ export default function TablesScreen() {
     setSheetId(table.joined_to_id || table.id);
   };
   const hint = (
-    <Txt size={12} color="textSecondary">
+    <Small center style={{ paddingHorizontal: 16 }}>
       Tap a busy table to open its order. Hold a table to split, merge or transfer it.
-    </Txt>
+    </Small>
   );
 
-  const header = <AppHeader title="Tables" />;
+  const views = <Tabs options={VIEWS} value={view} onChange={setView} />;
+  const freeOf = (a) => {
+    const tables = units.filter((u) => u.table.area_id === a.id).flatMap(unitTables);
+    return `${tables.filter((x) => x.status === 'free').length} free of ${tables.length}`;
+  };
+  const picker = areas.length === 0 ? null : view === 'floor' ? <AreaSelect {...floorChoice.picker} count={freeOf} /> : <AreaMultiSelect {...listChoice.picker} />;
+  const header = (
+    <AppHeader
+      title="Tables"
+      right={
+        across ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginRight: 12 }}>
+            <View style={{ width: 300 }}>{views}</View>
+            {picker ? <View style={{ width: 270 }}>{picker}</View> : null}
+          </View>
+        ) : null
+      }
+    />
+  );
+  const choices = across ? null : (
+    <>
+      {views}
+      {picker}
+    </>
+  );
   const chips = (list) => (
-    <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+    <ChipRow>
       {CHIPS.map((c) => (
-        <Chip key={c.key} label={c.key === 'all' ? `All ${list.length}` : c.label} selected={chip === c.key} onPress={() => setChip(c.key)} />
+        <Chip key={c.key} label={`${c.label} ${list.filter(c.test).length}`} selected={chip === c.key} onPress={() => setChip(c.key)} />
       ))}
-    </ScrollView>
+    </ChipRow>
   );
   const sheets = (
     <>
@@ -116,7 +141,6 @@ export default function TablesScreen() {
             unit={splitUnit}
             now={now}
             showAmount
-            freeText="Available"
             onPressTable={tapTable}
             onLongPressTable={holdTable}
             onChange={mayManage ? () => { setSplitId(null); router.push(MANAGER_PATHS.split(splitUnit.table.id)); } : undefined}
@@ -133,43 +157,53 @@ export default function TablesScreen() {
     const visible = inArea.filter((u) => unitTables(u).some(test));
     const areaTables = area ? allTables.filter((x) => x.active && x.area_id === area.id) : [];
     const asPlan = areaTables.some((x) => x.pos_x != null) && chip === 'all';
-    const columns = width >= breakpoints.tablet ? Math.floor(width / 170) : 3;
-    const cardWidth = width ? Math.floor((width - 12 * (columns - 1)) / columns) - 1 : 0;
-    const groupWidth = width >= breakpoints.tablet ? Math.floor((width - 12) / 2) - 1 : width;
+    const gapX = 8;
+    const columns = width >= 560 ? Math.max(t.d.columns, Math.floor(width / 150)) : t.d.columns;
+    const cell = width ? Math.floor((width - gapX * (columns - 1)) / columns) : 0;
+    const groupWidth = width >= 560 ? Math.floor((width - 10) / 2) : width;
+    const singles = visible.filter((u) => u.kind === 'single');
+    const groups = visible.filter((u) => u.kind !== 'single');
     return (
-      <Screen edges={['top', 'left', 'right']} header={header}>
-        <View style={{ gap: 12 }}>
-          <Tabs options={VIEWS} value={view} onChange={setView} />
-          <AreaSelect {...floorChoice.picker} count={(a) => plural(units.filter((u) => u.table.area_id === a.id).length, 'table')} />
-          {chips(inArea.flatMap(unitTables))}
-          {hint}
+      <Screen header={header}>
+        <View style={{ gap: 10 }}>
+          {choices}
+          {inArea.length > 0 ? chips(inArea.flatMap(unitTables)) : null}
 
           {!synced ? (
             <ListState loading rows={2} rowHeight={150} />
-          ) : !area ? (
-            <ListState empty icon="floor-plan" title="No dining areas yet" text="Add your first dining area and its tables under More, Tables." />
-          ) : inArea.length === 0 ? (
-            <ListState empty icon="table-furniture" title={`No tables in ${area.name}`} text="Add tables to this area under More, Tables." />
           ) : asPlan ? (
             <FloorPlan tables={areaTables} now={now} onPress={tapTable} onLongPress={holdTable} />
-          ) : visible.length === 0 ? (
-            <ListState empty icon="table-furniture" title="No tables in this state" text="Choose another chip to see the rest." />
           ) : (
-            <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              {visible.map((unit) =>
-                unit.kind === 'single' ? (
-                  <View key={unit.key} style={{ width: cardWidth || '31%' }}>
-                    <TableCard table={unit.table} now={now} showAmount freeText="Available" onPress={() => tapTable(unit.table)} onLongPress={() => holdTable(unit.table)} />
-                  </View>
-                ) : (
-                  <View key={unit.key} style={{ width: groupWidth || '100%' }}>
-                    <TableGroupCard unit={unit} now={now} showAmount freeText="Available" onPressTable={tapTable} onLongPressTable={holdTable} onChange={mayManage && unit.kind === 'split' ? () => router.push(MANAGER_PATHS.split(unit.table.id)) : undefined} />
-                  </View>
-                )
-              )}
+            <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={{ gap: 14, paddingTop: 4 }}>
+              {groups.length > 0 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {groups.map((unit) => (
+                    <View key={unit.key} style={{ width: groupWidth || '100%' }}>
+                      <TableGroupCard unit={unit} now={now} showAmount onPressTable={tapTable} onLongPressTable={holdTable} onChange={mayManage && unit.kind === 'split' ? () => router.push(MANAGER_PATHS.split(unit.table.id)) : undefined} />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gapX, rowGap: 6 }}>
+                {cell
+                  ? singles.map((unit) => (
+                      <View key={unit.key} style={{ width: cell }}>
+                        <TableCard table={unit.table} width={cell} now={now} showAmount onPress={() => tapTable(unit.table)} onLongPress={() => holdTable(unit.table)} />
+                      </View>
+                    ))
+                  : null}
+              </View>
             </View>
           )}
+          {synced && visible.length > 0 ? hint : null}
         </View>
+        {!synced ? null : !area ? (
+          <ListState empty art="table" title="No dining areas yet" text="Add your first dining area and its tables under More, Tables." />
+        ) : inArea.length === 0 ? (
+          <ListState empty art="table" title={`No tables in ${area.name}`} text="Add tables to this area under More, Tables." />
+        ) : visible.length === 0 ? (
+          <ListState empty art="table" title="No tables in this state" text="Choose another chip to see the rest." />
+        ) : null}
         {sheets}
       </Screen>
     );
@@ -185,100 +219,87 @@ export default function TablesScreen() {
   const rows = listed.filter(test);
   const tableless = narrowed ? [] : liveOrders.filter((o) => onFloor(o) && o.type !== 'dine_in');
 
+  const row = (table) => {
+    const order = table.order_id ? liveOrders.find((o) => o.id === table.order_id) : null;
+    const stuck = order && isOpen(order) && unavailableItems(order).length > 0; // a dish the kitchen cannot make
+    const status = TABLE_STATUS[table.status] ?? TABLE_STATUS.free;
+    const seats = table.seats + (table.joined || []).reduce((n, j) => n + j.seats, 0);
+    const vip = table.kind === 'vip';
+    const first = table.order_created_at ? elapsed(minutesSince(table.order_created_at, now)) : table.status !== 'free' && table.order_guests ? plural(table.order_guests, 'guest') : vip ? 'VIP' : null;
+    const second = table.order_total > 0 ? money(table.order_total) : null;
+    return (
+      <ListRow
+        key={table.id}
+        left={<Tile text={groupLabel(table)} tone={stuck ? 'error' : status.tile} />}
+        title={<H color={stuck ? 'error' : table.status === 'free' ? 'text' : WORD[status.tone]}>{stuck ? 'Dish unavailable' : status.label}</H>}
+        sub={[plural(seats, 'seat'), table.area_name, vip ? 'VIP' : null].filter(Boolean).join(' · ')}
+        right={
+          first || second ? (
+            <View style={{ alignItems: 'flex-end' }}>
+              {first ? <Small tabular>{first}</Small> : null}
+              {second ? <Small tabular>{second}</Small> : null}
+            </View>
+          ) : null
+        }
+        chevron
+        label={`${groupLabel(table)}, ${statusText(table, now)}`}
+        onPress={() => tapTable(table)}
+        onLongPress={() => holdTable(table)}
+      />
+    );
+  };
+
   return (
-    <Screen edges={['top', 'left', 'right']} header={header}>
-      <View style={{ gap: 12 }}>
-        <Tabs options={VIEWS} value={view} onChange={setView} />
-        <AreaMultiSelect {...listChoice.picker} />
+    <Screen header={header}>
+      <View style={{ gap: 10 }}>
+        {choices}
         {chips(listed)}
         <SearchField value={query} onChangeText={setQuery} placeholder="Search table number..." />
-        {hint}
-
-        {!synced ? (
-          <ListState loading rowHeight={64} />
-        ) : rows.length === 0 ? (
-          <ListState empty icon="table-furniture" title="No tables here" text={words ? 'Try another table number.' : 'Choose another chip or dining area.'} />
-        ) : (
-          rows.map((table) => {
-            const status = TABLE_STATUS[table.status] ?? TABLE_STATUS.free;
-            const seats = table.seats + (table.joined || []).reduce((n, j) => n + j.seats, 0);
-            return (
-              <Pressable
-                key={table.id}
-                onPress={() => tapTable(table)}
-                onLongPress={() => holdTable(table)}
-                accessibilityRole="button"
-                accessibilityLabel={`${groupLabel(table)}, ${statusText(table, now)}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingHorizontal: 12,
-                  minHeight: 64,
-                  borderRadius: t.radius.card,
-                  borderWidth: t.borderWidth,
-                  borderColor: t.c.border,
-                  backgroundColor: pressed ? t.c.pressed : t.c.card,
-                })}
-              >
-                <Icon name={tableKind(table.kind).icon} size={22} color="textSecondary" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt size={16} weight={700} numberOfLines={1}>
-                    {groupLabel(table)}
-                  </Txt>
-                  <Txt size={13} color="textSecondary" numberOfLines={1}>
-                    {plural(seats, 'seat')} · {manyFloors && table.floor_name ? `${table.floor_name} · ` : ''}
-                    {table.area_name}
-                  </Txt>
-                </View>
-                <Chip label={statusText(table, now)} tone={table.status === 'free' ? 'success' : status.tone} size={12} />
-                <Icon name="chevron-right" color="textSecondary" />
-              </Pressable>
-            );
-          })
-        )}
-
-        {tableless.length > 0 ? (
-          <View style={{ gap: 8, marginTop: 8 }}>
-            <Txt size={15} weight={700}>
-              Takeaway and Delivery
-            </Txt>
-            {tableless.map((order) => (
-              <Pressable
-                key={order.id}
-                onPress={() => router.push(`/orders/${order.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${orderLabel(order)}, order ${order.number}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingHorizontal: 12,
-                  minHeight: 64,
-                  borderRadius: t.radius.card,
-                  borderWidth: t.borderWidth,
-                  borderColor: t.c.border,
-                  backgroundColor: pressed ? t.c.pressed : t.c.card,
-                })}
-              >
-                <Icon name={TYPE_ICON[order.type]} size={22} color="textSecondary" />
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Txt size={16} weight={700} numberOfLines={1}>
-                    {orderLabel(order)}
-                  </Txt>
-                  <Txt size={13} color="textSecondary" numberOfLines={1}>
-                    {TYPE_LABEL[order.type]} · #{order.number} · {plural(itemCount(order), 'item')} · {duration(minutesSince(order.created_at, now))}
-                  </Txt>
-                </View>
-                <Txt size={15} weight={700} tabular>
-                  {money(order.total)}
-                </Txt>
-                <Icon name="chevron-right" color="textSecondary" />
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
       </View>
+
+      {!synced ? (
+        <View style={{ paddingTop: 16 }}>
+          <ListState loading rowHeight={68} />
+        </View>
+      ) : rows.length === 0 ? (
+        <ListState empty art={words ? 'find' : 'table'} title="No tables here" text={words ? 'Try another table number.' : 'Choose another chip or dining area.'} />
+      ) : (
+        areas.map((area) => {
+          const here = rows.filter((x) => x.area_id === area.id);
+          return here.length === 0 ? null : (
+            <View key={area.id}>
+              <Sec title={`${manyFloors && area.floor_name ? `${area.floor_name} · ` : ''}${area.name}`} style={{ paddingTop: 20, paddingBottom: 8 }} />
+              <Group inset={78}>{here.map(row)}</Group>
+            </View>
+          );
+        })
+      )}
+
+      {synced && tableless.length > 0 ? (
+        <View>
+          <Sec title="Takeaway and Delivery" style={{ paddingTop: 20, paddingBottom: 8 }} />
+          <Group inset={78}>
+            {tableless.map((order) => (
+              <ListRow
+                key={order.id}
+                left={<Tile icon={TYPE_ICON[order.type]} tone={orderTile(order)} />}
+                title={orderLabel(order)}
+                sub={`${TYPE_LABEL[order.type]} · #${order.number} · ${plural(itemCount(order), 'item')}`}
+                right={
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Small tabular>{elapsed(minutesSince(order.created_at, now))}</Small>
+                    <Small tabular>{money(order.total)}</Small>
+                  </View>
+                }
+                chevron
+                label={`${orderLabel(order)}, order ${order.number}`}
+                onPress={() => router.push(`/orders/${order.id}`)}
+              />
+            ))}
+          </Group>
+        </View>
+      ) : null}
+      {synced && rows.length > 0 ? <View style={{ paddingTop: 14 }}>{hint}</View> : null}
       {sheets}
     </Screen>
   );

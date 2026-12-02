@@ -10,46 +10,71 @@ import { Icon } from './Icon';
 // the emulator: the request arrived without a login and was refused, so every picture was blank).
 export const pictureSource = (imageId) => ({ uri: fileUrl(`/images/${imageId}`) });
 
+const LOOK = {
+  primary: ['primaryTint', 'accent'],
+  success: ['successTint', 'successText'],
+  warning: ['warningTint', 'warningText'],
+  error: ['errorTint', 'errorText'],
+  ink: ['ink', 'onInk'],
+  neutral: ['fill', 'text'],
+  plain: ['fill2', 'textSecondary'],
+};
+
 // A square picture of a dish, category or area, or a quiet icon tile when there is none.
-export function Picture({ imageId, icon = 'image-outline', size = 48, radius, tone = 'primary', style }) {
+export function Picture({ imageId, icon = 'image-outline', size = 48, radius, tone = 'neutral', style }) {
   const t = useTheme();
-  const r = radius ?? Math.round(size / 4);
+  const r = radius ?? Math.round(size / 3);
   if (imageId) {
-    return <Image source={pictureSource(imageId)} style={[{ width: size, height: size, borderRadius: r, backgroundColor: t.c.pressed }, style]} accessibilityIgnoresInvertColors />;
+    return <Image source={pictureSource(imageId)} style={[{ width: size, height: size, borderRadius: r, backgroundColor: t.c.fill2 }, style]} accessibilityIgnoresInvertColors />;
   }
-  const colours = { primary: ['primaryTint', 'primary'], success: ['successTint', 'successText'], warning: ['warningTint', 'warningText'], error: ['errorTint', 'error'], neutral: ['pressed', 'textSecondary'] }[tone];
+  const [bg, fg] = LOOK[tone] ?? LOOK.neutral;
   return (
-    <View style={[{ width: size, height: size, borderRadius: r, backgroundColor: t.c[colours[0]], alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Icon name={icon} size={Math.round(size * 0.5)} color={colours[1]} />
+    <View style={[{ width: size, height: size, borderRadius: r, backgroundColor: t.c[bg], alignItems: 'center', justifyContent: 'center' }, t.outline, style]}>
+      <Icon name={icon} size={size >= 64 ? 28 : size >= 38 ? 24 : 18} color={fg} />
     </View>
   );
 }
 
-const TONES = ['primary', 'success', 'warning', 'error', 'neutral'];
+// What a person does is also their colour: admin red, manager black, cashier green, waiter orange, chef amber.
+const ROLE_LOOK = { admin: ['errorTint', 'text'], manager: ['ink', 'onInk'], cashier: ['successTint', 'text'], waiter: ['primaryTint', 'text'], chef: ['warningTint', 'text'] };
 
-// A person: their photo, or their initials on a tint picked from their name (so it stays the same).
-export function Avatar({ name = '', imageId, size = 40 }) {
+// A person: their photo, or the first letter of their name.
+export function Avatar({ name = '', imageId, role, size = 48 }) {
   const t = useTheme();
-  if (imageId) return <Image source={pictureSource(imageId)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.pressed }} />;
-  const tone = TONES[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % TONES.length];
-  const colours = { primary: ['primaryTint', 'primary'], success: ['successTint', 'successText'], warning: ['warningTint', 'warningText'], error: ['errorTint', 'error'], neutral: ['pressed', 'textSecondary'] }[tone];
+  if (imageId) return <Image source={pictureSource(imageId)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.fill2 }} accessibilityIgnoresInvertColors />;
+  const [bg, fg] = ROLE_LOOK[role] ?? ['fill2', 'text'];
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c[colours[0]], alignItems: 'center', justifyContent: 'center' }}>
-      <Txt size={Math.round(size * 0.38)} weight={700} color={colours[1]}>
-        {initials(name)}
-      </Txt>
+    <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c[bg], alignItems: 'center', justifyContent: 'center' }, t.outline]}>
+      {name?.trim() ? (
+        <Txt size={size > 70 ? 30 : size < 40 ? 13 : 17} weight={700} color={fg} allowFontScaling={false}>
+          {initials(name).slice(0, 1)}
+        </Txt>
+      ) : (
+        <Icon name="account-outline" size={Math.round(size / 2)} color={fg} />
+      )}
     </View>
   );
 }
 
-// A coloured rounded square with an icon: the entries on More, attention rows, settings groups.
-export function IconTile({ icon, tone = 'primary', size = 44, solid }) {
+// A person's picture with a green dot while they are online. (The words beside it say it too.)
+export function Person({ online, size = 48, on = 'card', ...rest }) {
   const t = useTheme();
-  const colours = { primary: ['primaryTint', 'primary'], success: ['successTint', 'successText'], warning: ['warningTint', 'warningText'], error: ['errorTint', 'error'], neutral: ['pressed', 'textSecondary'] }[tone];
-  const solidBg = { primary: 'primary', success: 'success', warning: 'warning', error: 'error', neutral: 'textSecondary' }[tone];
+  const dot = size > 60 ? 18 : 14;
   return (
-    <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: t.c[solid ? solidBg : colours[0]], alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={Math.round(size * 0.52)} color={solid ? 'onPrimary' : colours[1]} />
+    <View>
+      <Avatar size={size} {...rest} />
+      {online ? <View style={{ position: 'absolute', right: size > 60 ? 2 : -1, bottom: size > 60 ? 2 : -1, width: dot, height: dot, borderRadius: dot / 2, borderWidth: size > 60 ? 4 : 3, borderColor: t.c[on], backgroundColor: t.c.online }} /> : null}
+    </View>
+  );
+}
+
+// A rounded square with an icon: the entries on More, attention rows, settings groups.
+export function IconTile({ icon, tone = 'neutral', size = 48, solid }) {
+  const t = useTheme();
+  const [bg, fg] = solid ? { success: ['success', 'onSolid'], error: ['error', 'onError'], primary: ['primary', 'onPrimary'], ink: ['ink', 'onInk'] }[tone] ?? ['ink', 'onInk'] : LOOK[tone] ?? LOOK.neutral;
+  return (
+    <View style={[{ width: size, height: size, borderRadius: Math.round(size / 3), backgroundColor: t.c[bg], alignItems: 'center', justifyContent: 'center' }, t.outline]}>
+      <Icon name={icon} size={size >= 64 ? 28 : size >= 38 ? 24 : 18} color={fg} />
     </View>
   );
 }

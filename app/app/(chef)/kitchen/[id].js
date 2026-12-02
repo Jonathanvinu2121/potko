@@ -6,25 +6,55 @@ import { useLive } from '../../../src/store/live';
 import { useConnection } from '../../../src/lib/ws';
 import { useNow } from '../../../src/lib/useNow';
 import { kitchenLabel, kitchenStage, progress, servings, kotLabel, waitingItems, newItems, acceptedItems, cookingItems, useKitchenOrder, useKitchenActions } from '../../../src/lib/kitchen';
+import { TYPE_ICON } from '../../../src/lib/orders';
 import { toast } from '../../../src/store/toast';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt } from '../../../src/components/Txt';
+import { Txt, Small } from '../../../src/components/Txt';
 import { Icon } from '../../../src/components/Icon';
 import { Card } from '../../../src/components/Card';
 import { Chip } from '../../../src/components/Chip';
+import { ChipRow } from '../../../src/components/Lists';
+import { Sec, StateWord } from '../../../src/components/Rows';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
-import { Skeleton } from '../../../src/components/Skeleton';
-import { ItemRow } from '../../../src/components/ItemRow';
+import { ListState, Notice, Why } from '../../../src/components/Feedback';
 import { TimerChip } from '../../../src/components/TimerChip';
 import { DenySheet } from '../../../src/components/DenySheet';
-import { ReadyTick } from '../../../src/components/KitchenTicket';
+import { TicketLines } from '../../../src/components/KitchenTicket';
 
 const PREP_TIMES = [10, 15, 20, 30];
 
-// C2 One ticket, large. Everything here can also be done from the board; this screen is for a
-// closer look, and for giving the waiter a prep time. One main button that follows the ticket:
+// Where the ticket stands, across the top: a word for it, how much is ready, and how long it has waited.
+const STRIP = {
+  primary: ['primaryTint', 'orangeInk'],
+  warning: ['warningTint', 'warningText'],
+  success: ['successTint', 'successText'],
+  neutral: ['fill', 'text'],
+};
+function Strip({ icon, tone, text, right, pct }) {
+  const t = useTheme();
+  const [bg, fg] = STRIP[tone];
+  return (
+    <View accessibilityRole="alert" style={[{ gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: t.radius.button, backgroundColor: t.c[bg] }, t.outline]}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6, minHeight: 32 }}>
+        <Icon name={icon} size={20} color={fg} />
+        <Txt weight={600} color={fg} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
+          {text}
+        </Txt>
+        {right}
+      </View>
+      {pct === undefined ? null : (
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: t.c.card, overflow: 'hidden' }}>
+          <View style={{ width: `${pct}%`, height: 8, borderRadius: 4, backgroundColor: t.c[fg] }} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+// One ticket, large. Everything here can also be done from the board; this screen is for a closer
+// look, and for giving the waiter a prep time. One main button that follows the ticket:
 //   New        Accept order (or Deny items)
 //   Accepted   Start preparing, with an optional prep time. Starting goes straight back to the
 //              board, so the other orders are in view again.
@@ -45,14 +75,11 @@ export default function KitchenOrder() {
 
   if (!order) {
     return (
-      <Screen scroll={false} header={<AppHeader title="Order" back />}>
+      <Screen header={<AppHeader title="Order" back onBack={toBoard} />}>
         {synced ? (
-          <EmptyState icon="receipt-text-remove-outline" title="Nothing here for your kitchen" text="The order was closed, or none of its dishes are cooked at your kitchen. Go back to the board." />
+          <EmptyState art="pot" title="Nothing here for your kitchen" text="The order was closed, or none of its dishes are cooked at your kitchen. Go back to the board." />
         ) : (
-          <View style={{ gap: 12, paddingTop: 16 }}>
-            <Skeleton height={48} />
-            <Skeleton height={160} />
-          </View>
+          <ListState loading rows={2} rowHeight={120} />
         )}
       </Screen>
     );
@@ -64,6 +91,7 @@ export default function KitchenOrder() {
   const fresh = newItems(order);
   const accepted = acceptedItems(order);
   const cooking = cookingItems(order);
+  const begun = cooking.length > 0 || ready > 0;
   const busy = actions.busy;
   const blocked = !!busy || !online;
   // Dishes the waiter has asked a manager to cancel. The chef can see this but cannot decide it.
@@ -88,136 +116,84 @@ export default function KitchenOrder() {
   };
 
   const strip = {
-    new: { text: cooking.length || ready || accepted.length ? `${servings(fresh)} more to accept` : 'New · waiting to be accepted', icon: 'bell-outline', tone: 'primary' },
+    new: { text: cooking.length || ready || accepted.length ? `${servings(fresh)} more to accept` : 'New · waiting to be accepted', icon: 'bell-ring-outline', tone: 'primary' },
     accepted: { text: 'Accepted · not started yet', icon: 'check', tone: 'primary' },
-    preparing: { text: accepted.length ? `Preparing · ${servings(accepted)} more to start` : 'Preparing', icon: 'pot-steam-outline', tone: 'primary' },
-    done: { text: 'All ready · the waiter has been told', icon: 'check-circle-outline', tone: 'successText' },
-  }[stage] ?? { text: 'Nothing to cook · every item was denied or removed', icon: 'close-circle-outline', tone: 'error' };
+    preparing: { text: accepted.length ? `Preparing · ${servings(accepted)} more to start` : 'Preparing', icon: 'pot-steam-outline', tone: 'warning' },
+    done: { text: 'All ready · the waiter has been told', icon: 'check-all', tone: 'success' },
+  }[stage] ?? { text: 'Nothing to cook · every item was denied or removed', icon: 'close', tone: 'neutral' };
 
-  // A dish that will not be cooked says why beside its name; a dish that is cooking has its tick
-  // beside the whole row.
-  const label = (item) => {
-    if (item.status === 'unavailable') return <Chip label="Unavailable" icon="close-circle-outline" tone="error" />;
-    if (item.status === 'removed' || item.status === 'cancelled') return <Chip label={item.status === 'removed' ? 'Removed' : 'Cancelled'} />;
-    return null;
-  };
-  const cooked = (item) => ['preparing', 'ready', 'delivered'].includes(item.status);
-
-  const footer =
-    fresh.length > 0 ? (
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
-        <Button title="Accept Order" icon="check" loading={busy === `${order.id}:accept`} disabled={!online || (!!busy && busy !== `${order.id}:accept`)} onPress={accept} style={{ flex: 1.6 }} />
-      </View>
-    ) : accepted.length > 0 ? (
-      <View style={{ gap: 8 }}>
-        <Txt size={12} color="textSecondary" center>
-          The waiter can’t change these dishes once you start.
-        </Txt>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={{ flex: 1 }} />
-          <Button title="Start Preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={{ flex: 1.6 }} />
+  const footer = (
+    <View>
+      {!online ? <Why>Not connected. Buttons work again as soon as the connection is back.</Why> : null}
+      {fresh.length > 0 ? (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} />
+          <Button title="Accept Order" icon="check" loading={busy === `${order.id}:accept`} disabled={!online || (!!busy && busy !== `${order.id}:accept`)} onPress={accept} style={{ flex: 1 }} />
         </View>
-      </View>
-    ) : stage === 'preparing' ? (
-      <Button title="Mark All Ready" icon="check-all" loading={busy === `${order.id}:all`} disabled={!online || (!!busy && busy !== `${order.id}:all`)} onPress={allReady} />
-    ) : (
-      <Button title="Back to Board" variant={stage === 'done' ? 'success' : 'secondary'} icon="arrow-left" onPress={toBoard} />
-    );
+      ) : accepted.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          {online ? <Small center>The waiter can’t change these dishes once you start.</Small> : null}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Deny Items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} />
+            <Button title="Start Preparing" icon="pot-steam-outline" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : stage === 'preparing' ? (
+        <Button title="Mark All Ready" variant="success" icon="check-all" loading={busy === `${order.id}:all`} disabled={!online || (!!busy && busy !== `${order.id}:all`)} onPress={allReady} />
+      ) : (
+        <Button title="Back to Board" variant={stage === 'done' ? 'success' : 'secondary'} icon="chevron-left" onPress={toBoard} />
+      )}
+    </View>
+  );
 
   return (
-    <Screen header={<AppHeader title={`${kitchenLabel(order)} · #${order.number}`} subtitle={kotLabel(order) ?? undefined} back />} footer={footer}>
-      <View style={{ gap: t.d.gap }}>
-        <View style={{ gap: 8, padding: 12, borderRadius: t.radius.control, backgroundColor: stage === 'done' ? t.c.successTint : stage ? t.c.primaryTint : t.c.pressed }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name={strip.icon} size={18} color={strip.tone} />
-            <Txt size={14} weight={600} color={strip.tone} style={{ flex: 1 }}>
-              {strip.text}
-            </Txt>
-            {stage === 'preparing' ? (
-              <Txt size={13} weight={600} tabular>
-                {ready} of {total} ready
-              </Txt>
-            ) : null}
-            {stage && stage !== 'done' ? <TimerChip since={order.created_at} now={now} /> : null}
-          </View>
-          {stage === 'preparing' ? (
-            <View style={{ height: 8, borderRadius: t.radius.pill, backgroundColor: t.c.border, overflow: 'hidden' }}>
-              <View style={{ width: `${total ? (ready / total) * 100 : 0}%`, height: 8, backgroundColor: t.c.primary }} />
-            </View>
-          ) : null}
-        </View>
+    <Screen narrow header={<AppHeader title={`${kitchenLabel(order)} · #${order.number}`} crumb={kitchenLabel(order)} crumbIcon={TYPE_ICON[order.type]} subtitle={kotLabel(order) ?? undefined} back onBack={toBoard} />} footer={footer}>
+      <View style={{ gap: 12 }}>
+        <Strip
+          {...strip}
+          pct={stage === 'preparing' ? (total ? (ready / total) * 100 : 0) : undefined}
+          right={
+            <>
+              {stage === 'preparing' ? (
+                <Txt weight={600} color="warning" tabular>
+                  {ready} of {total} ready
+                </Txt>
+              ) : null}
+              {stage && stage !== 'done' ? <TimerChip since={order.created_at} now={now} /> : null}
+            </>
+          }
+        />
 
-        {cancelAsked.length > 0 ? (
-          <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: t.radius.control, backgroundColor: t.c.errorTint }}>
-            <Icon name="alert-outline" size={18} color="error" />
-            <Txt size={14} weight={700} color="error" style={{ flex: 1 }}>
-              Cancel requested · waiting for manager
-            </Txt>
-          </View>
-        ) : null}
+        {cancelAsked.length > 0 ? <Notice tone="error" icon="alert-outline" title="Cancel requested · waiting for manager" /> : null}
 
-        <Card style={{ gap: 16 }}>
-          {order.items.map((item, index) => (
-            <View
-              key={item.id}
-              style={[
-                { flexDirection: 'row', alignItems: 'center', gap: 12 },
-                index > 0 && { paddingTop: 16, borderTopWidth: t.borderWidth, borderTopColor: t.c.border },
-                ['unavailable', 'removed', 'cancelled'].includes(item.status) && { opacity: 0.6 },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-              <ItemRow
-                qty={item.qty}
-                name={item.name_snapshot}
-                veg={item.veg}
-                size={item.size}
-                customisations={[...(item.addons || []).map((a) => a.name), ...item.customisations]}
-                note={item.note ? `Waiter note: ${item.note}` : null}
-                allergyNote={item.allergy_note}
-                done={item.status === 'ready' || item.status === 'delivered'}
-                right={label(item)}
-              >
+        <Card style={{ borderRadius: t.radius.big, paddingVertical: 16 }}>
+          <TicketLines big order={order} items={order.items} busy={busy} blocked={blocked} begun={begun} accepted={accepted.length > 0} onItemReady={(item) => actions.itemReady(order, item)}>
+            {(item) => (
+              <>
                 {cancelAsked.includes(item.id) ? (
-                  <Txt size={13} weight={600} color="error">
+                  <Txt weight={500} color="textSecondary">
                     Waiter asked to cancel this dish
                   </Txt>
                 ) : null}
-                {item.status === 'unavailable' && item.unavailable_reason ? (
-                  <Txt size={13} color="error">
-                    {item.unavailable_reason}
-                  </Txt>
+                {['unavailable', 'removed', 'cancelled'].includes(item.status) ? (
+                  <StateWord tone="error" icon="close" style={{ paddingTop: 4 }}>
+                    {item.status === 'unavailable' ? ['Unavailable', item.unavailable_reason].filter(Boolean).join(' · ') : item.status === 'removed' ? 'Removed' : 'Cancelled'}
+                  </StateWord>
                 ) : null}
-              </ItemRow>
-              </View>
-              {cooked(item) ? <ReadyTick item={item} working={busy === `item:${item.id}`} disabled={blocked} onPress={() => actions.itemReady(order, item)} /> : null}
-            </View>
-          ))}
+              </>
+            )}
+          </TicketLines>
         </Card>
 
         {fresh.length === 0 && accepted.length > 0 ? (
-          <Card style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-              <Txt size={15} weight={700}>
-                Prep time
-              </Txt>
-              <Txt size={12} color="textSecondary">
-                Optional · shown to the waiter
-              </Txt>
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ gap: 8 }}>
+            <Sec title="Prep time" right="Optional · shown to the waiter" style={{ paddingTop: 8 }} />
+            <ChipRow>
               {PREP_TIMES.map((minutes) => (
                 <Chip key={minutes} label={`${minutes} min`} selected={prepMinutes === minutes} onPress={() => setPrepMinutes(prepMinutes === minutes ? null : minutes)} />
               ))}
-            </View>
-          </Card>
-        ) : null}
-
-        {!online ? (
-          <Txt size={12} color="error" center>
-            Not connected. Buttons work again as soon as the connection is back.
-          </Txt>
+            </ChipRow>
+          </View>
         ) : null}
       </View>
 

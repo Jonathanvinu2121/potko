@@ -1,14 +1,17 @@
 import { Pressable, View } from 'react-native';
-import { useTheme } from '../theme';
+import { useTheme, useSurface } from '../theme';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
 
 // Quantity control: [−] 2 [+]
-//   compact  a narrower version for rows where the dish name needs the room (still 44px tall)
-export function Stepper({ value, onChange, min = 1, max = 99, compact }) {
+//   large  the big one in the middle of a sheet (how many guests)
+//   tall   as high as the main button it stands beside
+//   name   what is counted, for screen readers ("guests")
+export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name, compact }) {
   const t = useTheme();
-  const side = compact ? 44 : Math.max(44, t.d.control);
-  const across = compact ? 36 : side;
+  const surface = useSurface();
+  const h = large ? 64 : tall ? t.d.button : 44;
+  const w = large ? 72 : compact ? 40 : 44;
 
   const button = (icon, next, label) => {
     const disabled = next < min || next > max;
@@ -18,19 +21,12 @@ export function Stepper({ value, onChange, min = 1, max = 99, compact }) {
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={label}
+        accessibilityState={{ disabled }}
         aria-disabled={disabled}
         hitSlop={compact ? 4 : 0}
-        style={({ pressed }) => ({
-          width: across,
-          height: side,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: pressed ? t.c.primaryTint : 'transparent',
-          opacity: disabled ? 0.35 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-        })}
+        style={({ pressed }) => ({ width: w, height: h, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill2 : 'transparent' })}
       >
-        <Icon name={icon} size={20} color="primary" />
+        <Icon name={icon} size={large ? 24 : 20} color={disabled ? 'off' : 'text'} />
       </Pressable>
     );
   };
@@ -38,24 +34,15 @@ export function Stepper({ value, onChange, min = 1, max = 99, compact }) {
   return (
     <View
       style={[
-        {
-          flexDirection: 'row',
-          alignItems: 'center',
-          alignSelf: 'flex-start',
-          borderRadius: t.radius.control,
-          borderWidth: t.borderWidth,
-          borderColor: t.c.border,
-          backgroundColor: t.c.card,
-          overflow: 'hidden',
-        },
-        compact && t.shadow, // floats slightly, like the one in a food-delivery cart
+        { flexDirection: 'row', alignItems: 'center', alignSelf: large ? 'center' : 'flex-start', borderRadius: large ? t.radius.card : tall ? t.radius.button : t.radius.small, backgroundColor: surface === 'card' ? t.c.fill : t.c.card, overflow: 'hidden' },
+        t.outline,
       ]}
     >
-      {button('minus', value - 1, 'One less')}
-      <Txt size={compact ? 15 : 17} weight={700} tabular center style={{ minWidth: compact ? 24 : 36 }} accessibilityLabel={`Quantity ${value}`}>
+      {button('minus', value - 1, name ? `Fewer ${name}` : 'One less')}
+      <Txt size={large ? 30 : 17} weight={700} tabular center style={{ minWidth: large ? 72 : 24 }} accessibilityLabel={`${name ? `${name}: ` : 'Quantity '}${value}`}>
         {value}
       </Txt>
-      {button('plus', value + 1, 'One more')}
+      {button('plus', value + 1, name ? `More ${name}` : 'One more')}
     </View>
   );
 }

@@ -1,14 +1,15 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { PanResponder, Pressable, View } from 'react-native';
-import { useTheme } from '../theme';
-import { TABLE_STATUS } from '../lib/orders';
+import { useTheme, Surface } from '../theme';
+import { FLOOR_LEGEND, TABLE_STATUS } from '../lib/orders';
 import { money, elapsed } from '../lib/format';
 import { minutesSince } from '../lib/useNow';
-import { Txt } from './Txt';
+import { Txt, Small } from './Txt';
 import { Icon } from './Icon';
-import { TableGraphic } from './TableGraphic';
+import { Dot, WORD } from './Rows';
+import { TableArt, TablePieces } from './TableGraphic';
 
-const SIDE = { small: 64, medium: 76, large: 92 };
+const SIZE = { small: 0.84, medium: 1, large: 1.18 };
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const partNumber = (label) => Number(String(label).slice(String(label).lastIndexOf('.') + 1)) || 0;
 
@@ -29,11 +30,39 @@ export function autoPlace(tables) {
 // to the same scale (sized for the plan on a 390-wide phone), or they would collide on a smaller one.
 const PLAN_WIDTH = 358;
 const planScale = (width) => (width > 0 ? Math.max(0.75, Math.min(1.3, width / PLAN_WIDTH)) : 1);
+const tileWidth = (table, scale) => Math.round(100 * (SIZE[table.size] ?? 1) * scale);
+// Room for the words under a table: time and amount; on a tablet the state as well.
+const ROOMY = 640;
+const captionOf = (width) => (width >= ROOMY ? 38 : 20);
 
-function tileSize(table, scale = 1) {
-  const side = Math.round((SIDE[table.size] ?? SIDE.medium) * scale);
-  return table.shape === 'rectangle' || table.shape === 'booth' ? { w: Math.round(side * 1.45), h: side } : { w: side, h: side };
+// The plan is as tall as its tables need: rows that stand close together get a taller plan, so a
+// table's words never run into the table below it.
+function planHeight(width, tables) {
+  if (!width) return 416;
+  const scale = planScale(width);
+  let closest = 1;
+  for (const a of tables)
+    for (const b of tables) {
+      const dy = b.pos_y - a.pos_y;
+      if (dy >= 0.09 && dy < closest && Math.abs(a.pos_x - b.pos_x) < 0.28) closest = dy;
+    }
+  const need = (78 * scale + captionOf(width) + 6) / closest;
+  return Math.round(Math.max(Math.min(width * 1.16, 620), Math.min(need, width * 2.4)));
 }
+
+// Faint dots, so the plan reads as a floor and tables have something to line up with.
+const Dots = memo(function Dots({ width, height, color }) {
+  const step = 24;
+  const cols = Math.floor(width / step);
+  const rows = Math.floor(height / step);
+  return (
+    <View style={{ pointerEvents: 'none', position: 'absolute', left: 0, top: 0, width, height }}>
+      {Array.from({ length: cols * rows }, (_, i) => (
+        <View key={i} style={{ position: 'absolute', left: ((i % cols) + 0.5) * (width / cols) - 1.5, top: (Math.floor(i / cols) + 0.5) * (height / rows) - 1.5, width: 3, height: 3, borderRadius: 1.5, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+});
 
 // The plan of one dining area: every table where it stands in the room, drawn with its chairs.
 //   Service view  tables are coloured by what is happening there and can be tapped. A split
@@ -45,54 +74,49 @@ function tileSize(table, scale = 1) {
 // tables: the area's tables. Parts of a split table are found among them and drawn inside their table.
 export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove, selectedId, showAmount = true }) {
   const t = useTheme();
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [width, setWidth] = useState(0);
   const whole = tables.filter((x) => !x.parent_table_id);
   const placed = autoPlace(whole);
   const partsOf = (table) => tables.filter((x) => x.parent_table_id === table.id).sort((a, b) => partNumber(a.label) - partNumber(b.label));
   const leadOf = (table) => (table.joined_to_id ? tables.find((x) => x.id === table.joined_to_id) : null);
 
+  // While tables are dragged the plan keeps the height it opened with, so nothing jumps.
+  const kept = useRef({ width: 0, height: 0 });
+  if (!editable || kept.current.width !== width) kept.current = { width, height: planHeight(width, placed) };
+  const box = { w: width, h: kept.current.height };
+
   return (
-    <View
-      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.width * 1.12 })}
-      style={{ height: box.h || 360, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card, overflow: 'hidden' }}
-    >
-      {/* A faint grid, so the plan reads as a floor and tables have something to line up with. */}
-      {box.w > 0
-        ? [1, 2, 3, 4, 5].map((n) => (
-            <View key={`v${n}`} pointerEvents="none" style={{ position: 'absolute', left: (box.w * n) / 6, top: 0, bottom: 0, width: 1, backgroundColor: t.c.background }} />
-          ))
-        : null}
-      {box.w > 0
-        ? [1, 2, 3, 4, 5, 6].map((n) => (
-            <View key={`h${n}`} pointerEvents="none" style={{ position: 'absolute', top: (box.h * n) / 7, left: 0, right: 0, height: 1, backgroundColor: t.c.background }} />
-          ))
-        : null}
-      {box.w > 0
-        ? placed.map((table) => (
-            <Tile
-              key={table.id}
-              table={table}
-              parts={editable ? [] : partsOf(table)}
-              lead={editable ? null : leadOf(table)}
-              box={box}
-              now={now}
-              editable={editable}
-              selected={selectedId === table.id}
-              showAmount={showAmount}
-              onPress={onPress ? () => onPress(table) : undefined}
-              onLongPress={onLongPress ? () => onLongPress(table) : undefined}
-              onMove={onMove}
-            />
-          ))
-        : null}
+    <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={[{ height: box.h, borderRadius: t.radius.big, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline]}>
+      {editable && box.w > 0 ? <Dots width={box.w} height={box.h} color={t.c.fill2} /> : null}
+      <Surface.Provider value="card">
+        {box.w > 0
+          ? placed.map((table) => (
+              <PlanTable
+                key={table.id}
+                table={table}
+                parts={editable ? [] : partsOf(table)}
+                lead={editable ? null : leadOf(table)}
+                box={box}
+                now={now}
+                editable={editable}
+                selected={selectedId === table.id}
+                showAmount={showAmount}
+                onPress={onPress ? () => onPress(table) : undefined}
+                onLongPress={onLongPress ? () => onLongPress(table) : undefined}
+                onMove={onMove}
+              />
+            ))
+          : null}
+      </Surface.Provider>
     </View>
   );
 }
 
-function Tile({ table, parts, lead, box, now, editable, selected, showAmount, onPress, onLongPress, onMove }) {
+function PlanTable({ table, parts, lead, box, now, editable, selected, showAmount, onPress, onLongPress, onMove }) {
   const t = useTheme();
-  const size = tileSize(table, planScale(box.w));
-  const [drag, setDrag] = useState(null); // { dx, dy } while a finger is moving the tile
+  const width = tileWidth(table, planScale(box.w));
+  const size = { w: width, h: width * 0.78 };
+  const [drag, setDrag] = useState(null); // { dx, dy } while a finger is moving the table
   const live = useRef({});
   live.current = { table, box, size, onMove, onPress };
 
@@ -100,12 +124,14 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 3 || Math.abs(g.dy) > 3,
+      // Once a table is being dragged the page under it must not start to scroll.
+      onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => setDrag({ dx: g.dx, dy: g.dy }),
       onPanResponderRelease: (_, g) => {
         const { table: tb, box: bx, size: sz, onMove: move, onPress: press } = live.current;
         setDrag(null);
         if (Math.abs(g.dx) < 4 && Math.abs(g.dy) < 4) return press?.();
-        // Keep the whole tile inside the plan and snap to a fine grid so tables line up.
+        // Keep the whole table inside the plan and snap to a fine grid so tables line up.
         const snap = (v) => Math.round(v * 50) / 50;
         const x = clamp((tb.pos_x * bx.w + g.dx) / bx.w);
         const y = clamp((tb.pos_y * bx.h + g.dy) / bx.h);
@@ -122,34 +148,47 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
   const status = TABLE_STATUS[shown.status] ?? TABLE_STATUS.free;
   const split = parts.length > 0;
   const linked = !!lead || (table.joined || []).length > 0;
-  const pieces = split
-    ? parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, label: p.label, short: `.${partNumber(p.label)}` }))
-    : [{ key: table.id, seats: table.seats, status: shown.status, label: table.label, short: table.label }];
-  const left = Math.max(0, Math.min(box.w - size.w, table.pos_x * box.w - size.w / 2)) + (drag?.dx ?? 0);
-  const top = Math.max(0, Math.min(box.h - size.h - 8, table.pos_y * box.h - size.h / 2)) + (drag?.dy ?? 0);
   const minutes = !split && shown.order_created_at ? minutesSince(shown.order_created_at, now) : null;
-  const caption = editable || split ? null : [minutes === null ? null : elapsed(minutes), showAmount && !lead && shown.order_total > 0 ? money(shown.order_total) : null].filter(Boolean).join(' · ');
+  const seated = !split && shown.status === 'occupied';
+  const roomy = box.w >= ROOMY;
+  const word = editable || split || !roomy || shown.status === 'free' ? null : status.short;
+  const facts = editable || split ? null : minutes === null ? (seated ? (roomy ? (shown.order_guests ? `${shown.order_guests} guests` : null) : 'Seated') : null) : [elapsed(minutes), showAmount && !lead && shown.order_total > 0 ? money(shown.order_total) : null].filter(Boolean).join(' · ');
+  const left = Math.max(0, Math.min(box.w - size.w, table.pos_x * box.w - size.w / 2)) + (drag?.dx ?? 0);
+  const top = Math.max(2, Math.min(box.h - size.h - (editable ? 2 : captionOf(box.w)), table.pos_y * box.h - size.h / 2)) + (drag?.dy ?? 0);
   const said = split
     ? `${table.label}, split into ${parts.map((p) => `${p.label} ${(TABLE_STATUS[p.status] ?? TABLE_STATUS.free).label}`).join(', ')}`
     : `${table.label}, ${table.seats} seats${editable ? '' : `, ${status.label}`}${lead ? `, joined to ${lead.label}` : ''}`;
 
   const body = (
-    <View style={{ width: size.w, alignItems: 'center', opacity: table.active ? 1 : 0.45, ...(drag ? { transform: [{ scale: 1.06 }] } : null) }}>
-      <TableGraphic width={size.w} height={size.h} shape={split ? 'rectangle' : table.shape} pieces={pieces} plain={editable} selectedKey={editable && (selected || drag) ? table.id : undefined} labelSize={size.h >= 76 ? 14 : 13} />
+    <View style={[{ width: size.w, height: size.h, alignItems: 'center', justifyContent: 'center', opacity: table.active ? 1 : 0.45 }, drag ? { transform: [{ scale: 1.06 }] } : null]}>
+      {split ? (
+        <TablePieces
+          pieces={parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, guests: p.order_guests || undefined, label: p.label, short: `.${partNumber(p.label)}` }))}
+          width={size.w - 2}
+          height={Math.round(size.w * 0.48)}
+        />
+      ) : (
+        <TableArt label={table.label} seats={table.seats} shape={table.shape} status={editable ? 'free' : shown.status} guests={lead ? undefined : shown.order_guests || undefined} width={size.w} outlined={editable && (selected || !!drag)} />
+      )}
       {linked && !editable ? (
-        <View style={{ position: 'absolute', right: -2, top: -2, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.card, borderWidth: t.borderWidth, borderColor: t.c.border }}>
-          <Icon name="link-variant" size={12} color="textSecondary" />
+        <View style={[{ position: 'absolute', right: 2, top: 4, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.card }, t.float]}>
+          <Icon name="link-variant" size={14} color="text" />
         </View>
       ) : null}
-      {/* Time and amount sit on the table's lower edge. The box around the tag is wider than the table,
-          so "52m · ₹777" is never cut on a small phone, where the tables are drawn smaller. */}
-      {caption ? (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: -8, left: -30, right: -30, alignItems: 'center' }}>
-        <View style={{ paddingHorizontal: 6, borderRadius: t.radius.pill, backgroundColor: t.c.card, borderWidth: t.borderWidth, borderColor: t.c.border }}>
-          <Txt size={11} weight={600} color="textSecondary" tabular numberOfLines={1} allowFontScaling={false}>
-            {caption}
-          </Txt>
-        </View>
+      {/* The words stand under the table. Their box is wider than the table, so "52 min · ₹777" is
+          never cut on a small phone, where the tables are drawn smaller. */}
+      {facts || word ? (
+        <View style={{ pointerEvents: 'none', position: 'absolute', top: size.h, left: -30, right: -30, alignItems: 'center' }}>
+          {word ? (
+            <Txt size={13} weight={600} color={WORD[status.tone]} numberOfLines={1} allowFontScaling={false} style={{ lineHeight: 17 }}>
+              {word}
+            </Txt>
+          ) : null}
+          {facts ? (
+            <Txt size={13} weight={500} color="textSecondary" tabular numberOfLines={1} allowFontScaling={false} style={{ lineHeight: 17, backgroundColor: t.c.card, borderRadius: 4, paddingHorizontal: 3 }}>
+              {facts}
+            </Txt>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -157,29 +196,51 @@ function Tile({ table, parts, lead, box, now, editable, selected, showAmount, on
 
   if (editable) {
     return (
-      <View {...responder.panHandlers} accessibilityRole="button" accessibilityLabel={`${said}. Drag to move.`} style={{ position: 'absolute', left, top, zIndex: drag ? 5 : 1 }}>
+      <View
+        {...responder.panHandlers}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`${said}. Drag to move.`}
+        accessibilityActions={[
+          { name: 'up', label: 'Move up' },
+          { name: 'down', label: 'Move down' },
+          { name: 'left', label: 'Move left' },
+          { name: 'right', label: 'Move right' },
+        ]}
+        onAccessibilityAction={(e) => {
+          const step = { up: [0, -0.06], down: [0, 0.06], left: [-0.06, 0], right: [0.06, 0] }[e.nativeEvent.actionName];
+          if (step) onMove?.(table.id, clamp(table.pos_x + step[0]), clamp(table.pos_y + step[1]));
+        }}
+        style={[{ position: 'absolute', left, top, zIndex: drag ? 5 : 1, borderRadius: 24 }, drag ? { filter: t.name === 'contrast' ? undefined : `drop-shadow(0px 8px 10px ${t.c.shadow})` } : null]}
+      >
         {body}
       </View>
     );
   }
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={said} hitSlop={4} style={({ pressed }) => ({ position: 'absolute', left, top, opacity: pressed ? 0.7 : 1 })}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      accessibilityRole="button"
+      accessibilityLabel={said}
+      accessibilityHint={onLongPress ? 'Hold for more options' : undefined}
+      hitSlop={4}
+      style={({ pressed }) => ({ position: 'absolute', left, top, opacity: pressed ? 0.7 : 1 })}
+    >
       {body}
     </Pressable>
   );
 }
 
 // The colours of the plan, with their names: never colour alone.
-export function FloorLegend({ keys = ['free', 'occupied', 'preparing', 'ready', 'needs_payment'] }) {
-  const t = useTheme();
+export function FloorLegend() {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-      {keys.map((key) => (
-        <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ width: 12, height: 12, borderRadius: 3, borderWidth: 2, borderColor: key === 'free' ? t.c.disabled : t.c[TABLE_STATUS[key].line], backgroundColor: t.c[TABLE_STATUS[key].tint] }} />
-          <Txt size={12} color="textSecondary">
-            {TABLE_STATUS[key].label}
-          </Txt>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6, paddingHorizontal: 6 }}>
+      {FLOOR_LEGEND.map((item) => (
+        <View key={item.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Dot tone={item.dot} size={10} />
+          <Small>{item.label}</Small>
         </View>
       ))}
     </View>

@@ -1,38 +1,39 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useAuth, useCan } from '../../../../src/store/auth';
 import { useLive } from '../../../../src/store/live';
 import { api } from '../../../../src/lib/api';
 import { send } from '../../../../src/lib/ws';
 import { toast } from '../../../../src/store/toast';
 import { approvalShort } from '../../../../src/lib/approvals';
-import { money, orderLabel, clock, ago, plural, tableName } from '../../../../src/lib/format';
+import { money, orderLabel, clock, ago, tableName } from '../../../../src/lib/format';
 import { APPROVAL_TYPES, ITEM_STATUS, TYPE_LABEL, liveItems, methodLabel } from '../../../../src/lib/orders';
+import { personLine } from '../../../../src/lib/roles';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
-import { Card } from '../../../../src/components/Card';
+import { Txt, H, Small, Title } from '../../../../src/components/Txt';
+import { Card, Dash, Group } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
+import { ListRow } from '../../../../src/components/Rows';
+import { Section } from '../../../../src/components/Bits';
 import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { BottomSheet } from '../../../../src/components/BottomSheet';
 import { Line, Tabs } from '../../../../src/components/Lists';
 import { ListState, Notice } from '../../../../src/components/Feedback';
 import { IconTile, Avatar } from '../../../../src/components/Picture';
-import { OrderLines } from '../../../../src/components/OrderLines';
+import { LINE_INSET, OrderLine, orderRows } from '../../../../src/components/OrderLines';
 import { BillSummary } from '../../../../src/components/BillSummary';
 import { PinSheet } from '../../../../src/components/PinSheet';
 import { ReasonSheet } from '../../../../src/components/ReasonSheet';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
-// One request in full: what is asked, by whom and why, the order it is about, what it changes,
-// and what the bill would be afterwards. Reject, or approve with the manager PIN. Nothing
-// changes until the server has checked the PIN.
+// One request in full: what it takes off the bill, by whom and why, the order it is about, and what
+// the bill would be afterwards. Reject, or approve with the manager PIN. Nothing changes until the
+// server has checked the PIN.
 export default function ApprovalDetail() {
-  const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const hasPin = useAuth((s) => s.user?.has_pin);
@@ -54,7 +55,7 @@ export default function ApprovalDetail() {
 
   if (!data) {
     return (
-      <Screen header={<AppHeader title="Request" back />}>
+      <Screen narrow header={<AppHeader title="Request" back crumbIcon="shield-check-outline" />}>
         <ListState loading={!error} error={error} onRetry={load} rowHeight={110} />
       </Screen>
     );
@@ -64,9 +65,13 @@ export default function ApprovalDetail() {
   const meta = APPROVAL_TYPES[a.type] ?? APPROVAL_TYPES.discount;
   const p = a.payload || {};
   const waiting = a.status === 'pending';
+  const approved = a.status === 'approved';
   const where = a.table_label ? tableName(a.table_label) : orderLabel({ type: a.order_type, customer_name: a.customer_name, car_number: a.car_number });
   const isDiscount = a.type === 'discount';
+  const isDish = a.type === 'cancel' || a.type === 'void';
   const item = order.items.find((i) => i.id === a.order_item_id);
+  const dish = `${a.item_qty} × ${a.item_name}${a.item_size ? ` (${a.item_size})` : ''}`;
+  const off = round2((p.total_before ?? 0) - (p.total_after ?? 0)) || p.amount || 0; // what a dish takes off the bill
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
   // The approver may change what is given before confirming.
@@ -103,121 +108,115 @@ export default function ApprovalDetail() {
 
   const startApprove = () => (isDiscount ? setAdjust({ type: p.type || 'pct', value: String(p.value ?? p.pct ?? ''), note: '' }) : setAskPin(true));
 
+  const head = isDiscount
+    ? { label: approvalShort(a), amount: p.amount ?? 0, text: `${p.type === 'amount' ? 'Fixed amount' : 'Percentage'}, on the items total${p.subtotal != null ? ` (${money(p.subtotal)})` : ''}` }
+    : a.type === 'refund'
+      ? { label: 'Refund requested', amount: p.amount, text: `Give back by ${methodLabel(p.method)}` }
+      : { label: 'Taken off the bill', amount: off, text: `${dish}, with tax` };
+
   return (
     <Screen
-      header={<AppHeader title={meta.title} subtitle={`Request #A${a.id} · ${ago(a.created_at)}`} back />}
+      narrow
+      header={<AppHeader title={meta.title} subtitle={`Request #A${a.id} · ${ago(a.created_at)}`} crumb={`Request #A${a.id}`} crumbIcon={meta.icon} back />}
       footer={
         waiting && decides ? (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Reject" icon="close" variant="secondary" onPress={() => setRejecting(true)} style={{ flex: 1 }} />
-            <Button title="Approve" icon="check" disabled={!hasPin} onPress={startApprove} style={{ flex: 1.3 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Reject" icon="close" variant="secondary" onPress={() => setRejecting(true)} />
+            {hasPin ? (
+              <Button title="Approve" icon="check" onPress={startApprove} style={{ flex: 1 }} />
+            ) : (
+              <Button title="Open Manager PIN" icon="shield-lock-outline" onPress={() => router.push('/more/settings/pin')} style={{ flex: 1 }} />
+            )}
           </View>
         ) : null
       }
     >
-      <View style={{ gap: 14 }}>
-        <Card style={{ gap: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <IconTile icon={meta.icon} tone={meta.tone} />
-            <View style={{ flex: 1 }}>
-              <Txt size={17} weight={700}>
-                {where}
-              </Txt>
-              <Txt size={13} color="textSecondary">
-                {a.area_name || TYPE_LABEL[a.order_type]}
-              </Txt>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Txt size={15} weight={700}>
-                Order #{a.order_number}
-              </Txt>
-              <Txt size={12} color="textSecondary" tabular>
-                {clock(a.order_created_at)} · {TYPE_LABEL[a.order_type]}
-              </Txt>
-            </View>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, borderTopWidth: t.borderWidth, borderTopColor: t.c.border }}>
-            <Avatar name={a.requested_by_name} size={36} />
-            <View style={{ flex: 1 }}>
-              <Txt size={12} color="textSecondary">
-                Requested by
-              </Txt>
-              <Txt size={15} weight={600}>
-                {a.requested_by_name}
-                {a.requested_by_role ? ` (${a.requested_by_role})` : ''}
-              </Txt>
-            </View>
-            <Chip label={waiting ? 'Pending' : a.status === 'approved' ? 'Approved' : 'Rejected'} tone={waiting ? 'warning' : a.status === 'approved' ? 'success' : 'neutral'} />
-          </View>
-          <View style={{ gap: 4, padding: 12, borderRadius: t.radius.control, backgroundColor: t.c.primaryTint }}>
-            <Txt size={13} weight={700}>
-              Reason
-            </Txt>
-            <Txt size={14}>{p.reason || 'No reason given'}</Txt>
-          </View>
-        </Card>
+      <View style={{ alignItems: 'center', paddingTop: 2, paddingBottom: 16 }}>
+        <Small center>{head.label}</Small>
+        <Txt size={46} weight={700} color="error" tabular numberOfLines={1} adjustsFontSizeToFit>
+          − {money(head.amount)}
+        </Txt>
+        <Small center tabular>
+          {head.text}
+        </Small>
+      </View>
 
+      <View style={{ gap: 12 }}>
         {!waiting ? (
           <Notice
-            tone={a.status === 'approved' ? 'success' : 'neutral'}
-            icon={a.status === 'approved' ? 'check-circle-outline' : 'close-circle-outline'}
-            title={`${a.status === 'approved' ? 'Approved' : 'Rejected'} by ${a.decided_by_name ?? 'a manager'} · ${ago(a.decided_at)}`}
+            tone={approved ? 'success' : 'neutral'}
+            icon={approved ? 'check' : 'close'}
+            title={`${approved ? 'Approved' : 'Rejected'} by ${a.decided_by_name ?? 'a manager'} · ${ago(a.decided_at)}`}
             text={p.decision_reason || undefined}
           />
         ) : null}
 
-        {a.type === 'cancel' || a.type === 'void' ? (
-          <Card style={{ gap: 10 }}>
-            <Txt size={15} weight={700}>
-              {a.type === 'void' ? 'Item to void (already served)' : 'Item to cancel'}
-            </Txt>
-            <Line label={`${a.item_qty} × ${a.item_name}${a.item_size ? ` (${a.item_size})` : ''}`} value={money(p.amount ?? a.item_amount)} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <Chip label={`Kitchen: ${ITEM_STATUS[p.item_status ?? a.item_status]?.label ?? a.item_status}`} icon="pot-steam-outline" tone="warning" />
-              {item?.kot_number ? <Chip label={`KOT #${item.kot_number}`} icon="receipt-text-outline" /> : null}
-            </View>
-            <View style={{ gap: 6, paddingTop: 10, borderTopWidth: t.borderWidth, borderTopColor: t.c.border }}>
-              <Line label="Bill now" value={money(p.total_before ?? order.total)} muted />
-              <Line label="Taken off the bill" value={`− ${money(round2((p.total_before ?? 0) - (p.total_after ?? 0)) || p.amount || 0)}`} tone="error" muted />
+        <Group inset={78}>
+          <ListRow
+            left={<IconTile icon={meta.icon} tone={meta.tone} />}
+            title={where}
+            sub={a.area_name || TYPE_LABEL[a.order_type]}
+            right={
+              <View style={{ alignItems: 'flex-end' }}>
+                <H tabular>Order #{a.order_number}</H>
+                <Small tabular>
+                  {clock(a.order_created_at)} · {TYPE_LABEL[a.order_type]}
+                </Small>
+              </View>
+            }
+          />
+          <ListRow
+            left={<Avatar name={a.requested_by_name} role={a.requested_by_role} />}
+            title={personLine(a.requested_by_name, a.requested_by_role)}
+            sub={`Asked because: ${p.reason || 'No reason given'}`}
+            right={<Chip label={waiting ? 'Pending' : approved ? 'Approved' : 'Rejected'} tone={waiting ? 'warning' : approved ? 'success' : 'neutral'} tall />}
+          />
+        </Group>
+
+        {waiting && decides && !hasPin ? <Notice tone="warning" icon="shield-lock-outline" title="Set your Manager PIN first" text="Approving needs a PIN only you know." /> : null}
+
+        {isDish ? (
+          <Section title={a.type === 'void' ? 'Item to void (already served)' : 'Item to cancel'} icon={meta.icon} style={{ paddingTop: 8 }}>
+            <Group>
+              <View>
+                <OrderLine qty={a.item_qty} veg={item?.veg} name={a.item_name} details={[item ? money(item.unit_price) : null, a.item_size].filter(Boolean).join(' · ')} price={money(p.amount ?? a.item_amount)} style={{ paddingBottom: 10 }} />
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 14 }}>
+                  <Chip label={`Kitchen: ${ITEM_STATUS[p.item_status ?? a.item_status]?.label ?? a.item_status}`} tone={ITEM_STATUS[p.item_status ?? a.item_status]?.tone ?? 'neutral'} />
+                  {item?.kot_number ? <Chip label={`KOT #${item.kot_number}`} /> : null}
+                </View>
+              </View>
+            </Group>
+            {a.type === 'cancel' ? <Notice tone="warning" icon="alert-outline" text="The kitchen has already started this dish, so the food is lost if it is cancelled." /> : null}
+            <Card>
+              <Line label="Bill now" value={money(p.total_before ?? order.total)} />
+              <Line label="Taken off the bill" value={`− ${money(off)}`} tone="error" />
+              <Dash style={{ marginVertical: 8 }} />
               <Line label="Bill after" value={money(p.total_after ?? order.total)} strong />
-            </View>
-            {a.type === 'cancel' ? <Txt size={13} color="textSecondary">The kitchen has already started this dish, so the food is lost if it is cancelled.</Txt> : null}
-          </Card>
+            </Card>
+          </Section>
         ) : null}
 
         {a.type === 'refund' ? (
-          <Card style={{ gap: 8 }}>
-            <Txt size={15} weight={700}>
-              Refund requested
-            </Txt>
-            <Line label="Paid on this bill" value={money(p.paid ?? order.paid_total)} muted />
-            <Line label={`Give back by ${methodLabel(p.method)}`} value={`− ${money(p.amount)}`} tone="error" strong />
+          <Card>
+            <Line label="Paid on this bill" value={money(p.paid ?? order.paid_total)} />
+            <Line label={`Give back by ${methodLabel(p.method)}`} value={`− ${money(p.amount)}`} tone="error" />
           </Card>
         ) : null}
 
-        <Card style={{ gap: 12 }}>
-          <Txt size={15} weight={700}>
-            {isDiscount && waiting ? 'Bill Details (Before Discount)' : 'Bill Details'}
-          </Txt>
-          <OrderLines order={{ ...order, items: liveItems(order) }} />
-          <BillSummary bill={order} totalLabel={isDiscount && waiting ? 'Total Amount (Before Discount)' : 'Total Amount'} />
-        </Card>
+        <Section title={isDiscount && waiting ? 'Bill Details (Before Discount)' : 'Bill Details'} icon="receipt-text-outline" style={{ paddingTop: 8 }}>
+          <Group inset={LINE_INSET}>{orderRows({ order: { ...order, items: liveItems(order) } })}</Group>
+          <Card>
+            <BillSummary bill={order} totalLabel={isDiscount && waiting ? 'Total Amount (Before Discount)' : 'Total Amount'} />
+          </Card>
+        </Section>
 
-        {isDiscount ? (
-          <View style={{ gap: 8, padding: 14, borderRadius: t.radius.card, backgroundColor: t.c.primaryTint }}>
-            <Txt size={15} weight={700}>
-              Requested Discount
-            </Txt>
-            <Line label="Discount type" value={p.type === 'amount' ? `Fixed amount (${money(p.value)})` : `Percentage (${p.value ?? p.pct}%)`} muted />
-            <Line label="Discount amount" value={`− ${money(p.amount ?? 0)}`} tone="error" muted />
+        {isDiscount && waiting ? (
+          <Card>
+            <Line label="Discount type" value={p.type === 'amount' ? `Fixed amount (${money(p.value)})` : `Percentage (${p.value ?? p.pct}%)`} />
+            <Line label="Discount amount" value={`− ${money(p.amount ?? 0)}`} tone="error" />
+            <Dash style={{ marginVertical: 8 }} />
             <Line label="Estimated total (after discount)" value={money(p.total_after ?? order.total)} strong />
-          </View>
-        ) : null}
-
-        {waiting && decides && !hasPin ? (
-          <Notice tone="warning" icon="lock-outline" title="Set your Manager PIN first" text="Approving needs a PIN only you know.">
-            <Button title="Open Manager PIN" variant="link" onPress={() => router.push('/more/settings/pin')} />
-          </Notice>
+          </Card>
         ) : null}
       </View>
 
@@ -225,18 +224,30 @@ export default function ApprovalDetail() {
         visible={!!adjust && !askPin}
         onClose={() => setAdjust(null)}
         title="Approve Discount"
+        subtitle={`${where} · Order #${a.order_number}. Change the discount here if you want to give something else.`}
         footer={<Button title="Confirm Approval" disabled={!(given.value > 0) || overBill} onPress={() => setAskPin(true)} />}
       >
-        <Txt size={13} color="textSecondary">
-          {where} · Order #{a.order_number}. Change the discount here if you want to give something else.
-        </Txt>
-        <Tabs options={[{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Fixed Amount' }]} value={adjust?.type ?? 'pct'} onChange={(type) => setAdjust((d) => ({ ...d, type, value: '' }))} />
-        <TextField label={adjust?.type === 'amount' ? 'Discount amount (₹)' : 'Discount (%)'} value={adjust?.value ?? ''} onChangeText={(text) => setAdjust((d) => ({ ...d, value: text.replace(/[^0-9.]/g, '') }))} keyboardType="decimal-pad" maxLength={8} error={overBill} />
-        <Card style={{ gap: 6 }}>
-          <Line label="Discount amount" value={`− ${money(givenAmount)}`} tone="error" />
-          {changed ? <Txt size={12} color="textSecondary">Changed from the {p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} that was asked for.</Txt> : null}
-        </Card>
-        <TextField label="Note (optional)" value={adjust?.note ?? ''} onChangeText={(note) => setAdjust((d) => ({ ...d, note }))} placeholder="e.g. Birthday offer" autoCapitalize="sentences" maxLength={150} />
+        <Tabs choice options={[{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Fixed Amount' }]} value={adjust?.type ?? 'pct'} onChange={(type) => setAdjust((d) => ({ ...d, type, value: '' }))} style={{ marginTop: 4 }} />
+        <TextField
+          label={adjust?.type === 'amount' ? 'Discount amount (₹)' : 'Discount (%)'}
+          icon={adjust?.type === 'amount' ? 'currency-inr' : 'percent-outline'}
+          value={adjust?.value ?? ''}
+          onChangeText={(text) => setAdjust((d) => ({ ...d, value: text.replace(/[^0-9.]/g, '') }))}
+          keyboardType="decimal-pad"
+          maxLength={8}
+          error={overBill ? (adjust?.type === 'amount' ? `More than the items total (${money(order.subtotal)})` : 'More than 100%') : undefined}
+          style={{ paddingTop: 4 }}
+        />
+        <View style={{ paddingHorizontal: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
+            <H style={{ flex: 1 }}>Discount amount</H>
+            <Title color="error" tabular>
+              − {money(givenAmount)}
+            </Title>
+          </View>
+          {changed ? <Small>Changed from the {p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} that was asked for.</Small> : null}
+        </View>
+        <TextField label="Note" optional icon="note-text-outline" value={adjust?.note ?? ''} onChangeText={(note) => setAdjust((d) => ({ ...d, note }))} placeholder="e.g. Birthday offer" autoCapitalize="sentences" maxLength={150} />
       </BottomSheet>
 
       <PinSheet
@@ -253,6 +264,7 @@ export default function ApprovalDetail() {
         reasons={a.type === 'discount' ? ['Not allowed', 'Too much', 'Ask me at the counter'] : ['Already cooked', 'Already served', 'Not allowed']}
         submitLabel="Reject"
         optional
+        destructive
         onSubmit={reject}
         onClose={() => setRejecting(false)}
       />

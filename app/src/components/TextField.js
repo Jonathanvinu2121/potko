@@ -1,74 +1,109 @@
 import { useState } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
-import { useTheme, fonts } from '../theme';
-import { Txt } from './Txt';
+import { useTheme, useSurface, fonts } from '../theme';
+import { Txt, Small } from './Txt';
 import { Icon } from './Icon';
 
 // A labelled input. `secure` hides the text and adds a show/hide eye.
-// `error`: true draws a red border; words draw the border and say under the box what is wrong.
-export function TextField({ label, required, secure, error, style, ...inputProps }) {
+//   icon      a quiet icon at the left
+//   prefix    quiet words at the left: ₹
+//   optional  says "· optional" beside the label (or any words given)
+//   hint      a line under the field
+//   error     true draws a red ring; words draw the ring and say under the box what is wrong
+//   right     something inside the field at the right
+export function TextField({ label, required, optional, secure, error, hint, icon, prefix, right, style, large, ...inputProps }) {
   const t = useTheme();
+  const surface = useSurface();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   // A field the person may only read (editable={false}) looks set back, so nobody types into it in vain.
   const readOnly = inputProps.editable === false;
+  const ring = error ? t.c.error : focused ? t.c.ink : null;
 
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
-        <Txt size={13} weight={600}>
+        <Txt size={13} weight={600} style={{ paddingHorizontal: 4 }}>
           {label}
           {required ? ' *' : ''}
+          {optional ? (
+            <Txt size={13} weight={500} color="textSecondary">
+              {' '}
+              · {optional === true ? 'optional' : optional}
+            </Txt>
+          ) : null}
         </Txt>
       ) : null}
       <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          minHeight: t.d.control,
-          borderRadius: t.radius.control,
-          borderWidth: t.borderWidth,
-          borderColor: error ? t.c.error : focused ? t.c.primary : t.c.border,
-          backgroundColor: readOnly ? t.c.pressed : t.c.card,
-        }}
+        style={[
+          {
+            flexDirection: 'row',
+            alignItems: inputProps.multiline ? 'flex-start' : 'center',
+            gap: 12,
+            minHeight: inputProps.multiline ? 92 : t.d.control,
+            borderRadius: t.radius.control,
+            paddingHorizontal: 16,
+            backgroundColor: surface === 'card' || readOnly ? t.c.fill : t.c.card,
+          },
+          surface === 'card' || readOnly ? null : t.lift,
+          t.outline,
+          { borderWidth: 2.5, borderColor: ring ?? (t.name === 'contrast' ? t.c.border : 'transparent'), paddingHorizontal: 13.5 },
+        ]}
       >
+        {icon ? <Icon name={icon} size={20} color="textSecondary" style={inputProps.multiline ? { marginTop: 14 } : null} /> : null}
+        {prefix ? (
+          <Txt size={17} color="textSecondary" style={{ marginRight: -4 }}>
+            {prefix}
+          </Txt>
+        ) : null}
         <TextInput
-          placeholderTextColor={t.c.textSecondary}
+          placeholderTextColor={t.c.hint}
           autoCapitalize="none"
           autoCorrect={false}
           {...inputProps}
-          accessibilityLabel={label}
-          accessibilityHint={typeof error === 'string' ? error : inputProps.accessibilityHint}
+          accessibilityLabel={label ?? inputProps.placeholder}
+          accessibilityHint={typeof error === 'string' ? error : hint ?? inputProps.accessibilityHint}
           secureTextEntry={secure && hidden}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={(e) => {
+            setFocused(true);
+            inputProps.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            inputProps.onBlur?.(e);
+          }}
           style={{
             flex: 1,
-            minHeight: t.d.control,
-            paddingHorizontal: 14,
+            minWidth: 0,
+            minHeight: t.d.control - 5,
+            paddingHorizontal: 0,
+            paddingVertical: 0,
             // A box of several lines starts its text at the top, with the same inset as a one-line box.
             ...(inputProps.multiline ? { paddingVertical: 12, textAlignVertical: 'top' } : null),
-            fontFamily: fonts[400],
-            fontSize: t.size(15),
+            fontFamily: fonts[large ? 700 : 400],
+            fontSize: t.text(large ? 22 : 17).fontSize,
             color: t.c.text,
-            ...Platform.select({ web: { outlineStyle: 'none' } }), // the border already shows focus
+            ...Platform.select({ web: { outlineStyle: 'none' } }), // the ring already shows focus
           }}
         />
+        {right}
         {secure ? (
           <Pressable
             onPress={() => setHidden((h) => !h)}
             accessibilityRole="button"
             accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
-            style={{ width: 48, minHeight: t.d.control, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 44, height: 44, marginRight: -8, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} color="textSecondary" />
+            <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color="textSecondary" />
           </Pressable>
         ) : null}
       </View>
       {typeof error === 'string' && error ? (
-        <Txt size={12} color="error" accessibilityLiveRegion="polite">
+        <Small color="error" accessibilityLiveRegion="polite" style={{ paddingHorizontal: 4 }}>
           {error}
-        </Txt>
+        </Small>
+      ) : hint ? (
+        <Small style={{ paddingHorizontal: 4 }}>{hint}</Small>
       ) : null}
     </View>
   );

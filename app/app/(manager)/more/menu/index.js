@@ -1,24 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { plural } from '../../../../src/lib/format';
+import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
 import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { BottomSheet } from '../../../../src/components/BottomSheet';
-import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
-import { Toggle } from '../../../../src/components/Bits';
+import { ConfirmSheet, SheetButtons } from '../../../../src/components/ConfirmSheet';
+import { SetupRow } from '../../../../src/components/Bits';
 import { SearchField } from '../../../../src/components/Lists';
 import { ListState } from '../../../../src/components/Feedback';
 import { Picture } from '../../../../src/components/Picture';
 import { PictureField } from '../../../../src/components/PictureField';
-import { ActionSheet, MoreButton, SwitchRow, NumberRow } from '../../../../src/components/Forms';
+import { ActionSheet, SwitchRow, NumberRow } from '../../../../src/components/Forms';
 import { DragList } from '../../../../src/components/DragList';
 import { useSwitchConfirm } from '../../../../src/components/SwitchConfirm';
 
@@ -58,27 +57,25 @@ function CategorySheet({ category, count, visible, onClose }) {
       onClose={busy ? () => {} : onClose}
       title={category ? 'Edit Category' : 'Add Category'}
       footer={
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} style={{ flex: 1 }} />
-          <Button title="Save Category" disabled={!form.name.trim()} loading={busy} onPress={save} style={{ flex: 1.5 }} />
-        </View>
+        <SheetButtons onCancel={onClose} disabled={busy}>
+          <Button title="Save Category" disabled={!form.name.trim()} loading={busy} onPress={save} />
+        </SheetButtons>
       }
     >
       <PictureField imageId={form.image_id} onChange={(image_id) => set({ image_id })} icon="shape-outline" hint="JPG or PNG. Shown next to the category." />
-      <TextField label="Category Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Burgers" autoCapitalize="words" maxLength={40} />
-      <TextField label="Category ID (optional)" value={form.code} onChangeText={(value) => set({ code: value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="e.g. CAT-001" autoCapitalize="characters" maxLength={12} />
-      <TextField label="Description (optional)" value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Burgers, sandwiches" autoCapitalize="sentences" maxLength={120} />
-      <NumberRow label="Display Order" value={form.position} min={1} max={Math.max(1, count + (category ? 0 : 1))} onChange={(position) => set({ position })} unit="1 is shown first" />
-      <SwitchRow title={form.active ? 'Active' : 'Inactive'} text="Inactive categories do not appear for waiters" value={form.active} onChange={(active) => set({ active })} />
+      <TextField label="Category Name" value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Burgers" autoCapitalize="words" maxLength={40} />
+      <TextField label="Category ID" optional value={form.code} onChangeText={(value) => set({ code: value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })} placeholder="e.g. CAT-001" autoCapitalize="characters" maxLength={12} />
+      <TextField label="Description" optional value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Burgers, sandwiches" autoCapitalize="sentences" maxLength={120} />
+      <NumberRow plain label="Display Order" value={form.position} min={1} max={Math.max(1, count + (category ? 0 : 1))} onChange={(position) => set({ position })} unit="1 is shown first" />
+      <SwitchRow plain title={form.active ? 'Active' : 'Inactive'} text="Inactive categories do not appear for waiters" value={form.active} onChange={(active) => set({ active })} />
     </BottomSheet>
   );
 }
 
 // More > Menu: the categories. Search, add (Add Category asks Add Manually or Import from File,
-// as "+ Add" does for dishes), switch on and off, drag into order, and open one to manage its
+// as "Add Items" does for dishes), switch on and off, drag into order, and open one to manage its
 // items. There is no separate import button here.
 export default function MenuCategories() {
-  const t = useTheme();
   const router = useRouter();
   const { categories, status, error, load } = useMenuAdmin();
   const [query, setQuery] = useState('');
@@ -126,17 +123,16 @@ export default function MenuCategories() {
   };
 
   return (
-    <Screen header={<AppHeader title="Menu Management" subtitle="Manage categories and items" back />}>
-      <View style={{ gap: 12 }}>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search categories" />
-        <Button title="Add Category" icon="plus" onPress={() => setAdding(true)} />
+    <Screen narrow header={<AppHeader title="Menu Management" subtitle="Manage categories and items" back />} footer={<Button title="Add Category" icon="plus" onPress={() => setAdding(true)} />}>
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search categories" />
 
+      <View style={{ paddingTop: 14 }}>
         {status === 'error' ? (
           <ListState error={error} onRetry={load} />
         ) : status !== 'ready' ? (
           <ListState loading rowHeight={72} rows={5} />
         ) : shown.length === 0 ? (
-          <ListState empty icon="silverware-fork-knife" title={categories.length ? 'No category matches' : 'No categories yet'} text={categories.length ? 'Try another name.' : 'Add the first category, or import your menu from a file.'} />
+          <ListState empty art={categories.length ? 'find' : 'plate'} title={categories.length ? 'No category matches' : 'No categories yet'} text={categories.length ? 'Try another name.' : 'Add the first category, or import your menu from a file.'} />
         ) : (
           <DragList
             data={shown}
@@ -144,27 +140,20 @@ export default function MenuCategories() {
             disabled={!!query.trim()}
             onReorder={reorder}
             renderRow={(category, handle) => (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 2, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-              {handle}
-              <Pressable
+              <SetupRow
+                handle={handle}
+                left={<Picture imageId={category.image_id} icon={categoryIcon(category.name)} tone={category.active ? 'primary' : 'neutral'} />}
+                title={category.name}
+                lines={[[plural(category.item_count, 'item'), category.code].filter(Boolean).join(' · ')]}
+                label={`${category.name}, ${plural(category.item_count, 'item')}. Open.`}
                 onPress={() => router.push(`/more/menu/${category.id}`)}
-                accessibilityRole="button"
-                accessibilityLabel={`${category.name}, ${plural(category.item_count, 'item')}. Open.`}
-                style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, opacity: pressed ? 0.6 : category.active ? 1 : 0.55 })}
-              >
-                <Picture imageId={category.image_id} icon="silverware-fork-knife" size={52} />
-                <View style={{ flex: 1 }}>
-                  <Txt size={16} weight={700} numberOfLines={2}>
-                    {category.name}
-                  </Txt>
-                  <Txt size={13} color="textSecondary">
-                    {[plural(category.item_count, 'item'), category.code].filter(Boolean).join(' · ')}
-                  </Txt>
-                </View>
-              </Pressable>
-              <Toggle quiet label={category.active ? `${category.name} is on. Switch off` : `${category.name} is off. Switch on`} value={category.active} disabled={toggling === category.id} onChange={(on) => switcher.ask({ name: category.name, on, text: on ? 'Its dishes show for the waiters again.' : 'Its dishes are hidden from the waiters until you switch it on again.', apply: () => setActive(category, on) })} />
-              <MoreButton label={`Actions for ${category.name}`} onPress={() => setMenu(category)} />
-            </View>
+                on={category.active}
+                switchLabel={category.active ? `${category.name} is on. Switch off` : `${category.name} is off. Switch on`}
+                busy={toggling === category.id}
+                onSwitch={(on) => switcher.ask({ name: category.name, on, text: on ? 'Its dishes show for the waiters again.' : 'Its dishes are hidden from the waiters until you switch it on again.', apply: () => setActive(category, on) })}
+                more={() => setMenu(category)}
+                moreLabel={`Actions for ${category.name}`}
+              />
             )}
           />
         )}

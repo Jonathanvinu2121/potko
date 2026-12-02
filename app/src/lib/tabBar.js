@@ -3,3 +3,6 @@
 import { createContext } from 'react';
 
 export const AboveTabBar = createContext(false);
+
+// True for pages beside the rail of a tablet, which carries the logo itself.
+export const BesideRail = createContext(false);

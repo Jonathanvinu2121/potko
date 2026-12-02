@@ -8,12 +8,13 @@ import { describe, when } from '../../../../../src/lib/audit';
 import { bucketLabel, bucketName, isDay, periodQuery } from '../../../../../src/lib/reports';
 import { Screen } from '../../../../../src/components/Screen';
 import { AppHeader } from '../../../../../src/components/AppHeader';
-import { Txt } from '../../../../../src/components/Txt';
+import { Txt, Small, Title } from '../../../../../src/components/Txt';
 import { Chip } from '../../../../../src/components/Chip';
+import { Timeline } from '../../../../../src/components/Bits';
 import { ListState } from '../../../../../src/components/Feedback';
 import { Avatar } from '../../../../../src/components/Picture';
 import { Bars } from '../../../../../src/components/Charts';
-import { RangeBar, Kpi, Panel, Empty } from '../../../../../src/components/ReportBits';
+import { RangeBar, Kpis, Kpi, Panel, Empty } from '../../../../../src/components/ReportBits';
 
 // How long a session lasted, or has lasted so far.
 const sessionLength = (s) => duration((new Date(s.ended_at ?? s.last_seen_at).getTime() - new Date(s.created_at).getTime()) / 60000);
@@ -42,70 +43,62 @@ export default function StaffReport() {
   const trend = data ? data.trend.map((row) => ({ label: bucketLabel(row.bucket, data.period.unit), hint: bucketName(row.bucket, data.period.unit), value: Number(row.value) || 0 })) : [];
 
   return (
-    <Screen header={<AppHeader title={person?.name ?? 'Staff Report'} subtitle={person ? `${ROLE_LABEL[person.role]} · ${data.period.label}` : undefined} back />}>
-      <View style={{ gap: 14 }}>
-        <RangeBar period={period} onChange={setPeriod} />
+    <Screen header={<AppHeader title="Staff Report" subtitle={data?.period.label} crumb={person?.name ?? 'Staff'} back />}>
+      <RangeBar period={period} onChange={setPeriod} />
+      <View style={{ gap: 12, paddingTop: 14 }}>
         {!data ? (
           <ListState loading={!error} error={error} onRetry={load} rows={4} rowHeight={96} />
         ) : (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Avatar name={person.name} size={52} />
-              <View style={{ flex: 1 }}>
-                <Txt size={18} weight={700}>
-                  {person.name}
-                </Txt>
-                <Txt size={13} color="textSecondary">
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
+              <Avatar name={person.name} imageId={person.image_id} role={person.deleted ? null : person.role} size={56} />
+              <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 120 }}>
+                <Title>{person.name}</Title>
+                <Small>
                   {ROLE_LABEL[person.role]}
                   {person.deleted ? ' · no longer on the staff list' : person.active ? '' : ' · inactive'}
-                </Txt>
+                </Small>
               </View>
-              <Chip label={person.hours == null ? 'Hours not recorded' : `${person.hours} h signed in`} icon="clock-outline" size={12} />
+              <Chip tall label={person.hours == null ? 'Hours not recorded' : `${person.hours} h signed in`} icon="clock-outline" style={{ alignSelf: 'center' }} />
             </View>
 
             {person.role === 'chef' ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                <Kpi label="Dishes Prepared" value={count(person.items_prepared)} icon="food-outline" />
-                <Kpi label="Tickets Completed" value={count(person.tickets_completed)} icon="receipt-text-outline" />
-                <Kpi label="Avg Prep Time" value={person.avg_prep_minutes == null ? '—' : duration(person.avg_prep_minutes)} icon="timer-outline" hint={person.avg_prep_minutes == null ? 'Not enough data' : undefined} />
-              </View>
+              <Kpis>
+                <Kpi label="Dishes Prepared" value={count(person.items_prepared)} />
+                <Kpi label="Tickets Completed" value={count(person.tickets_completed)} />
+                <Kpi label="Avg Prep Time" value={person.avg_prep_minutes == null ? '—' : duration(person.avg_prep_minutes)} hint={person.avg_prep_minutes == null ? 'Not enough data' : undefined} />
+              </Kpis>
             ) : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                <Kpi label="Orders Handled" value={count(person.orders_handled)} icon="clipboard-text-outline" />
-                <Kpi label="Orders Served" value={count(person.orders_served)} icon="check-circle-outline" />
-                <Kpi label="Sales Handled" value={money(person.sales_handled)} icon="chart-line" hint="Net sales of paid bills" />
-                <Kpi label="Payments Collected" value={money(person.payments_collected)} icon="cash-multiple" hint="Less refunds" />
-              </View>
+              <Kpis>
+                <Kpi label="Orders Handled" value={count(person.orders_handled)} />
+                <Kpi label="Orders Served" value={count(person.orders_served)} />
+                <Kpi label="Sales Handled" value={money(person.sales_handled)} hint="Net sales of paid bills" />
+                <Kpi label="Payments Collected" value={money(person.payments_collected)} hint="Less refunds" />
+              </Kpis>
             )}
 
-            <Panel title={data.trend_label} note="Cancelled, removed and voided work is not counted.">
+            <Panel title={data.trend_label} icon="chart-bar" note="Cancelled, removed and voided work is not counted.">
               {trend.some((r) => r.value > 0) ? <Bars data={trend} format={count} /> : <Empty />}
             </Panel>
 
-            <Panel title="Hours signed in" note="From sign-in to sign-out on each device. A session still open counts up to when it was last seen.">
+            <Panel title="Hours signed in" icon="clock-outline" note="From sign-in to sign-out on each device. A session still open counts up to when it was last seen.">
               {data.sessions.length === 0 ? <Empty text="No sessions in this period." /> : null}
-              {data.sessions.slice(0, 10).map((s) => (
-                <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-                  <Txt size={13} style={{ flex: 1 }} numberOfLines={1}>
-                    {dayTime(s.created_at)} – {s.ended_at ? clock(s.ended_at) : 'still signed in'}
-                  </Txt>
-                  <Txt size={13} weight={600} tabular>
-                    {sessionLength(s)}
-                  </Txt>
-                </View>
-              ))}
+              <View>
+                {data.sessions.slice(0, 10).map((s) => (
+                  <View key={s.id} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingVertical: 6 }}>
+                    <Txt style={{ flex: 1 }}>
+                      {dayTime(s.created_at)} – {s.ended_at ? clock(s.ended_at) : 'still signed in'}
+                    </Txt>
+                    <Txt weight={600} tabular>
+                      {sessionLength(s)}
+                    </Txt>
+                  </View>
+                ))}
+              </View>
             </Panel>
 
-            <Panel title="Activity" note={data.activity.length >= 60 ? 'The latest 60 actions in this period.' : undefined}>
-              {data.activity.length === 0 ? <Empty text="Nothing recorded in this period." /> : null}
-              {data.activity.map((entry) => (
-                <View key={entry.id} style={{ gap: 1 }}>
-                  <Txt size={14}>{describe(entry)}</Txt>
-                  <Txt size={12} color="textSecondary">
-                    {when(entry.at)}
-                  </Txt>
-                </View>
-              ))}
+            <Panel title="Activity" icon="history" note={data.activity.length >= 60 ? 'The latest 60 actions in this period.' : undefined}>
+              {data.activity.length === 0 ? <Empty text="Nothing recorded in this period." /> : <Timeline entries={data.activity.map((entry) => ({ key: entry.id, title: describe(entry), sub: when(entry.at) }))} />}
             </Panel>
           </>
         )}

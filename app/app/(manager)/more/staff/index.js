@@ -1,24 +1,24 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useAuth, useCan } from '../../../../src/store/auth';
 import { useLive } from '../../../../src/store/live';
 import { useStaff, mayChange } from '../../../../src/store/staff';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
-import { ago } from '../../../../src/lib/format';
+import { ago, staffId } from '../../../../src/lib/format';
 import { ROLE_LABEL } from '../../../../src/lib/roles';
 import { useNow } from '../../../../src/lib/useNow';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
+import { H, Small } from '../../../../src/components/Txt';
+import { Group } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
 import { Button } from '../../../../src/components/Button';
 import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
-import { SearchField, Presence } from '../../../../src/components/Lists';
+import { SearchField, WordTabs } from '../../../../src/components/Lists';
 import { ListState } from '../../../../src/components/Feedback';
-import { Avatar } from '../../../../src/components/Picture';
+import { Person } from '../../../../src/components/Picture';
 import { ActionSheet, MoreButton } from '../../../../src/components/Forms';
 import { ResetPasswordSheet } from '../../../../src/components/StaffSheets';
 
@@ -32,14 +32,14 @@ const FILTERS = [
 
 const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
-// More > Staff: everyone who works here, who is signed in right now, and what each is assigned to.
 // "2 hours ago" reads as part of the sentence; a date such as "Oct 11" keeps its capital.
 const seen = (text) => (/^[A-Z][a-z]{2} \d/.test(text) ? text : text.toLowerCase());
 
+// More > Staff: everyone who works here, who is signed in right now, and what each is assigned to.
 export default function StaffList() {
-  const t = useTheme();
   const router = useRouter();
   const now = useNow();
+  const narrow = useWindowDimensions().width < 360;
   const me = useAuth((s) => s.user);
   const canManage = useCan('staff.manage');
   const { users, status, error, load } = useStaff();
@@ -83,61 +83,52 @@ export default function StaffList() {
     }
   };
 
-  return (
-    <Screen header={<AppHeader title="Staff Management" subtitle="Manage your team members" back />}>
-      <View style={{ gap: 12 }}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Search" style={{ flex: 1 }} />
-          {canManage ? <Button title="Add Staff" icon="plus" onPress={() => router.push('/more/staff/edit')} /> : null}
-        </View>
-        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-          {FILTERS.map((f) => (
-            <Chip key={f.key} label={`${f.label} ${countOf(f)}`} selected={filter === f.key} onPress={() => setFilter(f.key)} />
-          ))}
-        </ScrollView>
+  const row = (person) => {
+    const online = isOnline(person);
+    const last = person.last_seen_at ?? person.last_login_at;
+    const when = online ? 'Active now' : last ? `Seen ${seen(ago(last, now))}` : 'Never signed in';
+    return (
+      <View key={person.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 84, paddingLeft: 16, paddingRight: 4 }}>
+        <Pressable
+          onPress={() => router.push(`/more/staff/${person.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`${person.name}, ${ROLE_LABEL[person.role]}, ${online ? 'online' : 'offline'}${person.active ? '' : ', inactive'}. Open profile.`}
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, opacity: pressed ? 0.6 : 1 })}
+        >
+          <Person name={person.name} imageId={person.image_id} role={person.active ? person.role : null} online={person.active && online} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+              <H style={{ flexShrink: 1 }}>{person.name}</H>
+              {person.id === me?.id ? <Small>(you)</Small> : null}
+              {person.active ? null : <Chip label="Inactive" tone="error" />}
+            </View>
+            <Small>
+              {ROLE_LABEL[person.role]} · {staffId(person.login_id)}
+            </Small>
+            {person.assignment ? <Small>{person.assignment}</Small> : null}
+            {narrow ? <Small>{when}</Small> : null}
+          </View>
+          {narrow ? null : <Small style={{ width: 76, textAlign: 'right' }}>{when}</Small>}
+        </Pressable>
+        <MoreButton label={`Actions for ${person.name}`} onPress={() => setMenu(person)} />
+      </View>
+    );
+  };
 
+  return (
+    <Screen narrow header={<AppHeader title="Staff Management" subtitle="Manage your team members" back />} footer={canManage ? <Button title="Add Staff" icon="plus" onPress={() => router.push('/more/staff/edit')} /> : null}>
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search" />
+      <WordTabs options={FILTERS.map((f) => ({ value: f.key, label: `${f.label} ${countOf(f)}` }))} value={filter} onChange={setFilter} style={{ marginTop: 6 }} />
+
+      <View style={{ paddingTop: 10 }}>
         {status === 'error' ? (
           <ListState error={error} onRetry={load} />
         ) : status !== 'ready' ? (
           <ListState loading rowHeight={76} rows={5} />
         ) : shown.length === 0 ? (
-          <ListState empty icon="account-search-outline" title={users.length ? 'Nobody matches' : 'No staff yet'} text={users.length ? 'Try another name or role.' : 'Add the first team member.'} />
+          <ListState empty art={users.length ? 'find' : 'people'} title={users.length ? 'Nobody matches' : 'No staff yet'} text={users.length ? 'Try another name or role.' : 'Add the first team member.'} />
         ) : (
-          shown.map((person) => {
-            const online = isOnline(person);
-            return (
-              <View key={person.id} style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 2, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-                <Pressable
-                  onPress={() => router.push(`/more/staff/${person.id}`)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${person.name}, ${ROLE_LABEL[person.role]}, ${online ? 'online' : 'offline'}. Open profile.`}
-                  style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, opacity: pressed ? 0.6 : person.active ? 1 : 0.55 })}
-                >
-                  <Avatar name={person.name} imageId={person.image_id} size={48} />
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Txt size={16} weight={700} numberOfLines={2}>
-                      {person.name}
-                      {person.id === me?.id ? <Txt size={13} color="textSecondary">{'  (you)'}</Txt> : null}
-                    </Txt>
-                    <Txt size={13} color="textSecondary" numberOfLines={2}>
-                      {ROLE_LABEL[person.role]} · {person.login_id}
-                    </Txt>
-                    <Txt size={13} color="textSecondary" numberOfLines={2}>
-                      {person.assignment}
-                    </Txt>
-                  </View>
-                  {/* Never more than a third or so of the row: the name and the job come first, and this wraps. */}
-                  <View style={{ alignItems: 'flex-end', gap: 4, maxWidth: '38%' }}>
-                    {person.active ? <Presence online={online} /> : <Chip label="Inactive" tone="error" size={12} />}
-                    <Txt size={11} color="textSecondary" style={{ textAlign: 'right' }}>
-                      {online ? 'Active now' : person.last_seen_at || person.last_login_at ? `Last seen ${seen(ago(person.last_seen_at ?? person.last_login_at, now))}` : 'Never signed in'}
-                    </Txt>
-                  </View>
-                </Pressable>
-                <MoreButton label={`Actions for ${person.name}`} onPress={() => setMenu(person)} />
-              </View>
-            );
-          })
+          <Group inset={78}>{shown.map(row)}</Group>
         )}
       </View>
 

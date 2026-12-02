@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react';
-import { Animated, PanResponder, View } from 'react-native';
-import { useTheme } from '../theme';
+import { Animated, PanResponder, View, useWindowDimensions } from 'react-native';
+import { useTheme, Surface } from '../theme';
 import { Icon } from './Icon';
 
-// A list whose rows are put in order by dragging the ⠿ handle at their left (the "finals" menu
-// design). Only the handle starts a drag, so the rest of the row still taps and scrolls normally.
-// While a row is dragged the rows it passes slide out of its way; letting go saves the new order.
+// A white block of rows that are put in order by dragging the ⠿ handle at their left. Only the
+// handle starts a drag, so the rest of the row still taps and scrolls normally. While a row is
+// dragged the rows it passes slide out of its way; letting go saves the new order.
 // Screen readers get "move up" and "move down" actions on the handle instead of dragging.
 //   data       the rows, top to bottom
 //   keyOf      row => a unique key
 //   renderRow  (row, handle) => the row; place `handle` where the ⠿ goes
 //   onReorder  (rows in their new order) => void
-export function DragList({ data, keyOf, renderRow, onReorder, gap = 8, disabled }) {
+//   inset      where the fine line between two rows starts
+//   footer     a last row that is not dragged ("Add Portion")
+export function DragList({ data, keyOf, renderRow, onReorder, inset = 100, footer, disabled }) {
   const t = useTheme();
   const [drag, setDrag] = useState(null); // { from, to } while a row is being dragged
+  const line = useWindowDimensions().width < 350 ? Math.min(inset, 42) : inset; // a very narrow phone has no pictures
   const dy = useRef(new Animated.Value(0)).current;
   const heights = useRef({});
   const live = useRef({ from: -1, to: -1 });
@@ -22,7 +25,7 @@ export function DragList({ data, keyOf, renderRow, onReorder, gap = 8, disabled 
 
   const step = () => {
     const values = Object.values(heights.current);
-    return (values.length ? values.reduce((a, b) => a + b, 0) / values.length : 64) + gap;
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : 64;
   };
   const finish = (from, to) => {
     const rows = [...live.current.data];
@@ -70,48 +73,51 @@ export function DragList({ data, keyOf, renderRow, onReorder, gap = 8, disabled 
   };
 
   return (
-    <View style={{ gap }}>
-      {data.map((row, index) => {
-        const dragging = drag?.from === index;
-        const handle = (
-          <View
-            {...responder(index).panHandlers}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityLabel="Drag to change the order"
-            accessibilityActions={[{ name: 'increment', label: 'Move down' }, { name: 'decrement', label: 'Move up' }]}
-            onAccessibilityAction={(e) => {
-              const to = e.nativeEvent.actionName === 'increment' ? index + 1 : index - 1;
-              if (to >= 0 && to < data.length) {
-                live.current = { ...live.current, from: index, to };
-                finish(index, to);
-              }
-            }}
-            hitSlop={8}
-            style={{ width: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center', cursor: disabled ? 'auto' : 'grab' }}
-          >
-            <Icon name="drag-vertical" size={22} color={disabled ? 'disabled' : 'textSecondary'} />
-          </View>
-        );
-        return (
-          <Animated.View
-            key={keyOf(row)}
-            onLayout={(e) => { heights.current[keyOf(row)] = e.nativeEvent.layout.height; }}
-            style={{
-              zIndex: dragging ? 10 : 0,
-              transform: [{ translateY: dragging ? dy : shift(index) }],
-              shadowColor: t.c.text,
-              shadowOpacity: dragging ? 0.18 : 0,
-              shadowRadius: 12,
-              shadowOffset: { width: 0, height: 4 },
-              elevation: dragging ? 6 : 0,
-              borderRadius: t.radius.card,
-            }}
-          >
-            {renderRow(row, handle)}
-          </Animated.View>
-        );
-      })}
-    </View>
+    <Surface.Provider value="card">
+      <View style={[{ borderRadius: t.radius.card, backgroundColor: t.c.card, paddingVertical: 2 }, t.lift, t.outline]}>
+        {data.map((row, index) => {
+          const dragging = drag?.from === index;
+          const handle = (
+            <View
+              {...responder(index).panHandlers}
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel="Drag to change the order"
+              accessibilityActions={[{ name: 'increment', label: 'Move down' }, { name: 'decrement', label: 'Move up' }]}
+              onAccessibilityAction={(e) => {
+                const to = e.nativeEvent.actionName === 'increment' ? index + 1 : index - 1;
+                if (to >= 0 && to < data.length) {
+                  live.current = { ...live.current, from: index, to };
+                  finish(index, to);
+                }
+              }}
+              hitSlop={6}
+              style={{ width: 34, minHeight: 44, alignItems: 'center', justifyContent: 'center', cursor: disabled ? 'auto' : 'grab' }}
+            >
+              <Icon name="drag-vertical" size={22} color={disabled ? 'off' : 'textSecondary'} />
+            </View>
+          );
+          return (
+            <Animated.View
+              key={keyOf(row)}
+              onLayout={(e) => { heights.current[keyOf(row)] = e.nativeEvent.layout.height; }}
+              style={[
+                { zIndex: dragging ? 10 : 0, transform: [{ translateY: dragging ? dy : shift(index) }] },
+                dragging ? { backgroundColor: t.c.card, borderRadius: t.radius.card, ...t.float } : null,
+              ]}
+            >
+              {index > 0 && !dragging ? <View style={{ height: t.hair, marginLeft: line, marginRight: 16, backgroundColor: drag ? 'transparent' : t.c.line }} /> : null}
+              {renderRow(row, handle)}
+            </Animated.View>
+          );
+        })}
+        {footer ? (
+          <>
+            {data.length > 0 ? <View style={{ height: t.hair, marginHorizontal: 16, backgroundColor: t.c.line }} /> : null}
+            {footer}
+          </>
+        ) : null}
+      </View>
+    </Surface.Provider>
   );
 }

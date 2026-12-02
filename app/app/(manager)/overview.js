@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useTheme } from '../../src/theme';
+import { useTheme, breakpoints } from '../../src/theme';
 import { useAuth, useCan } from '../../src/store/auth';
 import { useLive } from '../../src/store/live';
 import { useMenu } from '../../src/store/menu';
@@ -11,13 +11,15 @@ import { money, count, orderLabel, duration, tableName, plural, clock } from '..
 import { isOpen, APPROVAL_TYPES } from '../../src/lib/orders';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader } from '../../src/components/AppHeader';
-import { Txt } from '../../src/components/Txt';
-import { Icon } from '../../src/components/Icon';
-import { Card } from '../../src/components/Card';
+import { Txt, H, Small, Title } from '../../src/components/Txt';
+import { Card, Group } from '../../src/components/Card';
 import { Chip } from '../../src/components/Chip';
+import { Head, ListRow } from '../../src/components/Rows';
 import { Skeleton } from '../../src/components/Skeleton';
 import { IconTile } from '../../src/components/Picture';
-import { Section } from '../../src/components/Bits';
+import { Kpi } from '../../src/components/Bits';
+import { Ring } from '../../src/components/Ring';
+import { PlateArt, BagArt, CarArt } from '../../src/components/OrderArt';
 import { GettingStarted } from '../../src/components/GettingStarted';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
@@ -26,55 +28,29 @@ const hours = (time) => {
   return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
 };
 
-// One number of the KPI row: value, label, and the change against yesterday at this time (shown
-// only when there is something to compare with).
-function Kpi({ label, value, now, before }) {
-  const t = useTheme();
+// One number of the day, and the change against yesterday at this time (shown only when there is
+// something to compare with). Two to a row, so a day's sales (₹1,23,456) always fits whole.
+function Today({ label, value, now, before }) {
   const change = before > 0 ? Math.round(((now - before) / before) * 100) : null;
-  return (
-    <View
-      accessibilityLabel={`${label} ${value}${change === null ? '' : `, ${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% on yesterday`}`}
-      // Two to a row on a phone, four on a tablet: a day's sales (₹1,23,456) always fits whole.
-      style={{ flexGrow: 1, flexBasis: 140, gap: 2, paddingVertical: 10, paddingHorizontal: 12, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}
-    >
-      <Txt size={20} weight={700} tabular numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Txt>
-      <Txt size={12} color="textSecondary" numberOfLines={1}>
-        {label}
-      </Txt>
-      {change === null ? null : (
-        <Txt size={12} weight={600} color={change >= 0 ? 'successText' : 'error'} tabular>
-          {change >= 0 ? '↑' : '↓'} {Math.abs(change)}%
-        </Txt>
-      )}
-    </View>
-  );
+  return <Kpi label={label} value={value} under={change === null ? undefined : `${change >= 0 ? '↑' : '↓'} ${Math.abs(change)}%`} spoken={change === null ? undefined : `${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% on yesterday`} tone={change === null ? undefined : change >= 0 ? 'successText' : 'errorText'} style={{ flexBasis: '40%' }} />;
 }
 
-// One tile of the Restaurant Service row: Dine-in, Takeaway, Delivery.
-function ServiceTile({ icon, label, text, sub }) {
-  const t = useTheme();
+// One way to order: Dine-in, Takeaway, Delivery.
+function Service({ art, label, text, sub }) {
   return (
-    <View style={{ flexGrow: 1, flexBasis: 90, alignItems: 'center', gap: 2, paddingVertical: 12, paddingHorizontal: 6, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-      <Icon name={icon} size={26} color="primary" />
-      <Txt size={13} weight={700}>
+    <View style={{ flex: 1, alignItems: 'center', paddingTop: 16, paddingBottom: 14, paddingHorizontal: 4 }}>
+      {art}
+      <H center style={{ paddingTop: 8 }}>
         {label}
-      </Txt>
-      <Txt size={12} color="textSecondary" center>
-        {text}
-      </Txt>
-      {sub ? (
-        <Txt size={11} color="textSecondary" center>
-          {sub}
-        </Txt>
-      ) : null}
+      </H>
+      <Small center>{text}</Small>
+      {sub ? <Small center>{sub}</Small> : null}
     </View>
   );
 }
 
 // Overview: is the restaurant running normally, and what needs the manager's attention?
-// A place to glance at and jump from. The orders themselves live under Orders.
+// A place to glance at and jump from. The orders themselves live under Tables.
 export default function Overview() {
   const t = useTheme();
   const router = useRouter();
@@ -93,6 +69,7 @@ export default function Overview() {
   const loadMenu = useMenu((s) => s.load);
   const now = useNow();
   const [data, setData] = useState(null);
+  const [width, setWidth] = useState(0);
 
   useEffect(() => {
     loadMenu();
@@ -149,143 +126,118 @@ export default function Overview() {
   const service = data?.service;
   const today = data?.today;
   const before = data?.previous;
+  const wide = width >= breakpoints.tablet - 20; // a tablet: what needs attention stands beside the numbers
 
-  return (
-    <Screen edges={['top', 'left', 'right']} header={<AppHeader title="Overview" />}>
-      <View style={{ gap: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-          <View style={{ flex: 1 }}>
-            <Txt size={22} weight={700}>
-              {greeting(date.getHours())}, {user?.name?.split(' ')[0]}
-            </Txt>
-            <Txt size={13} color="textSecondary">
-              {date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · {clock(date)}
-            </Txt>
-          </View>
-        </View>
-
-        {/* A new restaurant's first steps; gone once they are done. */}
-        <GettingStarted />
-
-        {!data ? (
-          <Skeleton height={120} radius={t.radius.card} />
-        ) : (
-          <View style={{ gap: 10, padding: 16, borderRadius: t.radius.card, backgroundColor: t.c.primary }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Txt size={18} weight={700} color="onPrimary" style={{ flexShrink: 1 }}>
-                {service ? service.name : 'No service right now'}
-              </Txt>
+  const numbers = (
+    <View style={{ gap: 10 }}>
+      {!data ? (
+        <Skeleton height={176} radius={t.radius.hero} />
+      ) : (
+        <View
+          accessible
+          accessibilityLabel={`${service ? `${service.name}, ${service.live ? 'live' : 'up next'}, ${hours(service.from)} to ${hours(service.to)}` : 'No service right now'}. Table occupancy ${tablesBusy} of ${tablesAll} tables, ${occupancy}%`}
+          style={[{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 20, paddingLeft: 22, paddingRight: 20, borderRadius: t.radius.hero, backgroundColor: t.c.primary }, t.outline]}
+        >
+          <View style={{ flex: 1, gap: 14 }}>
+            <View>
               {service ? (
-                <Txt size={13} weight={700} color="onPrimary">
-                  · {service.live ? 'Live' : 'Up next'}
+                <View style={{ alignSelf: 'flex-start', marginBottom: 10, minHeight: 24, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 12, backgroundColor: t.c.onPrimary }}>
+                  <Txt size={13} weight={600} color="onSolid">
+                    {service.live ? 'Live' : 'Up next'}
+                  </Txt>
+                </View>
+              ) : null}
+              <Title color="onPrimary">{service ? service.name : 'No service right now'}</Title>
+              {service ? (
+                <Txt weight={500} color="onPrimary" tabular>
+                  {hours(service.from)} – {hours(service.to)}
                 </Txt>
               ) : null}
             </View>
-            {service ? (
-              <Txt size={13} color="onPrimary" tabular>
-                {hours(service.from)} – {hours(service.to)}
+            <View>
+              <Txt size={13} weight={600} color="onPrimary">
+                Table Occupancy
               </Txt>
-            ) : null}
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <View>
-                  <Txt size={13} weight={600} color="onPrimary">
-                    Table Occupancy
-                  </Txt>
-                  <Txt size={12} color="onPrimary" tabular>
-                    {tablesBusy} / {tablesAll} tables
-                  </Txt>
-                </View>
-                <Txt size={22} weight={700} color="onPrimary" tabular>
-                  {occupancy}%
-                </Txt>
-              </View>
-              <View style={{ height: 8, borderRadius: 4, backgroundColor: t.c.primaryTint, overflow: 'hidden' }}>
-                <View style={{ width: `${occupancy}%`, height: 8, borderRadius: 4, backgroundColor: t.c.onPrimary }} />
-              </View>
+              <H color="onPrimary" tabular>
+                {tablesBusy} / {tablesAll} tables
+              </H>
             </View>
           </View>
+          <Ring pct={occupancy} />
+        </View>
+      )}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Today label="Net Sales" value={today ? money(Math.round(today.net_sales)) : '—'} now={today?.net_sales} before={before?.net_sales} />
+        <Today label="Orders" value={today ? count(today.orders) : '—'} now={today?.orders} before={before?.orders} />
+        <Today label="Guests" value={today ? count(today.guests) : '—'} now={today?.guests} before={before?.guests} />
+        <Today label="Avg Order" value={today ? money(Math.round(today.average_order)) : '—'} now={today?.average_order} before={before?.average_order} />
+      </View>
+
+      <Head title="Restaurant Service" icon="storefront-outline" style={{ paddingTop: 12 }} />
+      <Group>
+        <View style={{ flexDirection: 'row' }}>
+          <Service art={<PlateArt />} label="Dine-in" text={plural(dineIn.length, 'table')} sub={plural(dineIn.reduce((n, o) => n + (o.guests || 0), 0), 'guest')} />
+          <Service art={<CarArt size={44} />} label="Takeaway" text={plural(ofType('takeaway').length, 'order')} />
+          <Service art={<BagArt size={44} />} label="Delivery" text={plural(ofType('delivery').length, 'order')} />
+        </View>
+      </Group>
+    </View>
+  );
+
+  const needs = (
+    <View style={{ gap: 4 }}>
+      {/* The count is a badge, red while anything waits. */}
+      <Head
+        title="Attention"
+        icon="bell-outline"
+        badge={<Chip label={String(attention.length)} tone={attention.length ? 'error' : 'neutral'} style={{ alignSelf: 'center' }} />}
+        link={attention.length > 4 ? { title: allShown ? 'Show Less' : 'View All', icon: allShown ? 'chevron-up' : undefined, label: allShown ? 'Show less of what needs attention' : 'View all that needs attention', onPress: () => setAllShown((v) => !v) } : undefined}
+        style={{ paddingVertical: 6 }}
+      />
+      {attention.length === 0 ? (
+        <Card style={{ alignItems: 'center', paddingVertical: 24, paddingHorizontal: 24 }}>
+          <IconTile icon="check-all" tone="success" />
+          <Title center style={{ paddingTop: 12 }}>
+            All caught up
+          </Title>
+          <Small center style={{ paddingTop: 4 }}>
+            No kitchen delays, no requests waiting and no bills to settle.
+          </Small>
+        </Card>
+      ) : (
+        <Group inset={78}>
+          {shownAttention.map((row) => (
+            <ListRow key={row.key} left={<IconTile icon={row.icon} tone={row.tone} />} title={row.title} sub={row.text} chevron onPress={() => router.push(row.to)} />
+          ))}
+        </Group>
+      )}
+    </View>
+  );
+
+  return (
+    <Screen
+      header={
+        <AppHeader
+          title={`${greeting(date.getHours())}, ${user?.name?.split(' ')[0] ?? ''}`}
+          subtitle={`${date.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' })} · ${clock(date)}`}
+        />
+      }
+    >
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ gap: 12 }}>
+        {/* A new restaurant's first steps; gone once they are done. */}
+        <GettingStarted />
+        {wide ? (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 24 }}>
+            <View style={{ flex: 1 }}>{numbers}</View>
+            <View style={{ flex: 1 }}>{needs}</View>
+          </View>
+        ) : (
+          <>
+            {numbers}
+            {needs}
+          </>
         )}
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Kpi label="Net Sales" value={today ? money(Math.round(today.net_sales)) : '—'} now={today?.net_sales} before={before?.net_sales} />
-          <Kpi label="Orders" value={today ? count(today.orders) : '—'} now={today?.orders} before={before?.orders} />
-          <Kpi label="Guests" value={today ? count(today.guests) : '—'} now={today?.guests} before={before?.guests} />
-          <Kpi label="Avg Order" value={today ? money(Math.round(today.average_order)) : '—'} now={today?.average_order} before={before?.average_order} />
-        </View>
-
-        <Section title="Restaurant Service">
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <ServiceTile icon="silverware-fork-knife" label="Dine-in" text={`${dineIn.length} ${dineIn.length === 1 ? 'table' : 'tables'}`} sub={`${dineIn.reduce((n, o) => n + (o.guests || 0), 0)} guests`} />
-            <ServiceTile icon="shopping-outline" label="Takeaway" text={plural(ofType('takeaway').length, 'order')} />
-            <ServiceTile icon="moped-outline" label="Delivery" text={plural(ofType('delivery').length, 'order')} />
-          </View>
-        </Section>
-
-        <View style={{ gap: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            {/* Same heading as Restaurant Service above; the count is a badge, red while anything waits. */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 28 }}>
-              <Txt size={15} weight={700}>
-                Attention
-              </Txt>
-              <Chip label={String(attention.length)} tone={attention.length ? 'error' : 'neutral'} size={12} />
-            </View>
-            {attention.length > 4 ? (
-              <Pressable onPress={() => setAllShown((v) => !v)} hitSlop={8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}>
-                <Txt size={14} weight={600}>
-                  {allShown ? 'Show less' : 'View all'}
-                </Txt>
-                <Icon name={allShown ? 'chevron-up' : 'arrow-right'} size={18} />
-              </Pressable>
-            ) : null}
-          </View>
-          {attention.length === 0 ? (
-            <Card style={{ alignItems: 'center', gap: 6, paddingVertical: 24 }}>
-              <IconTile icon="check-all" tone="success" />
-              <Txt size={17} weight={700}>
-                All caught up
-              </Txt>
-              <Txt size={13} color="textSecondary" center>
-                No kitchen delays, no requests waiting and no bills to settle.
-              </Txt>
-            </Card>
-          ) : (
-            shownAttention.map((row) => (
-              <Pressable
-                key={row.key}
-                onPress={() => router.push(row.to)}
-                accessibilityRole="button"
-                accessibilityLabel={`${row.title}. ${row.text}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: 10,
-                  borderRadius: t.radius.card,
-                  borderWidth: t.borderWidth,
-                  borderColor: t.c.border,
-                  backgroundColor: pressed ? t.c.pressed : t.c.card,
-                })}
-              >
-                <IconTile icon={row.icon} tone={row.tone} size={38} solid />
-                <View style={{ flex: 1 }}>
-                  <Txt size={15} weight={600} numberOfLines={2}>
-                    {row.title}
-                  </Txt>
-                  <Txt size={13} color="textSecondary" numberOfLines={2}>
-                    {row.text}
-                  </Txt>
-                </View>
-                <View style={{ paddingHorizontal: 12, minHeight: 32, justifyContent: 'center', borderRadius: t.radius.control, backgroundColor: t.c.primaryTint }}>
-                  <Txt size={13} weight={700} color="primary">
-                    {row.key.startsWith('approval') ? 'Review' : 'View'}
-                  </Txt>
-                </View>
-              </Pressable>
-            ))
-          )}
-        </View>
       </View>
     </Screen>
   );

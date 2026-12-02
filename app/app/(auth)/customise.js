@@ -1,26 +1,21 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
-import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
 import { useSettings } from '../../src/store/settings';
 import { toast } from '../../src/store/toast';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader } from '../../src/components/AppHeader';
-import { Txt } from '../../src/components/Txt';
-import { Card } from '../../src/components/Card';
-import { Chip } from '../../src/components/Chip';
+import { Group } from '../../src/components/Card';
 import { Button } from '../../src/components/Button';
 import { Segmented } from '../../src/components/Segmented';
 import { SwitchRow } from '../../src/components/Forms';
-import { ThemePicker, FONT_SIZES, DENSITIES } from '../../src/components/ThemePicker';
-
+import { ThemePicker, AppearancePreview, FONT_SIZES, DENSITIES } from '../../src/components/ThemePicker';
 
 // Settings for a waiter or a chef, opened from the account menu: text size, theme, layout density
 // and sound, applied to the whole app as they are tapped and kept for this person on this device.
 // (The office has its full Settings under More. The app's colours are fixed.)
 export default function MySettings() {
-  const t = useTheme();
   const router = useRouter();
   const user = useAuth((s) => s.user);
   const { fontSize, theme, density, sound, preview } = useSettings();
@@ -59,29 +54,16 @@ export default function MySettings() {
       }
       footer={<Button title="Save Changes" disabled={!changed} loading={saving} onPress={save} />}
     >
-      <View style={{ gap: 24 }}>
+      <View style={{ gap: 20 }}>
         <ThemePicker value={theme} onChange={(v) => preview({ theme: v })} />
         <Segmented label="Text size" options={FONT_SIZES} value={fontSize} onChange={(v) => preview({ fontSize: v })} />
         <Segmented label="Layout density" options={DENSITIES} value={density} onChange={(v) => preview({ density: v })} />
-        <SwitchRow icon="bell-ring-outline" title="Sound and vibration" text="When something new needs you" value={sound} onChange={(v) => preview({ sound: v })} />
-
-        <Card style={{ gap: t.d.gap }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt size={12} weight={600} color="textSecondary" style={{ letterSpacing: 1 }}>
-              PREVIEW
-            </Txt>
-            <Chip label="Table 8" tone="primary" />
-          </View>
-          <Txt size={17} weight={600} tabular>
-            2 × Paneer tikka
-          </Txt>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt size={13} color="textSecondary" tabular>
-              No onion · 12m
-            </Txt>
-            <Chip label="Ready" icon="check-circle-outline" tone="success" />
-          </View>
-        </Card>
+        <View style={{ gap: 12 }}>
+          <Group>
+            <SwitchRow icon="bell-ring-outline" title="Sound and vibration" text="When something new needs you" value={sound} onChange={(v) => preview({ sound: v })} />
+          </Group>
+          <AppearancePreview detail="No onion · 12 min" />
+        </View>
       </View>
     </Screen>
   );

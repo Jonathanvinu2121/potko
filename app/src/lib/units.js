@@ -40,11 +40,12 @@ export const groupLabel = (table) => [table.label, ...(table.joined || []).map((
 export const statusIn = (filterKey) => FLOOR_FILTERS.find((f) => f.key === filterKey)?.statuses ?? [];
 export const unitMatches = (unit, statuses) => unitTables(unit).some((t) => statuses.includes(t.status));
 
-// What a drawing of the unit needs: one piece per part (or per joined table), with its seats and state.
+// What a drawing of the unit needs: one piece per part (or per joined table), with its seats, its
+// state and how many guests sit there (undefined when it is not known).
 export function unitPieces(unit) {
-  if (unit.kind === 'split') return unit.parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, label: p.label, short: `.${partNumber(p.label)}` }));
-  if (unit.kind === 'joined') return unit.members.map((m) => ({ key: m.id, seats: m.seats, status: unit.table.status, label: m.label, short: m.label }));
-  return [{ key: unit.table.id, seats: unit.table.seats, status: unit.table.status, label: unit.table.label, short: unit.table.label }];
+  if (unit.kind === 'split') return unit.parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, guests: p.order_guests || undefined, label: p.label, short: `.${partNumber(p.label)}` }));
+  if (unit.kind === 'joined') return unit.members.map((m) => ({ key: m.id, seats: m.seats, status: unit.table.status, guests: unit.table.order_guests || undefined, label: m.label, short: m.label }));
+  return [{ key: unit.table.id, seats: unit.table.seats, status: unit.table.status, guests: unit.table.order_guests || undefined, label: unit.table.label, short: unit.table.label }];
 }
 
 export const statusOf = (table) => TABLE_STATUS[table.status] ?? TABLE_STATUS.free;

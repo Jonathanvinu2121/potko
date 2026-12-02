@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
-import { ROLES, roleInfo, homeFor } from '../../src/lib/roles';
+import { ROLES, ROLE_LABEL, roleInfo, homeFor } from '../../src/lib/roles';
+import { staffId } from '../../src/lib/format';
 import { useServer } from '../../src/lib/server';
 import { api } from '../../src/lib/api';
-import { ROLE_LABEL, ROLE_ICON } from '../../src/lib/roles';
 import { toast } from '../../src/store/toast';
 import { ServerLine } from '../../src/components/ServerSheet';
 import { Screen } from '../../src/components/Screen';
-import { Txt } from '../../src/components/Txt';
+import { GuestHeader } from '../../src/components/AppHeader';
+import { H, Small, Title, Txt } from '../../src/components/Txt';
 import { Icon } from '../../src/components/Icon';
+import { Group } from '../../src/components/Card';
+import { ListRow } from '../../src/components/Rows';
 import { Button } from '../../src/components/Button';
+import { RoleArt } from '../../src/components/OrderArt';
+import { Avatar } from '../../src/components/Picture';
 
 // S1 Role select: tap one of four cards, then Continue.
 // One line on each card. A cashier has no card of their own: they work in the manager's workspace.
@@ -71,6 +76,7 @@ export default function RoleSelect() {
   return (
     <Screen
       narrow
+      header={<GuestHeader title="Welcome to POTKO" subtitle="Select how you’ll use the restaurant workspace today." trail={[{ label: 'Welcome', icon: 'home' }]} />}
       footer={
         <View style={{ gap: 8 }}>
           <Button
@@ -78,26 +84,11 @@ export default function RoleSelect() {
             disabled={!selected}
             onPress={() => router.push({ pathname: '/login', params: { role: selected } })}
           />
-          <Txt size={12} color="textSecondary" center>
-            You can switch roles after signing out
-          </Txt>
+          <Small center>You can switch roles after signing out</Small>
         </View>
       }
     >
-      <Image
-        source={require('../../assets/logo.png')}
-        accessibilityRole="image"
-        accessibilityLabel="POTKO logo"
-        style={{ width: 64, height: 64, marginBottom: 16 }}
-      />
-      <Txt size={26} weight={700}>
-        Welcome to POTKO
-      </Txt>
-      <Txt color="textSecondary" style={{ marginTop: 4, marginBottom: 16 }}>
-        Select how you’ll use the restaurant workspace today.
-      </Txt>
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.d.gap }} accessibilityRole="radiogroup">
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 4 }} accessibilityRole="radiogroup">
         {ROLES.map((role) => {
           const active = role.key === selected;
           return (
@@ -105,46 +96,39 @@ export default function RoleSelect() {
               key={role.key}
               onPress={() => setSelected(role.key)}
               accessibilityRole="radio"
+              accessibilityLabel={`${role.label}. ${CARD_HINT[role.key]}`}
+              accessibilityState={{ checked: active }}
               aria-checked={active}
-              accessibilityLabel={role.label}
               style={({ pressed }) => [
                 {
                   flexBasis: '45%',
                   flexGrow: 1,
-                  minHeight: 132,
+                  minHeight: 160,
                   justifyContent: 'space-between',
-                  padding: t.d.pad,
-                  borderRadius: t.radius.card,
-                  borderWidth: active ? 2 : t.borderWidth,
-                  borderColor: active ? t.c.primary : t.c.border,
-                  backgroundColor: active ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card,
+                  gap: 14,
+                  paddingTop: 16,
+                  paddingHorizontal: 16,
+                  paddingBottom: 14,
+                  borderRadius: t.radius.hero,
+                  borderWidth: 2.5,
+                  borderColor: active ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
+                  backgroundColor: pressed ? t.c.fill : t.c.card,
                   transform: [{ scale: pressed ? 0.98 : 1 }],
                 },
-                t.shadow,
+                t.lift,
               ]}
             >
-              <View
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: t.radius.control,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: active ? t.c.primary : t.c.background,
-                }}
-              >
-                <Icon name={role.icon} color={active ? 'onPrimary' : 'textSecondary'} />
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <RoleArt role={role.key} />
+                {active ? (
+                  <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.ink }}>
+                    <Icon name="check-bold" size={16} color="onInk" />
+                  </View>
+                ) : null}
               </View>
-              <View style={{ marginTop: 12, gap: 2 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Txt size={17} weight={700}>
-                    {role.label}
-                  </Txt>
-                  {active ? <Icon name="check-circle-outline" size={20} color="primary" /> : null}
-                </View>
-                <Txt size={12} color="textSecondary">
-                  {CARD_HINT[role.key]}
-                </Txt>
+              <View>
+                <Title>{role.label}</Title>
+                <Small>{CARD_HINT[role.key]}</Small>
               </View>
             </Pressable>
           );
@@ -152,52 +136,33 @@ export default function RoleSelect() {
       </View>
 
       {dev ? (
-        <View style={{ marginTop: 24, gap: 8, padding: t.d.pad, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.warning, backgroundColor: t.c.warningTint }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Icon name="bug-outline" size={18} color="warningText" />
-            <Txt size={14} weight={700} color="warningText" style={{ flex: 1 }}>
-              Developer mode
+        <View style={{ marginTop: 20, gap: 12, padding: 16, borderRadius: t.radius.card, backgroundColor: t.c.warningTint, ...t.outline }}>
+          <View>
+            <H color="warning">Developer mode</H>
+            <Txt size={13} weight={500} color="warning">
+              Tap a person to sign in without a password. Only on this test server.
             </Txt>
           </View>
-          <Txt size={12} color="warningText">
-            Tap a person to sign in without a password. Only on this test server.
-          </Txt>
-          <View style={{ gap: 8, marginTop: 4 }}>
+          <Group inset={70}>
             {dev.map((person) => (
-              <Pressable
+              <ListRow
                 key={person.id}
-                onPress={() => devSignIn(person)}
+                left={<Avatar name={person.name} role={person.role} size={40} />}
+                title={person.name}
+                sub={`${ROLE_LABEL[person.role]} · ${staffId(person.login_id)}`}
+                right={devBusy === person.id ? <ActivityIndicator size="small" color={t.c.textSecondary} /> : null}
+                chevron={devBusy !== person.id}
                 disabled={!!devBusy}
-                accessibilityRole="button"
-                accessibilityLabel={`Sign in as ${person.name}, ${ROLE_LABEL[person.role]}`}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  minHeight: 48,
-                  paddingHorizontal: 12,
-                  borderRadius: t.radius.control,
-                  borderWidth: t.borderWidth,
-                  borderColor: t.c.border,
-                  backgroundColor: pressed ? t.c.pressed : t.c.card,
-                  opacity: devBusy && devBusy !== person.id ? 0.5 : 1,
-                })}
-              >
-                <Icon name={ROLE_ICON[person.role]} size={20} color="textSecondary" />
-                <Txt size={15} weight={600} numberOfLines={1} style={{ flex: 1 }}>
-                  {person.name}
-                </Txt>
-                <Txt size={12} color="textSecondary">
-                  {ROLE_LABEL[person.role]} · {person.login_id}
-                </Txt>
-                <Icon name={devBusy === person.id ? 'loading' : 'chevron-right'} size={20} color="textSecondary" />
-              </Pressable>
+                label={`Sign in as ${person.name}, ${ROLE_LABEL[person.role]}`}
+                onPress={() => devSignIn(person)}
+                style={{ paddingVertical: 8, minHeight: 60 }}
+              />
             ))}
-          </View>
+          </Group>
         </View>
       ) : null}
 
-      <ServerLine style={{ marginTop: 12 }} />
+      <ServerLine style={{ marginTop: 14 }} />
     </Screen>
   );
 }

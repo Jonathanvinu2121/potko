@@ -1,79 +1,99 @@
-// Phone-sized charts drawn with plain views: vertical bars for a trend, horizontal bars for a ranking.
-import { useRef } from 'react';
+// Phone-sized charts drawn with plain views: columns for a trend, bars behind a ranking, bars for
+// the shares of a whole. One colour means size; the numbers are written in ink.
+import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useTheme } from '../theme';
-import { Txt } from './Txt';
+import { H, Small, Txt } from './Txt';
 
-// Vertical bars. data: [{ label, value, hint? }]. Tall enough to read, and it scrolls sideways
-// when there are more bars than fit. The largest value is written above its bar.
-export function Bars({ data, format = (v) => String(v), height = 130, tone = 'primary' }) {
+const LABEL = 18;
+const VALUE = 20;
+
+// Columns standing on a line. data: [{ label, value, hint? }]. It scrolls sideways when there are
+// more columns than fit. The largest value and the latest one are written above their columns.
+//   quiet  grey columns: a second chart on the same page
+export function Bars({ data, format = (v) => String(v), height = 104, quiet }) {
   const t = useTheme();
   const scroller = useRef(null);
+  const [room, setRoom] = useState(0);
   const max = Math.max(1, ...data.map((d) => d.value));
   const peak = data.reduce((best, d, i) => (d.value > (data[best]?.value ?? -1) ? i : best), 0);
+  const last = data.reduce((best, d, i) => (d.value > 0 ? i : best), -1);
   const wide = data.length > 12;
-  const barWidth = wide ? 22 : undefined;
+  const slot = wide ? 30 : room / Math.max(1, data.length);
+  const bar = Math.min(28, Math.max(8, slot - 8));
+  const color = quiet ? t.c.textSecondary : t.c.bar;
+
   const body = (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: wide ? 6 : 8, height: height + 38, minWidth: '100%' }}>
-      {data.map((d, i) => {
-        const h = d.value > 0 ? Math.max(4, Math.round((d.value / max) * height)) : 2;
-        // The peak's value may be wider than its bar: it spills over the neighbours (whose labels are
-        // blank), and at either end of the chart it grows inwards so nothing is cut off.
-        const edge = i === 0 ? 'flex-start' : i === data.length - 1 ? 'flex-end' : 'center';
-        return (
-          <View key={`${d.label}-${i}`} accessibilityLabel={`${d.hint ?? d.label}: ${format(d.value)}`} style={{ flex: wide ? undefined : 1, width: barWidth, alignItems: 'center', gap: 4 }}>
-            <View style={{ width: 84, alignSelf: edge, alignItems: edge }}>
-              <Txt size={11} allowFontScaling={false} weight={700} color={i === peak && d.value > 0 ? 'text' : 'card'} numberOfLines={1} tabular>
-                {i === peak && d.value > 0 ? format(d.value) : ' '}
-              </Txt>
+    <View style={{ width: wide ? slot * data.length : '100%' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: height + VALUE, borderBottomWidth: 1.5, borderBottomColor: t.c.line }}>
+        {data.map((d, i) => {
+          const h = d.value > 0 ? Math.max(3, Math.round((d.value / max) * height)) : 0;
+          // A value may be wider than its column: it spills over the neighbours, and at either end of
+          // the chart it grows inwards so nothing is cut off. Two that would touch are not both shown.
+          const shown = d.value > 0 && (i === peak || (i === last && Math.abs(last - peak) * slot > 46));
+          const edge = i === 0 ? 'flex-start' : i === data.length - 1 ? 'flex-end' : 'center';
+          return (
+            <View key={`${d.label}-${i}`} accessible accessibilityLabel={`${d.hint ?? d.label}: ${format(d.value)}`} style={{ width: slot || undefined, flex: slot ? undefined : 1, alignItems: 'center' }}>
+              {shown ? (
+                <View style={{ width: 92, alignSelf: edge, alignItems: edge, height: VALUE, marginHorizontal: edge === 'center' ? (slot - 92) / 2 : 0 }}>
+                  <Txt size={13} weight={600} tabular numberOfLines={1} allowFontScaling={false}>
+                    {format(d.value)}
+                  </Txt>
+                </View>
+              ) : null}
+              <View style={{ width: bar, height: h, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: color }} />
             </View>
-            <View style={{ width: '100%', maxWidth: 34, height: h, borderRadius: 5, backgroundColor: d.value > 0 ? t.c[i === peak ? tone : `${tone}Tint`] ?? t.c.primaryTint : t.c.border }} />
-            <Txt size={11} allowFontScaling={false} color="textSecondary" numberOfLines={1} tabular>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', paddingTop: 6, height: LABEL + 6 }}>
+        {data.map((d, i) => (
+          <View key={`${d.label}-${i}`} importantForAccessibility="no-hide-descendants" aria-hidden style={{ width: slot || undefined, flex: slot ? undefined : 1, alignItems: 'center' }}>
+            <Txt size={13} weight={500} color="textSecondary" tabular numberOfLines={1} allowFontScaling={false} style={{ lineHeight: LABEL }}>
               {d.label}
             </Txt>
           </View>
-        );
-      })}
+        ))}
+      </View>
     </View>
   );
-  if (!wide) return body;
   return (
-    // Opens at the latest bar (this hour, today): the newest numbers are the ones looked for, and
-    // a late-night service would otherwise sit out of sight at the far end.
-    <ScrollView ref={scroller} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
-      {body}
-    </ScrollView>
+    <View onLayout={(e) => setRoom(Math.floor(e.nativeEvent.layout.width))}>
+      {wide ? (
+        // Opens at the latest bar (this hour, today): the newest numbers are the ones looked for, and
+        // a late-night service would otherwise sit out of sight at the far end.
+        <ScrollView ref={scroller} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
+    </View>
   );
 }
 
 // A ranked list with a bar behind each line. data: [{ label, sub?, value }]
-export function RankBars({ data, format = (v) => String(v), tone = 'primaryTint', numbered = true }) {
+export function RankBars({ data, format = (v) => String(v), numbered = true }) {
   const t = useTheme();
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <View style={{ gap: 6 }}>
       {data.map((d, i) => (
-        <View key={`${d.label}-${i}`} style={{ borderRadius: 8, overflow: 'hidden', backgroundColor: t.c.background }}>
-          <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.max(2, (d.value / max) * 100)}%`, backgroundColor: t.c[tone] }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10 }}>
+        <View key={`${d.label}-${i}`} style={{ minHeight: 52, justifyContent: 'center', borderRadius: t.radius.small, overflow: 'hidden', backgroundColor: t.c.fill }}>
+          <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.max(2, (d.value / max) * 100)}%`, backgroundColor: t.c.primaryTint }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, paddingHorizontal: 12 }}>
             {numbered ? (
-              <Txt size={13} weight={700} color="textSecondary" tabular style={{ minWidth: 18 }}>
+              <Txt weight={700} tabular style={{ minWidth: 18 }}>
                 {i + 1}
               </Txt>
             ) : null}
-            <View style={{ flex: 1 }}>
-              <Txt size={14} weight={600} numberOfLines={1}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Txt weight={600} numberOfLines={2}>
                 {d.label}
               </Txt>
-              {d.sub ? (
-                <Txt size={12} color="textSecondary" numberOfLines={1}>
-                  {d.sub}
-                </Txt>
-              ) : null}
+              {d.sub ? <Small numberOfLines={2}>{d.sub}</Small> : null}
             </View>
-            <Txt size={14} weight={700} tabular>
-              {format(d.value)}
-            </Txt>
+            <H tabular>{format(d.value)}</H>
           </View>
         </View>
       ))}
@@ -86,23 +106,29 @@ export function ShareBars({ data, format = (v) => String(v) }) {
   const t = useTheme();
   const total = data.reduce((sum, d) => sum + d.value, 0) || 1;
   return (
-    <View style={{ gap: 10 }}>
-      {data.map((d) => (
-        <View key={d.label} style={{ gap: 4 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-            <Txt size={14} weight={600}>
-              {d.label}
-              {d.sub ? <Txt size={13} color="textSecondary">{`  ${d.sub}`}</Txt> : null}
-            </Txt>
-            <Txt size={14} weight={700} tabular>
-              {format(d.value)} · {Math.round((d.value / total) * 100)}%
-            </Txt>
+    <View style={{ gap: 16, paddingVertical: 6 }}>
+      {data.map((d) => {
+        const pct = Math.round((d.value / total) * 100);
+        return (
+          <View key={d.label} style={{ gap: 7 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+              <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
+                <Txt weight={600}>{d.label}</Txt>
+                {d.sub ? <Small>{d.sub}</Small> : null}
+              </View>
+              <Txt weight={600} tabular>
+                {format(d.value)}
+              </Txt>
+              <Small tabular style={{ minWidth: 38, textAlign: 'right' }}>
+                {pct}%
+              </Small>
+            </View>
+            <View style={{ height: 8, borderRadius: 4, backgroundColor: t.c.fill, overflow: 'hidden' }}>
+              <View style={{ width: `${(d.value / total) * 100}%`, height: 8, borderRadius: 4, backgroundColor: t.c.bar }} />
+            </View>
           </View>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: t.c.border, overflow: 'hidden' }}>
-            <View style={{ width: `${(d.value / total) * 100}%`, height: 8, borderRadius: 4, backgroundColor: t.c.primary }} />
-          </View>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }

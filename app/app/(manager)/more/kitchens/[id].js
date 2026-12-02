@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useLive } from '../../../../src/store/live';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { plural } from '../../../../src/lib/format';
+import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
-import { Card } from '../../../../src/components/Card';
+import { Group } from '../../../../src/components/Card';
+import { Head } from '../../../../src/components/Rows';
 import { Button } from '../../../../src/components/Button';
 import { EmptyState } from '../../../../src/components/EmptyState';
 import { Check, SearchField } from '../../../../src/components/Lists';
@@ -20,7 +20,6 @@ import { ListState, Notice } from '../../../../src/components/Feedback';
 // category at once. Usually a dish is at one kitchen; ticked at several, its ticket shows at each.
 // A dish left with no kitchen is cooked at the default one.
 export default function KitchenDishes() {
-  const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const terminals = useLive((s) => s.terminals);
@@ -47,7 +46,7 @@ export default function KitchenDishes() {
   if (!terminal) {
     return (
       <Screen scroll={false} header={<AppHeader title="Kitchen" back />}>
-        {synced ? <EmptyState icon="chef-hat" title="This kitchen is no longer there" text="Go back to the list of kitchens." /> : <ListState loading />}
+        {synced ? <EmptyState art="pot" title="This kitchen is no longer there" text="Go back to the list of kitchens." /> : <ListState loading />}
       </Screen>
     );
   }
@@ -78,76 +77,60 @@ export default function KitchenDishes() {
 
   return (
     <Screen
-      header={<AppHeader title={`Dishes at ${terminal.name}`} subtitle="Tick the dishes this kitchen cooks" back />}
+      narrow
+      header={<AppHeader title={`Dishes at ${terminal.name}`} subtitle="Tick the dishes this kitchen cooks" crumb={terminal.name} back />}
       footer={<Button title={`Save · ${plural(chosen.length, 'dish', 'dishes')}`} disabled={!changed} loading={busy} onPress={save} />}
     >
-      <View style={{ gap: 16 }}>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search a dish" />
-        {isDefault ? (
-          <Notice text={`${terminal.name} is the default kitchen: it cooks every dish that no other kitchen has. Tick a dish to bring it back here.`} />
-        ) : null}
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search a dish" />
+      {isDefault ? <Notice text={`${terminal.name} is the default kitchen: it cooks every dish that no other kitchen has. Tick a dish to bring it back here.`} style={{ marginTop: 12 }} /> : null}
 
-        {status === 'error' ? (
-          <ListState error={error} onRetry={load} />
-        ) : status !== 'ready' || picked === null ? (
+      {status === 'error' ? (
+        <ListState error={error} onRetry={load} />
+      ) : status !== 'ready' || picked === null ? (
+        <View style={{ paddingTop: 16 }}>
           <ListState loading rows={5} />
-        ) : shown.length === 0 ? (
-          <EmptyState icon="silverware-fork-knife" title={items.length ? 'No dish matches' : 'No dishes on the menu yet'} text={items.length ? 'Try another name or Item ID.' : 'Add dishes under More, Menu first.'} />
-        ) : (
-          categories.map((category) => {
-            const dishes = shown.filter((i) => i.category_id === category.id);
-            if (dishes.length === 0) return null;
-            const free = dishes.filter((i) => !locked(i));
-            const all = free.length > 0 && free.every((i) => chosen.includes(i.id));
-            const setAll = () => {
-              const ids = free.map((i) => i.id);
-              setPicked(all ? chosen.filter((x) => !ids.includes(x)) : [...new Set([...chosen, ...ids])]);
-            };
-            return (
-              <Card key={category.id} style={{ gap: 4 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }}>
-                  <View style={{ flex: 1 }}>
-                    <Txt size={16} weight={700} numberOfLines={2}>
-                      {category.name}
-                    </Txt>
-                    <Txt size={12} color="textSecondary" tabular>
-                      {dishes.filter((i) => chosen.includes(i.id)).length} of {dishes.length} here
-                    </Txt>
-                  </View>
-                  {free.length > 0 ? (
-                    <Pressable
-                      onPress={setAll}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={all ? `Untick all of ${category.name}` : `Tick all of ${category.name}`}
-                      style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, opacity: pressed ? 0.6 : 1 })}
-                    >
-                      <Txt size={14} weight={600} color="primary">
-                        {all ? 'Untick all' : 'Tick all'}
-                      </Txt>
-                    </Pressable>
-                  ) : null}
-                </View>
-                <View style={{ borderTopWidth: t.borderWidth, borderTopColor: t.c.border }}>
-                  {dishes.map((item) => {
-                    const elsewhere = kitchensOf(item).filter((k) => k !== id).map(nameOf).filter(Boolean).join(', ') || null;
-                    return (
-                      <Check
-                        key={item.id}
-                        label={item.name}
-                        sub={locked(item) ? `${item.code} · cooked here` : elsewhere ? `${item.code} · also at ${elsewhere}` : item.code}
-                        checked={chosen.includes(item.id)}
-                        disabled={locked(item)}
-                        onChange={(on) => toggle(item, on)}
-                      />
-                    );
-                  })}
-                </View>
-              </Card>
-            );
-          })
-        )}
-      </View>
+        </View>
+      ) : shown.length === 0 ? (
+        <EmptyState art={items.length ? 'find' : 'plate'} title={items.length ? 'No dish matches' : 'No dishes on the menu yet'} text={items.length ? 'Try another name or Item ID.' : 'Add dishes under More, Menu first.'} />
+      ) : (
+        categories.map((category) => {
+          const dishes = shown.filter((i) => i.category_id === category.id);
+          if (dishes.length === 0) return null;
+          const free = dishes.filter((i) => !locked(i));
+          const all = free.length > 0 && free.every((i) => chosen.includes(i.id));
+          const setAll = () => {
+            const ids = free.map((i) => i.id);
+            setPicked(all ? chosen.filter((x) => !ids.includes(x)) : [...new Set([...chosen, ...ids])]);
+          };
+          return (
+            <View key={category.id}>
+              <Head
+                title={category.name}
+                icon={categoryIcon(category.name)}
+                text={`${dishes.filter((i) => chosen.includes(i.id)).length} of ${dishes.length} here`}
+                link={free.length > 0 ? { title: all ? 'Untick all' : 'Tick all', icon: null, label: all ? `Untick all of ${category.name}` : `Tick all of ${category.name}`, onPress: setAll } : undefined}
+                style={{ paddingTop: 18, paddingBottom: 8 }}
+              />
+              <Group inset={56}>
+                {dishes.map((item) => {
+                  const elsewhere = kitchensOf(item).filter((k) => k !== id).map(nameOf).filter(Boolean).join(', ') || null;
+                  const ticked = chosen.includes(item.id);
+                  return (
+                    <Check
+                      key={item.id}
+                      label={item.name}
+                      sub={locked(item) ? `${item.code} · cooked here` : elsewhere ? `${item.code} · ${ticked ? 'also at' : 'at'} ${elsewhere}` : item.code}
+                      checked={ticked}
+                      disabled={locked(item)}
+                      onChange={(on) => toggle(item, on)}
+                    />
+                  );
+                })}
+              </Group>
+            </View>
+          );
+        })
+      )}
     </Screen>
   );
 }

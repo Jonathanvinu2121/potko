@@ -10,15 +10,16 @@ import { plural } from '../../../../src/lib/format';
 import { ROLE_ICON, ROLE_LABEL, ROLE_TEXT } from '../../../../src/lib/roles';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
+import { Txt, H, Small, Title } from '../../../../src/components/Txt';
 import { Chip } from '../../../../src/components/Chip';
 import { StepChips } from '../../../../src/components/StepChips';
 import { Button } from '../../../../src/components/Button';
-import { Card } from '../../../../src/components/Card';
+import { Group } from '../../../../src/components/Card';
+import { Head } from '../../../../src/components/Rows';
 import { TextField } from '../../../../src/components/TextField';
-import { Check, Box, RadioCard, Line } from '../../../../src/components/Lists';
+import { Check, Box, RadioCard } from '../../../../src/components/Lists';
 import { ListState, Notice } from '../../../../src/components/Feedback';
-import { Avatar, IconTile, Picture } from '../../../../src/components/Picture';
+import { Avatar, IconTile } from '../../../../src/components/Picture';
 import { PictureField } from '../../../../src/components/PictureField';
 import { Choices, SwitchRow, FormSection } from '../../../../src/components/Forms';
 
@@ -26,38 +27,70 @@ const LOGIN = /^[A-Za-z0-9._@+-]{3,60}$/;
 const ROLE_ORDER = ['waiter', 'chef', 'cashier', 'manager', 'admin'];
 const LIMITS = [0, 3, 5, 10, 15, 20];
 
-// The tables of an area as tiles that can be ticked.
-function TableTiles({ tables, picked, onPress }) {
-  const t = useTheme();
+// The tables of an area, to be ticked.
+function TableChips({ tables, picked, onPress }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {tables.map((table) => {
         const on = picked.includes(table.id);
-        return (
-          <Pressable
-            key={table.id}
-            onPress={() => onPress(table)}
-            accessibilityRole="checkbox"
-            accessibilityLabel={table.label}
-            aria-checked={on}
-            style={({ pressed }) => ({
-              width: 58,
-              paddingVertical: 8,
-              gap: 4,
-              alignItems: 'center',
-              borderRadius: t.radius.control,
-              borderWidth: on ? 2 : t.borderWidth,
-              borderColor: on ? t.c.primary : t.c.border,
-              backgroundColor: on ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card,
-            })}
-          >
-            <Box checked={on} />
-            <Txt size={13} weight={600} color={on ? 'primary' : 'text'} numberOfLines={1}>
-              {table.label}
-            </Txt>
-          </Pressable>
-        );
+        return <Chip key={table.id} label={table.label} icon={on ? 'check' : undefined} selected={on} onPress={() => onPress(table)} style={{ minWidth: 60 }} />;
       })}
+    </View>
+  );
+}
+
+// A role to choose: its icon, its name and what it is for.
+function RoleCard({ role, selected, locked, wide, onPress }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={locked}
+      accessibilityRole="radio"
+      accessibilityLabel={`${ROLE_LABEL[role]}. ${ROLE_TEXT[role]}`}
+      accessibilityState={{ checked: selected, disabled: locked }}
+      aria-checked={selected}
+      style={({ pressed }) => [
+        {
+          flexBasis: wide ? '100%' : '46%',
+          flexGrow: 1,
+          minHeight: wide ? 80 : 140,
+          gap: 12,
+          padding: 16,
+          flexDirection: wide ? 'row' : 'column',
+          alignItems: wide ? 'center' : 'stretch',
+          borderRadius: t.radius.card,
+          borderWidth: 2.5,
+          borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
+          backgroundColor: pressed ? t.c.fill : t.c.card,
+          opacity: locked && !selected ? 0.5 : 1,
+        },
+        t.lift,
+      ]}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <IconTile icon={ROLE_ICON[role]} tone={selected ? 'primary' : 'neutral'} />
+        {wide ? null : <Box checked={selected} round />}
+      </View>
+      <View style={{ flex: 1 }}>
+        <H>{ROLE_LABEL[role]}</H>
+        <Small>{ROLE_TEXT[role]}</Small>
+      </View>
+      {wide ? <Box checked={selected} round /> : null}
+    </Pressable>
+  );
+}
+
+// One line of the summary.
+function Sum({ label, value }) {
+  return (
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 14, minHeight: 52, paddingVertical: 14, paddingHorizontal: 16 }}>
+      <Txt color="textSecondary" style={{ flexShrink: 1 }}>
+        {label}
+      </Txt>
+      <Txt weight={600} style={{ flex: 1, textAlign: 'right' }}>
+        {value}
+      </Txt>
     </View>
   );
 }
@@ -129,12 +162,11 @@ const PAYMENT = {
 // More > Staff > Add or Edit, in the steps of the "finals" design, with the step names in a row
 // at the top like the dish form (comment 11) and Back / Next at the bottom:
 //   waiter   Details > Dining Area Access > Table Access > Payment Permission > Price Visibility > Summary
-//   chef     Details > Terminal Access > Summary (the chef sees only these kitchens and their dishes)
+//   chef     Details > Kitchen Access > Summary (the chef sees only these kitchens and their dishes)
 //   cashier  Details > Price Visibility > Summary
 //   manager  Details > Access (business numbers, approvals) > Summary
 // A new person's role is chosen first. ?step= opens one step straight away (from the profile).
 export default function StaffForm() {
-  const t = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
   const id = params.id ? Number(params.id) : null;
@@ -176,7 +208,7 @@ export default function StaffForm() {
   const title = id ? 'Edit Staff Member' : 'Add Staff Member';
   if (!form) {
     return (
-      <Screen header={<AppHeader title={title} back />}>
+      <Screen narrow header={<AppHeader title={title} back />}>
         <ListState loading={status !== 'error' && !failed} error={failed ?? (status === 'error' ? error : null)} onRetry={load} rows={5} />
       </Screen>
     );
@@ -220,7 +252,7 @@ export default function StaffForm() {
     },
     payment: () => null,
     prices: () => null,
-    terminals: () => (form.terminals.length === 0 ? 'Choose at least one kitchen terminal' : null),
+    terminals: () => (form.terminals.length === 0 ? 'Choose at least one kitchen' : null),
     business: () => null,
     summary: () => null,
   }[current]();
@@ -272,82 +304,53 @@ export default function StaffForm() {
   return (
     <Screen
       narrow
-      header={<AppHeader title={heading[0]} subtitle={heading[1]} back onBack={step > 0 ? () => setStep(step - 1) : undefined} />}
+      header={<AppHeader title={heading[0]} subtitle={heading[1]} crumb={id ? 'Edit' : 'Add Staff'} back onBack={step > 0 ? () => setStep(step - 1) : undefined} />}
       footer={
-        <View style={{ gap: 8 }}>
+        <View>
           {problem ? (
-            <Txt size={13} color="textSecondary" center>
+            <Txt size={13} weight={600} color="textSecondary" center accessibilityLiveRegion="polite" style={{ paddingBottom: 10 }}>
               {problem}
             </Txt>
           ) : null}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title={step === 0 ? 'Cancel' : 'Back'} variant="secondary" disabled={busy} onPress={() => (step === 0 ? router.back() : setStep(step - 1))} style={{ flex: 1 }} />
-            <Button title={last ? (id ? 'Save Changes' : 'Add Staff') : 'Next'} disabled={!!problem} loading={busy} onPress={last ? save : () => setStep(step + 1)} style={{ flex: 1.4 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title={step === 0 ? 'Cancel' : 'Back'} variant="secondary" disabled={busy} onPress={() => (step === 0 ? router.back() : setStep(step - 1))} style={{ paddingHorizontal: 24 }} />
+            <Button title={last ? (id ? 'Save Changes' : 'Add Staff') : 'Next'} disabled={!!problem} loading={busy} onPress={last ? save : () => setStep(step + 1)} style={{ flex: 1 }} />
           </View>
         </View>
       }
     >
-      <View style={{ gap: 16 }}>
-        {/* The steps across the top, as in the dish form. When editing, any step can be opened. */}
-        <StepChips steps={steps.map((key) => ({ value: key, label: STEP_NAMES[key] }))} value={current} onChange={(key) => setStep(steps.indexOf(key))} canOpen={(key, n) => !!id || n < step} />
+      {/* The steps across the top, as in the dish form. When editing, any step can be opened. */}
+      <StepChips steps={steps.map((key) => ({ value: key, label: STEP_NAMES[key] }))} value={current} onChange={(key) => setStep(steps.indexOf(key))} canOpen={(key, n) => !!id || n < step} />
 
+      <View style={{ gap: 18, paddingTop: 12 }}>
         {current === 'role' ? (
-          <FormSection title="Role *" text={myself ? 'You cannot change your own role.' : !isAdmin ? 'Only an admin can add managers and admins.' : 'A person keeps this role; it can be changed later from their profile.'}>
-            <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-              {roles.map((role) => {
-                const selected = form.role === role;
-                const locked = myself || (SENIOR.includes(role) && !isAdmin);
-                return (
-                  <Pressable
-                    key={role}
-                    onPress={() => set({ role })}
-                    disabled={locked}
-                    accessibilityRole="radio"
-                    accessibilityLabel={`${ROLE_LABEL[role]}. ${ROLE_TEXT[role]}`}
-                    aria-checked={selected}
-                    style={({ pressed }) => ({
-                      flexBasis: '47%',
-                      flexGrow: 1,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: 12,
-                      borderRadius: t.radius.control,
-                      borderWidth: selected ? 2 : t.borderWidth,
-                      borderColor: selected ? t.c.primary : t.c.border,
-                      backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card,
-                      opacity: locked && !selected ? 0.5 : 1,
-                    })}
-                  >
-                    <IconTile icon={ROLE_ICON[role]} tone={selected ? 'primary' : 'neutral'} size={40} />
-                    <View style={{ flex: 1 }}>
-                      <Txt size={15} weight={700}>
-                        {ROLE_LABEL[role]}
-                      </Txt>
-                      <Txt size={12} color="textSecondary">
-                        {ROLE_TEXT[role]}
-                      </Txt>
-                    </View>
-                  </Pressable>
-                );
-              })}
+          <View style={{ gap: 14 }}>
+            <Small style={{ paddingHorizontal: 4 }}>{myself ? 'You cannot change your own role.' : !isAdmin ? 'Only an admin can add managers and admins.' : 'A person keeps this role; it can be changed later from their profile.'}</Small>
+            <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+              {roles.map((role, n) => (
+                <RoleCard key={role} role={role} wide={n === roles.length - 1 && roles.length % 2 === 1} selected={form.role === role} locked={!!myself || (SENIOR.includes(role) && !isAdmin)} onPress={() => set({ role })} />
+              ))}
             </View>
-          </FormSection>
+          </View>
         ) : null}
 
         {current === 'basic' ? (
           <>
-            <PictureField round name={form.name} imageId={form.image_id} onChange={(image_id) => set({ image_id })} label="Add Photo (optional)" hint="JPG or PNG. Shown on the staff list." />
-            <TextField label="Full Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Karan Patel" autoCapitalize="words" maxLength={60} />
-            <View style={{ gap: 4 }}>
-              <TextField label="Staff ID" required value={form.login_id} onChangeText={(login_id) => set({ login_id: login_id.replace(/\s/g, '') })} placeholder="e.g. W-108" autoCapitalize="characters" maxLength={60} />
-              <Txt size={12} color="textSecondary">
-                They sign in with this Staff ID and the password below. An email address works too.
-              </Txt>
-            </View>
-            <TextField label="Phone (Optional)" value={form.phone} onChangeText={(phone) => set({ phone })} placeholder="+91 98765 43210" keyboardType="phone-pad" maxLength={20} />
-            <TextField label={id ? 'New Password' : 'Password'} required={!id} secure value={form.password} onChangeText={(password) => set({ password })} placeholder={id ? 'Leave blank to keep current' : 'At least 6 characters'} maxLength={60} />
-            {id && form.password ? <Notice icon="logout" text="Setting a new password signs them out on every device." /> : null}
+            <PictureField round name={form.name} role={form.role} imageId={form.image_id} onChange={(image_id) => set({ image_id })} label="Add Photo (optional)" hint="JPG or PNG. Shown on the staff list." />
+            <TextField label="Full Name" icon="account-outline" value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Karan Patel" autoCapitalize="words" maxLength={60} />
+            <TextField
+              label="Staff ID"
+              icon="badge-account-horizontal-outline"
+              value={form.login_id}
+              onChangeText={(login_id) => set({ login_id: login_id.replace(/\s/g, '') })}
+              placeholder="e.g. W-108"
+              autoCapitalize="characters"
+              maxLength={60}
+              hint="They sign in with this Staff ID and the password below. An email address works too."
+            />
+            <TextField label="Phone" optional icon="phone-outline" value={form.phone} onChangeText={(phone) => set({ phone })} placeholder="+91 98765 43210" keyboardType="phone-pad" maxLength={20} />
+            <TextField label={id ? 'New Password' : 'Password'} icon="lock-outline" secure value={form.password} onChangeText={(password) => set({ password })} placeholder={id ? 'Leave blank to keep it' : 'At least 6 characters'} maxLength={60} />
+            {id && form.password ? <Notice tone="warning" icon="logout" text="Setting a new password signs them out on every device." /> : null}
           </>
         ) : null}
 
@@ -356,22 +359,12 @@ export default function StaffForm() {
             {areas.length === 0 ? <Notice text="No dining areas are set up yet. Add them under More, Tables." /> : null}
             {floorsOf(areas).map((floor) => (
               <View key={floor.id ?? 'all'} style={{ gap: 8 }}>
-                {floor.name ? (
-                  <Txt size={15} weight={700}>
-                    {floor.name}
-                  </Txt>
-                ) : null}
-                {floor.areas.map((area) => (
-                  <View key={area.id} style={{ paddingHorizontal: 12, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: form.rules[area.id]?.on ? t.c.primary : t.c.border, backgroundColor: t.c.card }}>
-                    <Check
-                      label={area.name}
-                      sub={plural(area.tables, 'Table')}
-                      left={<Picture imageId={area.image_id} icon="floor-plan" size={44} />}
-                      checked={!!form.rules[area.id]?.on}
-                      onChange={(on) => setRule(area.id, { on })}
-                    />
-                  </View>
-                ))}
+                {floor.name ? <Head title={floor.name} icon="layers-outline" /> : null}
+                <Group inset={56}>
+                  {floor.areas.map((area) => (
+                    <Check key={area.id} label={area.name} sub={plural(area.tables, 'table')} checked={!!form.rules[area.id]?.on} onChange={(on) => setRule(area.id, { on })} />
+                  ))}
+                </Group>
               </View>
             ))}
           </>
@@ -383,42 +376,32 @@ export default function StaffForm() {
               const mine = tablesOf(area);
               const picked = included(area);
               return (
-                <Card key={area.id} style={{ gap: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <Txt size={16} weight={700}>
-                      {area.name}
-                    </Txt>
-                    <Chip label={rule.mode === 'all' ? `All ${plural(mine.length, 'table')}` : `${plural(picked.length, 'table')} selected`} tone={picked.length ? 'primary' : 'warning'} size={12} />
-                  </View>
+                <View key={area.id} style={{ gap: 10 }}>
+                  <Head
+                    title={area.name}
+                    icon="table-furniture"
+                    right={<Chip label={rule.mode === 'all' ? `All ${plural(mine.length, 'table')}` : `${plural(picked.length, 'table')} selected`} tone={picked.length ? 'primary' : 'warning'} style={{ alignSelf: 'center' }} />}
+                  />
                   <RadioCard title="All Tables" text="Can access all tables in selected floors" icon="all-inclusive" selected={rule.mode === 'all'} onPress={() => setRule(area.id, { mode: 'all' })} />
-                  <RadioCard title="Specific Tables" text="Select individual tables" icon="view-grid-outline" selected={rule.mode === 'tables'} onPress={() => setRule(area.id, { mode: 'tables' })} />
-                  <RadioCard title="Table Range" text={`Assign a range of tables (e.g. ${mine[0]?.label ?? 'T1'} – ${mine[Math.min(4, mine.length - 1)]?.label ?? 'T5'})`} icon="format-list-numbered" selected={rule.mode === 'range'} onPress={() => setRule(area.id, { mode: 'range' })} />
-                  {rule.mode === 'tables' ? (
-                    <>
-                      <Txt size={13} weight={600}>
-                        Select Tables *
-                      </Txt>
-                      <TableTiles tables={mine} picked={rule.tables} onPress={(table) => setRule(area.id, { tables: rule.tables.includes(table.id) ? rule.tables.filter((x) => x !== table.id) : [...rule.tables, table.id] })} />
-                    </>
-                  ) : null}
-                  {rule.mode === 'range' ? (
-                    <>
-                      <Txt size={13} color="textSecondary">
-                        {rule.from != null && rule.to == null ? `From ${mine.find((x) => x.id === rule.from)?.label}. Now tap the last table.` : 'Tap the first table of the range, then the last.'}
-                      </Txt>
-                      <TableTiles tables={mine} picked={picked.map((x) => x.id)} onPress={(table) => setRule(area.id, rule.from == null || rule.to != null ? { from: table.id, to: null } : { to: table.id })} />
-                    </>
-                  ) : null}
-                </Card>
+                  <RadioCard title="Specific Tables" text="Select individual tables" icon="view-grid-outline" selected={rule.mode === 'tables'} onPress={() => setRule(area.id, { mode: 'tables' })}>
+                    <TableChips tables={mine} picked={rule.tables} onPress={(table) => setRule(area.id, { tables: rule.tables.includes(table.id) ? rule.tables.filter((x) => x !== table.id) : [...rule.tables, table.id] })} />
+                  </RadioCard>
+                  <RadioCard title="Table Range" text={`Assign a range of tables (e.g. ${mine[0]?.label ?? 'T1'} – ${mine[Math.min(4, mine.length - 1)]?.label ?? 'T5'})`} icon="format-list-numbered" selected={rule.mode === 'range'} onPress={() => setRule(area.id, { mode: 'range' })}>
+                    <Txt color="textSecondary">{rule.from != null && rule.to == null ? `From ${mine.find((x) => x.id === rule.from)?.label}. Now tap the last table.` : 'Tap the first table of the range, then the last.'}</Txt>
+                    <TableChips tables={mine} picked={picked.map((x) => x.id)} onPress={(table) => setRule(area.id, rule.from == null || rule.to != null ? { from: table.id, to: null } : { to: table.id })} />
+                  </RadioCard>
+                </View>
               );
             })
           : null}
 
         {current === 'payment' ? (
           <>
-            {Object.entries(PAYMENT).map(([key, p]) => (
-              <RadioCard key={key} title={p.title} text={p.text} selected={form.payment === key} onPress={() => set({ payment: key })} />
-            ))}
+            <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
+              {Object.entries(PAYMENT).map(([key, p]) => (
+                <RadioCard key={key} title={p.title} text={p.text} selected={form.payment === key} onPress={() => set({ payment: key })} />
+              ))}
+            </View>
             <Choices label="Discount they can give without approval" options={[...new Set([...LIMITS, form.limit])].sort((a, b) => a - b).map((n) => ({ value: n, label: n === 0 ? 'None' : `Up to ${n}%` }))} value={form.limit} onChange={(limit) => set({ limit })} />
           </>
         ) : null}
@@ -428,35 +411,39 @@ export default function StaffForm() {
             // A waiter who does not take payment never sees an amount: there is nothing to choose.
             <Notice icon="eye-off-outline" title="Prices stay hidden" text={`${PAYMENT[form.payment].title}: this waiter never sees dish prices or the bill. Choose Can Take Payment in the Payment step to show them.`} />
           ) : (
-            <>
+            <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
               <RadioCard title="Can See Prices" text="Prices show on the menu and on orders" selected={form.prices} onPress={() => set({ prices: true })} />
               <RadioCard title="Cannot See Prices" text="The menu and orders show no dish prices. The bill amount still shows when they take a payment." selected={!form.prices} onPress={() => set({ prices: false })} />
-            </>
+            </View>
           )
         ) : null}
 
         {current === 'terminals' ? (
-          <Card style={{ gap: 2 }}>
-            {terminals.map((terminal) => (
-              <Check
-                key={terminal.id}
-                label={terminal.name}
-                sub="Sees only this kitchen's tickets and dishes"
-                checked={form.terminals.includes(terminal.id)}
-                onChange={(on) => set({ terminals: on ? [...form.terminals, terminal.id] : form.terminals.filter((x) => x !== terminal.id) })}
-              />
-            ))}
-          </Card>
+          terminals.length === 0 ? (
+            <Notice text="No kitchen is set up yet. Add one under More, Kitchens." />
+          ) : (
+            <Group inset={56}>
+              {terminals.map((terminal) => (
+                <Check
+                  key={terminal.id}
+                  label={terminal.name}
+                  sub="Sees only this kitchen’s tickets and dishes"
+                  checked={form.terminals.includes(terminal.id)}
+                  onChange={(on) => set({ terminals: on ? [...form.terminals, terminal.id] : form.terminals.filter((x) => x !== terminal.id) })}
+                />
+              ))}
+            </Group>
+          )
         ) : null}
 
         {current === 'business' ? (
           isAdmin ? (
             <>
-              <FormSection title="Business Numbers" text="Sales, revenue and reports">
+              <FormSection title="Business Numbers" icon="chart-bar" text="Sales, revenue and reports">
                 <RadioCard title="Can See Business Numbers" text="Overview, sales, revenue and every report" selected={form.reports} onPress={() => set({ reports: true })} />
                 <RadioCard title="Cannot See Business Numbers" text="Runs the floor, menu and staff without the money figures" selected={!form.reports} onPress={() => set({ reports: false })} />
               </FormSection>
-              <FormSection title="Approvals" text="Discounts, cancellations, voids and refunds">
+              <FormSection title="Approvals" icon="shield-check-outline" text="Discounts, cancellations, voids and refunds">
                 <RadioCard title="Can Approve with PIN" text="Approves or rejects requests with their own 4-digit PIN" selected={form.approvals} onPress={() => set({ approvals: true })} />
                 <RadioCard title="Cannot Approve" text="Requests go to someone else" selected={!form.approvals} onPress={() => set({ approvals: false })} />
               </FormSection>
@@ -468,38 +455,32 @@ export default function StaffForm() {
 
         {current === 'summary' ? (
           <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <Avatar name={form.name} imageId={form.image_id} size={56} />
-              <View style={{ flex: 1 }}>
-                <Txt size={18} weight={700}>
-                  {form.name.trim()}
-                </Txt>
-                <Txt size={13} color="textSecondary">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4 }}>
+              <Avatar name={form.name} imageId={form.image_id} role={form.role} size={56} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Title>{form.name.trim()}</Title>
+                <Small>
                   {ROLE_LABEL[form.role]} · {form.login_id.trim()}
-                </Txt>
+                </Small>
               </View>
             </View>
-            <Card style={{ gap: 12 }}>
-              {form.role === 'waiter' ? (
-                <>
-                  <Line label="Dining Areas" value={areasText} muted />
-                  <Line label="Tables" value={tablesText} muted />
-                  <Line label="Payment Permission" value={PAYMENT[form.payment].title} muted />
-                </>
-              ) : null}
-              {form.role === 'waiter' || form.role === 'cashier' ? <Line label="Prices" value={form.role === 'waiter' && form.payment !== 'take' ? 'Never sees prices or bills' : form.prices ? 'Can see prices' : 'Cannot see prices'} muted /> : null}
-              {form.role === 'waiter' || form.role === 'cashier' ? <Line label="Discount without approval" value={form.limit ? `Up to ${form.limit}%` : 'None'} muted /> : null}
-              {form.role === 'chef' ? <Line label="Terminals" value={terminals.filter((k) => form.terminals.includes(k.id)).map((k) => k.name).join(', ')} muted /> : null}
-              {form.role === 'manager' ? (
-                <>
-                  <Line label="Business Numbers" value={form.reports ? 'Can see' : 'Cannot see'} muted />
-                  <Line label="Approvals" value={form.approvals ? 'Can approve with PIN' : 'Cannot approve'} muted />
-                </>
-              ) : null}
-              <Line label="Password" value={id ? (form.password ? 'New password set' : 'Unchanged') : 'Set'} muted />
-            </Card>
-            {form.role === 'waiter' && form.payment !== 'take' ? <Txt size={13} color="textSecondary">{PAYMENT[form.payment].text}.</Txt> : null}
-            {id && !myself ? <SwitchRow title={form.active ? 'Active' : 'Inactive'} text="An inactive person cannot sign in. Their history is kept." value={form.active} onChange={(active) => set({ active })} /> : null}
+            <Group>
+              {form.role === 'waiter' ? <Sum label="Dining Areas" value={areasText} /> : null}
+              {form.role === 'waiter' ? <Sum label="Tables" value={tablesText} /> : null}
+              {form.role === 'waiter' ? <Sum label="Payment Permission" value={PAYMENT[form.payment].title} /> : null}
+              {form.role === 'waiter' || form.role === 'cashier' ? <Sum label="Prices" value={form.role === 'waiter' && form.payment !== 'take' ? 'Never sees prices or bills' : form.prices ? 'Can see prices' : 'Cannot see prices'} /> : null}
+              {form.role === 'waiter' || form.role === 'cashier' ? <Sum label="Discount without approval" value={form.limit ? `Up to ${form.limit}%` : 'None'} /> : null}
+              {form.role === 'chef' ? <Sum label="Kitchens" value={terminals.filter((k) => form.terminals.includes(k.id)).map((k) => k.name).join(', ')} /> : null}
+              {form.role === 'manager' ? <Sum label="Business Numbers" value={form.reports ? 'Can see' : 'Cannot see'} /> : null}
+              {form.role === 'manager' ? <Sum label="Approvals" value={form.approvals ? 'Can approve with PIN' : 'Cannot approve'} /> : null}
+              <Sum label="Password" value={id ? (form.password ? 'New password set' : 'Unchanged') : 'Set'} />
+            </Group>
+            {form.role === 'waiter' && form.payment !== 'take' ? <Small style={{ paddingHorizontal: 8 }}>{PAYMENT[form.payment].text}.</Small> : null}
+            {id && !myself ? (
+              <Group>
+                <SwitchRow title={form.active ? 'Active' : 'Inactive'} text="An inactive person cannot sign in. Their history is kept." value={form.active} onChange={(active) => set({ active })} />
+              </Group>
+            ) : null}
             {id ? null : <Notice icon="account-key-outline" text={`${form.name.trim() || 'They'} can sign in as soon as you add them. Tell them their Staff ID and password yourself: nothing is sent by SMS or email.`} />}
           </>
         ) : null}

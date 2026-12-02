@@ -1,20 +1,23 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useTheme } from '../../src/theme';
 import { useLive } from '../../src/store/live';
 import { useConnection, send } from '../../src/lib/ws';
 import { toast } from '../../src/store/toast';
-import { orderLabel } from '../../src/lib/format';
-import { isOpen, readyItems } from '../../src/lib/orders';
+import { orderLabel, plural } from '../../src/lib/format';
+import { isOpen, readyItems, TYPE_ICON } from '../../src/lib/orders';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader } from '../../src/components/AppHeader';
-import { Txt } from '../../src/components/Txt';
-import { Icon } from '../../src/components/Icon';
+import { Txt, H, Small } from '../../src/components/Txt';
+import { Group } from '../../src/components/Card';
+import { Dot, Tile } from '../../src/components/Rows';
 import { Button } from '../../src/components/Button';
+import { Box } from '../../src/components/Lists';
 import { EmptyState } from '../../src/components/EmptyState';
+import { Why } from '../../src/components/Feedback';
+import { useTheme } from '../../src/theme';
 
-// W9 Ready: every dish the kitchen has finished, grouped by order. Tap rows to select, then one
-// button delivers them all. There are no per-dish Deliver buttons.
+// Every dish the kitchen has finished, grouped by order. Tap rows to select, then one button
+// delivers them all. There are no per-dish Deliver buttons.
 export default function Ready() {
   const t = useTheme();
   const orders = useLive((s) => s.orders);
@@ -56,95 +59,79 @@ export default function Ready() {
 
   return (
     <Screen
-      scroll={groups.length > 0}
-      edges={['top', 'left', 'right']}
       header={<AppHeader title="Ready to Deliver" />}
       footer={
         groups.length === 0 ? null : (
-          <Button
-            title={selected.length === 0 ? 'Select Items to Deliver' : `Deliver Selected (${servings(selected)})`}
-            disabled={selected.length === 0 || !online}
-            loading={busy}
-            onPress={deliver}
-          />
+          <View>
+            {!online ? <Why>Not connected. Buttons work again as soon as the connection is back.</Why> : null}
+            <Button
+              title={selected.length === 0 ? 'Select Items to Deliver' : `Deliver Selected (${servings(selected)})`}
+              variant="success"
+              disabled={selected.length === 0 || !online}
+              loading={busy}
+              onPress={deliver}
+            />
+          </View>
         )
       }
     >
       {groups.length === 0 ? (
-        <EmptyState icon="bell-outline" title="Nothing ready yet" text="Ready kitchen items will appear here as soon as they are prepared." />
+        <EmptyState art="dome" title="Nothing ready yet" text="Ready kitchen items will appear here as soon as they are prepared." />
       ) : (
-        <View style={{ gap: 16 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 12, borderRadius: t.radius.control, backgroundColor: t.c.successTint }}>
-            <Txt size={13} weight={700} color="successText" tabular>
-              {servings(selected)} selected
-            </Txt>
-            <Txt size={13} weight={600} color="successText" tabular>
-              {servings(readyIds)} {servings(readyIds) === 1 ? 'item' : 'items'} ready
+        <>
+          <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+            <Dot tone="success" />
+            <Txt weight={600} color="success" tabular>
+              {plural(servings(readyIds), 'item')} ready
             </Txt>
           </View>
-
           {groups.map(({ order, items }) => {
             const allOn = items.every((i) => selected.includes(i.id));
+            const dineIn = order.type === 'dine_in';
             return (
-              <View key={order.id} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Txt size={15} weight={700} style={{ flex: 1 }} numberOfLines={1}>
-                    {orderLabel(order)}
-                  </Txt>
-                  <Txt size={12} color="textSecondary" tabular>
-                    Order #{order.number}
-                  </Txt>
+              <View key={order.id}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 16, paddingBottom: 6, paddingLeft: 4 }}>
+                  <Tile text={dineIn ? order.table_label : undefined} icon={dineIn ? undefined : TYPE_ICON[order.type]} tone="success" size={40} iconSize={20} />
+                  <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 }}>
+                    <H style={{ flexShrink: 1 }}>{orderLabel(order)}</H>
+                    <Small tabular>#{order.number}</Small>
+                  </View>
                   <Button title={allOn ? 'Clear' : 'Select All'} variant="link" onPress={() => setGroup(items, !allOn)} />
                 </View>
-                {items.map((item) => {
-                  const on = selected.includes(item.id);
-                  const detail = [item.size, ...item.customisations].filter(Boolean).join(' · ');
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => toggle(item.id)}
-                      accessibilityRole="checkbox"
-                      aria-checked={on}
-                      accessibilityLabel={`${item.qty} ${item.name_snapshot}`}
-                      style={({ pressed }) => ({
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 12,
-                        minHeight: 60,
-                        padding: 12,
-                        borderRadius: t.radius.card,
-                        borderWidth: on ? 2 : t.borderWidth,
-                        borderColor: on ? t.c.success : t.c.border,
-                        backgroundColor: pressed ? t.c.pressed : t.c.card,
-                        transform: [{ scale: pressed ? 0.98 : 1 }],
-                      })}
-                    >
-                      <Icon name={on ? 'checkbox-marked' : 'checkbox-blank-outline'} size={26} color={on ? 'success' : 'textSecondary'} />
-                      <View style={{ flex: 1 }}>
-                        <Txt size={16} weight={600}>
-                          <Txt size={16} weight={700} color="primary" tabular>
-                            {item.qty}×{' '}
-                          </Txt>
-                          {item.name_snapshot}
-                        </Txt>
-                        {detail ? (
-                          <Txt size={13} color="textSecondary">
-                            {detail}
-                          </Txt>
-                        ) : null}
-                        {item.allergy_note ? (
-                          <Txt size={13} weight={600} color="error">
-                            Allergy: {item.allergy_note}
-                          </Txt>
-                        ) : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
+                <Group inset={56}>
+                  {items.map((item) => {
+                    const on = selected.includes(item.id);
+                    const detail = [item.size, ...item.customisations].filter(Boolean).join(' · ');
+                    return (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => toggle(item.id)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: on }}
+                        aria-checked={on}
+                        accessibilityLabel={`${item.qty} ${item.name_snapshot}${item.allergy_note ? `, allergy: ${item.allergy_note}` : ''}`}
+                        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: t.d.row, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: pressed ? t.c.fill : 'transparent' })}
+                      >
+                        <Box checked={on} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <H tabular>
+                            {item.qty}× {item.name_snapshot}
+                          </H>
+                          {detail ? <Small>{detail}</Small> : null}
+                          {item.allergy_note ? (
+                            <Txt size={13} weight={600} color="error">
+                              Allergy: {item.allergy_note}
+                            </Txt>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </Group>
               </View>
             );
           })}
-        </View>
+        </>
       )}
     </Screen>
   );

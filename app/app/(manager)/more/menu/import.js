@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { pickSpreadsheet, saveServerFile, XLSX_MIME } from '../../../../src/lib/files';
@@ -9,16 +8,20 @@ import { toast } from '../../../../src/store/toast';
 import { money, plural } from '../../../../src/lib/format';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
+import { Txt, H, Small, Title } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
-import { Card } from '../../../../src/components/Card';
+import { Card, Group } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
 import { Button } from '../../../../src/components/Button';
-import { Line, RadioCard } from '../../../../src/components/Lists';
-import { Success, Notice } from '../../../../src/components/Feedback';
+import { Head, ListRow, Tile } from '../../../../src/components/Rows';
+import { Section } from '../../../../src/components/Bits';
+import { RadioCard, WordTabs } from '../../../../src/components/Lists';
+import { BottomSheet } from '../../../../src/components/BottomSheet';
+import { SelectRow } from '../../../../src/components/AreaPicker';
+import { Success, Notice, Why } from '../../../../src/components/Feedback';
 import { IconTile } from '../../../../src/components/Picture';
 
-// One import for the whole menu, whether it is started from Add Category or from "+ Add" in a
+// One import for the whole menu, whether it is started from Add Category or from Add Items in a
 // category: the combined file has one row per dish with its category in the same row.
 const WORDS = {
   title: 'Import Menu',
@@ -45,7 +48,6 @@ const RESULT = { created: 'Created', updated: 'Updated', skipped: 'Skipped', fai
 // its problems, choose "create new only" or "update matching", import, summary.
 // Nothing on the menu is ever overwritten without that choice.
 export default function MenuImport() {
-  const t = useTheme();
   const router = useRouter();
   const kind = useLocalSearchParams().kind === 'categories' ? 'categories' : 'items';
   const words = WORDS;
@@ -57,6 +59,7 @@ export default function MenuImport() {
   const [filter, setFilter] = useState('all');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [picking, setPicking] = useState(null); // the column whose meaning is being chosen
 
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 6000 });
 
@@ -119,71 +122,52 @@ export default function MenuImport() {
     const notImported = s.rows_failed ?? s.failed;
     const duplicates = s.duplicates ?? dishes.skipped;
     const clean = notImported === 0;
-    const stat = (value, label, tone, names) => (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c[`${tone}Tint`] ?? t.c.pressed }}>
-          <Txt size={17} weight={700} color={tone === 'success' ? 'successText' : tone === 'warning' ? 'warningText' : tone === 'error' ? 'error' : tone === 'primary' ? 'primary' : 'textSecondary'} tabular>
-            {value}
-          </Txt>
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Txt size={15}>{label}</Txt>
-          {names?.length ? (
-            <Txt size={13} color="textSecondary">
-              {names.join(', ')}
-            </Txt>
-          ) : null}
-        </View>
-      </View>
-    );
+    const stat = (value, label, tone, names) => <ListRow key={label} low left={<Tile text={String(value)} tone={value ? tone : 'plain'} />} title={label} sub={names?.length ? names.join(', ') : undefined} style={{ minHeight: 60 }} />;
     const created = s.categories_created;
     const reused = s.categories_reused;
     return (
       <Screen
+        narrow
         header={<AppHeader title={words.title} back onBack={() => router.back()} />}
         footer={
-          <View style={{ gap: 8 }}>
-            <Button title="Done" onPress={() => router.back()} />
-            {s.failed + s.skipped + s.warnings > 0 ? <Button title="Download Error Report" icon="tray-arrow-down" variant="secondary" loading={busy === 'report'} onPress={() => { setBusy('report'); saveServerFile(`/menu/import/${result.id}/errors.csv`, 'potko-import-report.csv', 'text/csv').catch(fail).finally(() => setBusy(null)); }} /> : null}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {s.failed + s.skipped + s.warnings > 0 ? <Button title="Error Report" icon="tray-arrow-down" variant="secondary" loading={busy === 'report'} onPress={() => { setBusy('report'); saveServerFile(`/menu/import/${result.id}/errors.csv`, 'potko-import-report.csv', 'text/csv').catch(fail).finally(() => setBusy(null)); }} /> : null}
+            <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
           </View>
         }
       >
         <Success
+          compact
           tone={clean ? 'success' : 'warning'}
           title={clean ? 'Import successful' : 'Import finished with problems'}
           text={[s.filename, s.rows != null ? `${plural(s.rows, 'row')} read` : null, s.mode === 'update' ? 'matching dishes updated' : 'nothing on the menu overwritten'].filter(Boolean).join(' · ')}
         >
-          <Card style={{ gap: 12 }}>
-            {stat(dishes.created, `${dishes.created === 1 ? 'dish' : 'dishes'} imported`, 'success')}
-            {created ? stat(created.length, `new ${created.length === 1 ? 'category' : 'categories'} created`, 'success', created) : null}
+          <Group inset={78}>
+            {stat(dishes.created, `${dishes.created === 1 ? 'dish' : 'dishes'} imported`, 'soft')}
+            {created ? stat(created.length, `new ${created.length === 1 ? 'category' : 'categories'} created`, 'soft', created) : null}
             {reused ? stat(reused.length, `existing ${reused.length === 1 ? 'category' : 'categories'} reused`, 'primary', reused) : null}
             {s.mode === 'update' || dishes.updated > 0 ? stat(dishes.updated, `${dishes.updated === 1 ? 'dish' : 'dishes'} updated`, 'primary') : null}
             {stat(duplicates, `${duplicates === 1 ? 'duplicate' : 'duplicates'} skipped`, 'warning')}
             {stat(notImported, `${notImported === 1 ? 'row' : 'rows'} not imported`, 'error')}
-          </Card>
-          {s.kitchens?.length ? <Notice icon="chef-hat" title={`${plural(s.kitchens.length, 'kitchen')} added: ${s.kitchens.join(', ')}`} text="Give them their chefs under More › Kitchens." /> : null}
+          </Group>
+          {s.kitchens?.length ? <Notice tone="primary" icon="pot-steam-outline" title={`${plural(s.kitchens.length, 'kitchen')} added: ${s.kitchens.join(', ')}`} text={`Give ${s.kitchens.length === 1 ? 'it its' : 'them their'} chefs under More › Kitchens.`} /> : null}
           {result.problems.length > 0 ? (
-            <Card style={{ gap: 10 }}>
-              <Txt size={15} weight={700}>
-                Rows to look at
-              </Txt>
-              {result.problems.slice(0, 30).map((p, i) => (
-                <View key={i} style={{ gap: 2 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Txt size={14} weight={600} style={{ flex: 1 }} numberOfLines={2}>
-                      Row {p.rows.join(', ')} · {p.name || '(no name)'}
-                    </Txt>
-                    <Chip label={RESULT[p.result] ?? 'Warning'} tone={p.result === 'failed' ? 'error' : p.result === 'skipped' ? 'warning' : 'neutral'} size={11} />
-                  </View>
-                  {[...p.errors, ...(p.result_message ? [p.result_message] : []), ...p.warnings].map((m, j) => (
-                    <Txt key={j} size={13} color="textSecondary">
-                      {m}
-                    </Txt>
-                  ))}
-                </View>
-              ))}
-              {result.problems.length > 30 ? <Txt size={13} color="textSecondary">And {result.problems.length - 30} more in the error report.</Txt> : null}
-            </Card>
+            <Section title="Rows to look at" icon="alert-outline" style={{ paddingTop: 8 }}>
+              <Group>
+                {result.problems.slice(0, 30).map((p, i) => (
+                  <ListRow
+                    key={i}
+                    title={`Row ${p.rows.join(', ')} · ${p.name || '(no name)'}`}
+                    right={<Chip label={RESULT[p.result] ?? 'Warning'} tone={p.result === 'failed' ? 'error' : p.result === 'skipped' ? 'warning' : 'neutral'} />}
+                  >
+                    {[...p.errors, ...(p.result_message ? [p.result_message] : []), ...p.warnings].map((m, j) => (
+                      <Small key={j}>{m}</Small>
+                    ))}
+                  </ListRow>
+                ))}
+              </Group>
+              {result.problems.length > 30 ? <Small style={{ paddingHorizontal: 8 }}>And {result.problems.length - 30} more in the error report.</Small> : null}
+            </Section>
           ) : null}
         </Success>
       </Screen>
@@ -193,34 +177,46 @@ export default function MenuImport() {
   // ---------- Match the columns ----------
   if (step === 'map' && preview) {
     const missing = preview.fields.filter((f) => f.required && !Object.values(mapping).includes(f.key));
+    const wordsOf = (f) => `${f.label}${f.required ? ' *' : ''}`;
+    const free = preview.fields.filter((f) => !Object.entries(mapping).some(([header, field]) => field === f.key && header !== picking));
+    const pick = (field) => {
+      setMapping((m) => ({ ...m, [picking]: field }));
+      setPicking(null);
+    };
     return (
       <Screen
-        header={<AppHeader title="Match the Columns" subtitle={file?.name} back onBack={() => setStep('choose')} />}
+        narrow
+        header={<AppHeader title="Match the Columns" subtitle={file?.name} crumb="Columns" back onBack={() => setStep('choose')} />}
         footer={
-          <View style={{ gap: 8 }}>
-            {missing.length ? <Txt size={13} color="error" center>Still needed: {missing.map((f) => f.label).join(', ')}</Txt> : null}
+          <View>
+            <Why>{missing.length ? `Still needed: ${missing.map((f) => f.label).join(', ')}` : null}</Why>
             <Button title="Continue" disabled={missing.length > 0} loading={busy === 'check'} onPress={() => check(file, mapping)} />
           </View>
         }
       >
-        <View style={{ gap: 14 }}>
-          <Notice tone="warning" icon="table-column" title="Some headings were not recognised" text="Tell us what each column of your file holds. Columns you do not need can be left as Not used." />
-          {preview.columns.map((column) => (
-            <Card key={column.header} style={{ gap: 10 }}>
-              <Txt size={15} weight={700}>
-                Column “{column.header}”
-              </Txt>
-              <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                <Chip label="Not used" selected={!mapping[column.header]} onPress={() => setMapping((m) => ({ ...m, [column.header]: null }))} />
-                {preview.fields
-                  .filter((f) => !Object.entries(mapping).some(([header, field]) => field === f.key && header !== column.header))
-                  .map((f) => (
-                    <Chip key={f.key} label={`${f.label}${f.required ? ' *' : ''}`} selected={mapping[column.header] === f.key} onPress={() => setMapping((m) => ({ ...m, [column.header]: f.key }))} />
-                  ))}
-              </ScrollView>
-            </Card>
-          ))}
+        <View style={{ gap: 12 }}>
+          <Notice tone="warning" icon="alert-outline" title="Some headings were not recognised" text="Tell us what each column of your file holds. Columns you do not need can be left as Not used." />
+          <Group>
+            {preview.columns.map((column) => {
+              const field = preview.fields.find((f) => f.key === mapping[column.header]);
+              return (
+                <View key={column.header} style={{ gap: 8, paddingVertical: 14, paddingHorizontal: 16 }}>
+                  <Small>Column “{column.header}”</Small>
+                  <SelectRow icon={null} name={field ? wordsOf(field) : 'Not used'} label={`Column ${column.header}: ${field ? field.label : 'not used'}. Change`} onPress={() => setPicking(column.header)} />
+                </View>
+              );
+            })}
+          </Group>
         </View>
+
+        <BottomSheet visible={picking !== null} onClose={() => setPicking(null)} title={picking !== null ? `Column “${picking}”` : ''} subtitle="What does this column hold?" flush>
+          <View accessibilityRole="radiogroup">
+            <ListRow low title="Not used" right={mapping[picking] ? null : <Icon name="check" color="success" />} onPress={() => pick(null)} style={{ paddingHorizontal: 20 }} />
+            {free.map((f) => (
+              <ListRow key={f.key} low title={wordsOf(f)} right={mapping[picking] === f.key ? <Icon name="check" color="success" /> : null} onPress={() => pick(f.key)} style={{ paddingHorizontal: 20 }} />
+            ))}
+          </View>
+        </BottomSheet>
       </Screen>
     );
   }
@@ -235,100 +231,92 @@ export default function MenuImport() {
     const willUpdate = mode === 'update' ? c.update : 0;
     return (
       <Screen
-        header={<AppHeader title="Import Preview" subtitle="Review your data before importing" back onBack={() => setStep('choose')} />}
+        narrow
+        header={<AppHeader title="Import Preview" subtitle="Review your data before importing" crumb="Preview" back onBack={() => setStep('choose')} />}
         footer={
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Back" variant="secondary" disabled={!!busy} onPress={() => setStep('choose')} style={{ flex: 1 }} />
-            <Button title={`Import (${willCreate + willUpdate})`} disabled={willCreate + willUpdate === 0} loading={busy === 'import'} onPress={commit} style={{ flex: 1.6 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Back" variant="secondary" disabled={!!busy} onPress={() => setStep('choose')} style={{ paddingHorizontal: 24 }} />
+            <Button title={`Import (${willCreate + willUpdate})`} disabled={willCreate + willUpdate === 0} loading={busy === 'import'} onPress={commit} style={{ flex: 1 }} />
           </View>
         }
       >
-        <View style={{ gap: 14 }}>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <IconTile icon="file-table-outline" tone="success" />
-            <View style={{ flex: 1 }}>
-              <Txt size={15} weight={700} numberOfLines={1}>
-                {preview.filename}
-              </Txt>
-              <Txt size={13} color="textSecondary">
-                {[newCategories ? plural(newCategories, 'new category', 'new categories') : null, c.items ? plural(c.items, 'dish', 'dishes') : null].filter(Boolean).join(' and ') || 'Nothing new'} found{preview.sheet && preview.sheet !== 'CSV' ? ` on sheet ${preview.sheet}` : ''}
-                {c.rows ? ` · ${plural(c.rows, 'row')} read` : ''}
-              </Txt>
-              {preview.reused?.length ? (
-                <Txt size={13} color="textSecondary">
-                  {preview.reused.length === 1 ? 'Existing category reused' : 'Existing categories reused'}: {preview.reused.join(', ')}
-                </Txt>
-              ) : null}
-            </View>
-          </Card>
+        <Group>
+          <ListRow
+            left={<IconTile icon="file-table-outline" tone="success" />}
+            title={preview.filename}
+            sub={`${[newCategories ? plural(newCategories, 'new category', 'new categories') : null, c.items ? plural(c.items, 'dish', 'dishes') : null].filter(Boolean).join(' and ') || 'Nothing new'} found${preview.sheet && preview.sheet !== 'CSV' ? ` on sheet ${preview.sheet}` : ''}${c.rows ? ` · ${plural(c.rows, 'row')} read` : ''}`}
+            sub2={preview.reused?.length ? `${preview.reused.length === 1 ? 'Existing category reused' : 'Existing categories reused'}: ${preview.reused.join(', ')}` : undefined}
+          />
+        </Group>
 
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            <Chip label={`All ${preview.records.length}`} selected={filter === 'all'} onPress={() => setFilter('all')} />
-            <Chip label={`New ${c.new}`} selected={filter === 'new'} onPress={() => setFilter('new')} />
-            <Chip label={`Already on menu ${c.update}`} selected={filter === 'update'} onPress={() => setFilter('update')} />
-            <Chip label={`Errors ${c.error}`} selected={filter === 'error'} onPress={() => setFilter('error')} />
-          </ScrollView>
-          {preview.new_kitchens?.length ? <Notice icon="chef-hat" title={`New ${preview.new_kitchens.length === 1 ? 'kitchen' : 'kitchens'}: ${preview.new_kitchens.join(', ')}`} text="They are added with the import. Give them their chefs under More › Kitchens." /> : null}
-          {errorRows > 0 ? <Notice tone="error" icon="alert-circle-outline" text={`${plural(errorRows, 'row')} cannot be imported and will be left out. Fix ${errorRows === 1 ? 'it' : 'them'} in the file and import again, or continue with the rest.`} /> : null}
+        <WordTabs
+          options={[
+            { value: 'all', label: `All ${preview.records.length}` },
+            { value: 'new', label: `New ${c.new}` },
+            { value: 'update', label: `Already on menu ${c.update}` },
+            { value: 'error', label: `Errors ${c.error}` },
+          ]}
+          value={filter}
+          onChange={setFilter}
+          style={{ marginTop: 8 }}
+        />
+        <View style={{ gap: 12, paddingTop: 10 }}>
+          {preview.new_kitchens?.length ? <Notice tone="primary" icon="pot-steam-outline" title={`New ${preview.new_kitchens.length === 1 ? 'kitchen' : 'kitchens'}: ${preview.new_kitchens.join(', ')}`} text={`${preview.new_kitchens.length === 1 ? 'It is added with the import. Give it its' : 'They are added with the import. Give them their'} chefs under More › Kitchens.`} /> : null}
+          {errorRows > 0 ? <Notice tone="error" icon="alert-outline" text={`${plural(errorRows, 'row')} cannot be imported and will be left out. Fix ${errorRows === 1 ? 'it' : 'them'} in the file and import again, or continue with the rest.`} /> : null}
           {(preview.orphans || []).map((line) => (
-            <Notice key={line} tone="error" icon="alert-circle-outline" text={line} />
+            <Notice key={line} tone="error" icon="alert-outline" text={line} />
           ))}
 
-          {rows.slice(0, 80).map((r, i) => (
-            <View key={`${r.kind}-${r.rows[0]}-${i}`} style={{ gap: 4, padding: 12, borderRadius: t.radius.control, borderWidth: t.borderWidth, borderColor: r.status === 'error' ? t.c.error : t.c.border, backgroundColor: t.c.card }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Txt size={12} color="textSecondary" tabular>
-                  Row {r.rows.join(', ')}
-                </Txt>
-                <Txt size={15} weight={700} style={{ flex: 1 }} numberOfLines={1}>
-                  {r.name || '(no name)'}
-                </Txt>
-                <Chip label={STATUS[r.status].label} tone={STATUS[r.status].tone} size={11} />
-              </View>
-              <Txt size={13} color="textSecondary" numberOfLines={2}>
-                {r.kind === 'category'
-                  ? ['Category', r.code, r.description, r.active === false ? 'Inactive' : null].filter(Boolean).join(' · ')
-                  : [
-                      r.category,
-                      r.code,
-                      r.open_price ? 'Open price' : r.portions ? r.portions.map((p) => `${p.label} ${money(p.price)}`).join(', ') : r.price !== undefined && r.price !== null ? money(r.price) : null,
-                      r.addons?.length ? plural(r.addons.length, 'add-on') : null,
-                      r.kitchens?.length ? r.kitchens.join(' + ') : null,
-                      r.active === false ? 'Inactive' : null,
-                      r.go_with?.length ? `Goes well with ${r.go_with.join(', ')}` : null,
-                    ].filter(Boolean).join(' · ')}
-              </Txt>
-              {r.errors.map((m) => (
-                <View key={m} style={{ flexDirection: 'row', gap: 6 }}>
-                  <Icon name="alert-circle-outline" size={15} color="error" />
-                  <Txt size={13} color="error" style={{ flex: 1 }}>
-                    {m}
-                  </Txt>
-                </View>
-              ))}
-              {r.warnings.map((m) => (
-                <View key={m} style={{ flexDirection: 'row', gap: 6 }}>
-                  <Icon name="alert-outline" size={15} color="warningText" />
-                  <Txt size={13} color="warningText" style={{ flex: 1 }}>
-                    {m}
-                  </Txt>
-                </View>
-              ))}
-              {r.status === 'update' && r.changes?.length
-                ? r.changes.map((ch) => (
-                    <Txt key={ch.field} size={13} color="textSecondary">
-                      {ch.field}: {ch.old || '—'} → <Txt size={13} weight={700}>{ch.new || '—'}</Txt>
+          {rows.length > 0 ? (
+            <Group>
+              {rows.slice(0, 80).map((r, i) => (
+                <ListRow
+                  key={`${r.kind}-${r.rows[0]}-${i}`}
+                  top
+                  title={r.name || '(no name)'}
+                  sub={[
+                    `Row ${r.rows.join(', ')}`,
+                    ...(r.kind === 'category'
+                      ? ['Category', r.code, r.description, r.active === false ? 'Inactive' : null]
+                      : [
+                          r.category,
+                          r.code,
+                          r.open_price ? 'Open price' : r.portions ? r.portions.map((p) => `${p.label} ${money(p.price)}`).join(', ') : r.price !== undefined && r.price !== null ? money(r.price) : null,
+                          r.addons?.length ? plural(r.addons.length, 'add-on') : null,
+                          r.kitchens?.length ? r.kitchens.join(' + ') : null,
+                          r.active === false ? 'Inactive' : null,
+                          r.go_with?.length ? `Goes well with ${r.go_with.join(', ')}` : null,
+                        ]),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  right={<Chip label={STATUS[r.status].label} tone={STATUS[r.status].tone} />}
+                >
+                  {r.errors.map((m) => (
+                    <Txt key={m} size={13} weight={600} color="error">
+                      {m}
                     </Txt>
-                  ))
-                : r.status === 'update' ? <Txt size={13} color="textSecondary">Same as on the menu now.</Txt> : null}
-            </View>
-          ))}
-          {rows.length > 80 ? <Txt size={13} color="textSecondary" center>Showing the first 80 of {rows.length} rows.</Txt> : null}
+                  ))}
+                  {r.warnings.map((m) => (
+                    <Txt key={m} size={13} weight={600} color="warning">
+                      {m}
+                    </Txt>
+                  ))}
+                  {r.status === 'update' && r.changes?.length
+                    ? r.changes.map((ch) => (
+                        <Small key={ch.field} tabular>
+                          {ch.field}: {ch.old || '—'} → <Txt size={13} weight={700}>{ch.new || '—'}</Txt>
+                        </Small>
+                      ))
+                    : r.status === 'update' ? <Small>Same as on the menu now.</Small> : null}
+                </ListRow>
+              ))}
+            </Group>
+          ) : null}
+          {rows.length > 80 ? <Small center>Showing the first 80 of {rows.length} rows.</Small> : null}
 
-          <View accessibilityRole="radiogroup" style={{ gap: 10 }}>
-            <Txt size={15} weight={700}>
-              What to do with rows already on the menu
-            </Txt>
+          <View accessibilityRole="radiogroup" style={{ gap: 10, paddingTop: 8 }}>
+            <Head title="What to do with rows already on the menu" icon="content-duplicate" />
             <RadioCard title="Create new only" text={`Adds the ${plural(c.new, 'new row')}. The ${plural(c.update, 'row')} already on the menu ${c.update === 1 ? 'is' : 'are'} left exactly as ${c.update === 1 ? 'it is' : 'they are'}.`} selected={mode === 'create'} onPress={() => setMode('create')} />
             <RadioCard title="Update matching records" text={`Adds the ${plural(c.new, 'new row')} and changes the ${plural(c.update, 'matching row')} to what the file says (shown above as old → new). Matching is by Item ID, or by name within the category.`} selected={mode === 'update'} onPress={() => setMode('update')} disabled={c.update === 0} />
           </View>
@@ -339,49 +327,42 @@ export default function MenuImport() {
 
   // ---------- Choose a file ----------
   return (
-    <Screen header={<AppHeader title={words.title} subtitle={`Add many ${words.many} at once from a file`} back />} footer={<Button title="Choose File" icon="tray-arrow-up" loading={busy === 'check'} onPress={choose} />}>
-      <View style={{ gap: 14 }}>
-        <Card style={{ alignItems: 'center', gap: 8, paddingVertical: 24, borderStyle: 'dashed' }}>
-          <IconTile icon="tray-arrow-up" size={52} />
-          <Txt size={16} weight={700}>
+    <Screen narrow header={<AppHeader title={words.title} subtitle={`Add many ${words.many} at once from a file`} back />} footer={<Button title="Choose File" icon="tray-arrow-up" loading={busy === 'check'} onPress={choose} />}>
+      <View style={{ gap: 12 }}>
+        <Card style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 24 }}>
+          <IconTile icon="tray-arrow-up" tone="primary" size={72} />
+          <Title center style={{ paddingTop: 16 }}>
             Tap “Choose File” to select your file
-          </Txt>
-          <Txt size={13} color="textSecondary" center>
+          </Title>
+          <Small center style={{ paddingTop: 6 }}>
             Supports .xlsx and .csv, up to 5 MB and 2,000 rows
-          </Txt>
+          </Small>
         </Card>
 
-        <View style={{ gap: 10, padding: 14, borderRadius: t.radius.card, backgroundColor: t.c.primaryTint }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconTile icon="file-download-outline" size={40} />
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <IconTile icon="file-download-outline" tone="success" />
             <View style={{ flex: 1 }}>
-              <Txt size={15} weight={700}>
-                Download Template
-              </Txt>
-              <Txt size={13} color="textSecondary">
-                The menu file: the right headings, sample rows, and a Read Me sheet
-              </Txt>
+              <H>Download Template</H>
+              <Small>The menu file: the right headings, sample rows, and a Read Me sheet</Small>
             </View>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Excel (.xlsx)" icon="tray-arrow-down" variant="secondary" loading={busy === 'template-xlsx'} onPress={() => template('xlsx')} style={{ flex: 1 }} />
-            <Button title="CSV" icon="tray-arrow-down" variant="secondary" loading={busy === 'template-csv'} onPress={() => template('csv')} style={{ flex: 1 }} />
+          <View style={{ flexDirection: 'row', gap: 10, paddingTop: 14 }}>
+            <Button title="Excel (.xlsx)" icon="tray-arrow-down" variant="secondary" small loading={busy === 'template-xlsx'} onPress={() => template('xlsx')} style={{ flex: 1 }} />
+            <Button title="CSV" icon="tray-arrow-down" variant="secondary" small loading={busy === 'template-csv'} onPress={() => template('csv')} style={{ flex: 1 }} />
           </View>
-        </View>
-
-        <Card style={{ gap: 8 }}>
-          <Txt size={15} weight={700}>
-            File Format Includes
-          </Txt>
-          {words.includes.map((line) => (
-            <View key={line} style={{ flexDirection: 'row', gap: 8 }}>
-              <Icon name="check-circle" size={16} color="success" />
-              <Txt size={14} style={{ flex: 1 }}>
-                {line}
-              </Txt>
-            </View>
-          ))}
         </Card>
+
+        <Section title="File Format Includes" icon="table-large" style={{ paddingTop: 8 }}>
+          <Card style={{ gap: 10 }}>
+            {words.includes.map((line) => (
+              <View key={line} style={{ flexDirection: 'row', gap: 10 }}>
+                <Icon name="check" size={20} color="success" />
+                <Txt style={{ flex: 1 }}>{line}</Txt>
+              </View>
+            ))}
+          </Card>
+        </Section>
         <Notice text="Every row is checked first and shown to you. Rows with a problem are left out and listed with the reason; nothing already on the menu changes unless you choose to update it." />
       </View>
     </Screen>

@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { View } from 'react-native';
 import { api } from '../lib/api';
 import { useLive } from '../store/live';
 import { toast } from '../store/toast';
 import { plural } from '../lib/format';
-import { AREA_KINDS, TABLE_KINDS } from '../lib/floor';
+import { AREA_KINDS, TABLE_KINDS, TABLE_SHAPES } from '../lib/floor';
 import { BottomSheet } from './BottomSheet';
-import { Txt } from './Txt';
+import { SheetButtons } from './ConfirmSheet';
 import { Button } from './Button';
 import { TextField } from './TextField';
 import { Choices, SwitchRow, NumberRow } from './Forms';
@@ -51,18 +50,17 @@ export function AreaSheet({ area, floorId, visible, onClose, onSaved }) {
       onClose={busy ? () => {} : onClose}
       title={area ? 'Edit Dining Area' : 'Add Dining Area'}
       footer={
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} style={{ flex: 1 }} />
-          <Button title={area ? 'Save Changes' : 'Create Area'} disabled={!form.name.trim()} loading={busy} onPress={save} style={{ flex: 1.5 }} />
-        </View>
+        <SheetButtons onCancel={onClose} disabled={busy}>
+          <Button title={area ? 'Save Changes' : 'Create Area'} disabled={!form.name.trim()} loading={busy} onPress={save} />
+        </SheetButtons>
       }
     >
-      {floors.length > 1 ? <Choices label="Floor" required options={floors.map((f) => ({ value: f.id, label: f.name, icon: 'layers-outline' }))} value={form.floor_id} onChange={(floor_id) => set({ floor_id })} /> : null}
-      <TextField label="Area Name" required value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main Hall" autoCapitalize="words" maxLength={40} />
-      <TextField label="Description (optional)" value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Main dining hall" autoCapitalize="sentences" maxLength={120} />
-      <Choices label="Area Type" required options={AREA_KINDS} value={form.kind} onChange={(kind) => set({ kind })} />
-      {area ? null : <NumberRow label="Number of tables (optional)" value={form.tables} min={0} max={60} onChange={(tables) => set({ tables })} unit="You can add or edit tables later" />}
-      <SwitchRow title={form.active ? 'Active' : 'Inactive'} text="Inactive areas do not appear on the floor or for waiters" value={form.active} onChange={(active) => set({ active })} />
+      {floors.length > 1 ? <Choices label="Floor" options={floors.map((f) => ({ value: f.id, label: f.name }))} value={form.floor_id} onChange={(floor_id) => set({ floor_id })} /> : null}
+      <TextField label="Area Name" value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Main Hall" autoCapitalize="words" maxLength={40} />
+      <TextField label="Description" optional value={form.description} onChangeText={(description) => set({ description })} placeholder="e.g. Main dining hall" autoCapitalize="sentences" maxLength={120} />
+      <Choices label="Area Type" options={AREA_KINDS} value={form.kind} onChange={(kind) => set({ kind })} />
+      {area ? null : <NumberRow plain label="Number of tables" value={form.tables} min={0} max={60} onChange={(tables) => set({ tables })} unit="You can add or edit tables later" />}
+      <SwitchRow plain title={form.active ? 'Active' : 'Inactive'} text="Inactive areas do not appear on the floor or for waiters" value={form.active} onChange={(active) => set({ active })} />
     </BottomSheet>
   );
 }
@@ -103,27 +101,21 @@ export function TableFormSheet({ table, areaId, areas, visible, onClose }) {
     <BottomSheet
       visible={visible}
       onClose={busy ? () => {} : onClose}
-      title={table ? `Edit ${table.label}` : areaName ? `Add Table to ${areaName}` : 'Add Table'}
+      title={table ? 'Edit Table' : areaName ? `Add Table to ${areaName}` : 'Add Table'}
       footer={
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} style={{ flex: 1 }} />
-          <Button title={table ? 'Save Changes' : 'Add Table'} disabled={!form.label.trim()} loading={busy} onPress={save} style={{ flex: 1.5 }} />
-        </View>
+        <SheetButtons onCancel={onClose} disabled={busy}>
+          <Button title={table ? 'Save Table' : 'Add Table'} disabled={!form.label.trim()} loading={busy} onPress={save} />
+        </SheetButtons>
       }
     >
-      <>
-          <View style={{ gap: 4 }}>
-            <TextField label="Table Name" required value={form.label} onChangeText={(label) => set({ label })} autoCapitalize="characters" maxLength={12} />
-            <Txt size={12} color="textSecondary">
-              e.g. T1, T2, VIP1, Booth A
-            </Txt>
-          </View>
-          <NumberRow label="Capacity" required value={form.seats} min={1} max={50} onChange={(seats) => set({ seats })} unit="seats" />
-          {/* Added from inside a dining area, the table belongs there: the area is asked only when editing (to move it). */}
-          {table ? <Choices label="Dining Area" required options={areas.map((a) => ({ value: a.id, label: a.name }))} value={form.area_id} onChange={(area_id) => set({ area_id })} /> : null}
-          <Choices label="Table Type" options={TABLE_KINDS} value={form.kind} onChange={(kind) => set({ kind })} />
-          <SwitchRow title={form.active ? 'Active' : 'Inactive'} text="Inactive tables won't appear in floor view" value={form.active} onChange={(active) => set({ active })} />
-      </>
+      <TextField label="Table Name" value={form.label} onChangeText={(label) => set({ label })} placeholder="e.g. T1, T2, VIP1, Booth A" autoCapitalize="characters" maxLength={12} />
+      <NumberRow plain label="Capacity" value={form.seats} min={1} max={50} onChange={(seats) => set({ seats })} unit="seats" />
+      {/* Added from inside a dining area, the table belongs there: the area is asked only when editing (to move it). */}
+      {table ? <Choices label="Dining Area" options={areas.map((a) => ({ value: a.id, label: a.name }))} value={form.area_id} onChange={(area_id) => set({ area_id })} /> : null}
+      <Choices label="Table Type" options={TABLE_KINDS} value={form.kind} onChange={(kind) => set({ kind })} />
+      {/* How it is drawn on the layout. The booth shape is offered only to a table that has it already. */}
+      {table ? <Choices label="Shape" options={TABLE_SHAPES.filter((x) => x.value !== 'booth' || form.shape === 'booth').map(({ value, label }) => ({ value, label }))} value={form.shape} onChange={(shape) => set({ shape })} /> : null}
+      <SwitchRow plain title={form.active ? 'Active' : 'Inactive'} text="Inactive tables won’t appear in floor view" value={form.active} onChange={(active) => set({ active })} />
     </BottomSheet>
   );
 }

@@ -1,27 +1,28 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useTheme } from '../../../../src/theme';
 import { useAuth, useCan } from '../../../../src/store/auth';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { ago, dayTime } from '../../../../src/lib/format';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
+import { H, Small } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
+import { Group } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
+import { ListRow } from '../../../../src/components/Rows';
+import { Section } from '../../../../src/components/Bits';
 import { Button } from '../../../../src/components/Button';
 import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
-import { ActionRow } from '../../../../src/components/Lists';
 import { ListState } from '../../../../src/components/Feedback';
+import { IconTile } from '../../../../src/components/Picture';
 
 const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
 // Settings > Account & Security: my password, the devices I am signed in on, and leaving all of
 // them at once. Admins also reach the full audit log from here.
 export default function AccountSecurity() {
-  const t = useTheme();
   const router = useRouter();
   const canAudit = useCan('audit.view');
   const [sessions, setSessions] = useState(null);
@@ -68,56 +69,42 @@ export default function AccountSecurity() {
   };
 
   return (
-    <Screen header={<AppHeader title="Account & Security" back />}>
-      <View style={{ gap: 16 }}>
-        <View style={{ borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card, paddingVertical: 4 }}>
-          <ActionRow icon="key-outline" tone="primary" title="Change Password" subtitle="Update your account password" onPress={() => router.push('/more/settings/password')} />
-          {canAudit ? <ActionRow icon="clipboard-text-clock-outline" tone="neutral" title="Audit Log" subtitle="Everything that was changed, by whom and when" onPress={() => router.push('/more/settings/audit')} /> : null}
-        </View>
+    <Screen narrow header={<AppHeader title="Account & Security" back crumb="Security" />}>
+      <View style={{ gap: 12 }}>
+        <Group inset={78}>
+          <ListRow left={<IconTile icon="key-outline" tone="primary" />} title="Change Password" sub="Update your account password" chevron onPress={() => router.push('/more/settings/password')} />
+          {canAudit ? <ListRow left={<IconTile icon="clipboard-text-clock-outline" tone="primary" />} title="Audit Log" sub="Everything that was changed, by whom and when" chevron onPress={() => router.push('/more/settings/audit')} /> : null}
+        </Group>
 
-        <View style={{ gap: 8 }}>
-          <Txt size={15} weight={700}>
-            Active Sessions
-          </Txt>
-          <Txt size={13} color="textSecondary">
-            The devices you are signed in on.
-          </Txt>
+        <Section title="Active Sessions" icon="cellphone-link" text="The devices you are signed in on." style={{ paddingTop: 8 }}>
           {!sessions ? (
             <ListState loading={!error} error={error} onRetry={load} rows={2} rowHeight={72} />
           ) : (
-            open.map((session) => (
-              <View key={session.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: session.current ? t.c.primary : t.c.border, backgroundColor: t.c.card }}>
-                <Icon name={/android|iphone|ipad|ios/i.test(session.device || '') ? 'cellphone' : 'monitor'} color="textSecondary" />
-                <View style={{ flex: 1, gap: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <Txt size={15} weight={600}>
-                      {session.device || 'Unknown device'}
-                    </Txt>
-                    {session.current ? <Chip label="This device" tone="primary" size={11} /> : null}
-                  </View>
-                  <Txt size={13} color="textSecondary">
-                    Signed in {dayTime(session.created_at)}
-                    {session.ip ? ` · ${session.ip}` : ''}
-                  </Txt>
-                  <Txt size={13} color="textSecondary">
-                    {session.online ? 'Open now' : `Last used ${ago(session.last_seen_at).toLowerCase()}`}
-                  </Txt>
-                </View>
-                {session.current ? null : <Button title="Log Out" variant="secondary" onPress={() => setConfirm(session)} />}
-              </View>
-            ))
+            <Group inset={78}>
+              {open.map((session) => (
+                <ListRow
+                  key={session.id}
+                  left={<IconTile icon={/android|iphone|ipad|ios/i.test(session.device || '') ? 'cellphone' : 'monitor'} tone={session.current ? 'primary' : 'neutral'} />}
+                  title={
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
+                      <H style={{ flexShrink: 1 }}>{session.device || 'Unknown device'}</H>
+                      {session.current ? <Chip label="This device" tone="primary" /> : null}
+                    </View>
+                  }
+                  sub={`Signed in ${dayTime(session.created_at)}${session.ip ? ` · ${session.ip}` : ''}`}
+                  sub2={session.online ? 'Open now' : `Last used ${ago(session.last_seen_at).toLowerCase()}`}
+                  right={session.current ? null : <Button title="Log Out" variant="link" onPress={() => setConfirm(session)} />}
+                />
+              ))}
+            </Group>
           )}
-          {sessions && others.length === 0 ? (
-            <Txt size={13} color="textSecondary">
-              You are not signed in anywhere else.
-            </Txt>
-          ) : null}
-        </View>
+          {sessions && others.length === 0 ? <Small style={{ paddingHorizontal: 8 }}>You are not signed in anywhere else.</Small> : null}
+        </Section>
 
-        <Button title="Log Out from All Devices" icon="logout" variant="secondary" onPress={() => setConfirm('all')} />
-        <Txt size={12} color="textSecondary">
-          Log Out from All Devices ends every session, this one included. Sign Out on the Settings page leaves only this device.
-        </Txt>
+        <Group style={{ marginTop: 4 }}>
+          <ListRow low left={<Icon name="logout" />} title="Log Out from All Devices" onPress={() => setConfirm('all')} style={{ minHeight: 60 }} />
+        </Group>
+        <Small style={{ paddingHorizontal: 8 }}>Log Out from All Devices ends every session, this one included. Sign Out on the Settings page leaves only this device.</Small>
       </View>
 
       <ConfirmSheet

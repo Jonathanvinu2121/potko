@@ -1,14 +1,16 @@
 // Pieces of the report screens: the date choices, a headline number, a titled card.
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
-import { useTheme } from '../theme';
+import { Children, useState } from 'react';
+import { View } from 'react-native';
 import { RANGES, dayString, isDay } from '../lib/reports';
+import { Kpi as Number } from './Bits';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
+import { Card } from './Card';
 import { Chip } from './Chip';
-import { Icon } from './Icon';
+import { ChipRow } from './Lists';
 import { TextField } from './TextField';
-import { Txt } from './Txt';
+import { Icon } from './Icon';
+import { Txt, Small } from './Txt';
 
 const QUICK = [
   { label: 'Yesterday', from: () => dayString(-1), to: () => dayString(-1) },
@@ -26,10 +28,11 @@ export function RangeBar({ period, onChange }) {
   const [from, setFrom] = useState(period.from ?? dayString(-6));
   const [to, setTo] = useState(period.to ?? dayString());
   const valid = isDay(from) && isDay(to) && from <= to;
+  const wrong = !!from && !!to && !valid;
 
   return (
     <>
-      <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+      <ChipRow>
         {RANGES.map((range) => (
           <Chip
             key={range.key}
@@ -39,7 +42,7 @@ export function RangeBar({ period, onChange }) {
             onPress={() => (range.key === 'custom' ? setOpen(true) : onChange({ range: range.key }))}
           />
         ))}
-      </ScrollView>
+      </ChipRow>
       <BottomSheet
         visible={open}
         onClose={() => setOpen(false)}
@@ -48,85 +51,72 @@ export function RangeBar({ period, onChange }) {
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {QUICK.map((q) => (
-            <Chip key={q.label} label={q.label} onPress={() => { setFrom(q.from()); setTo(q.to()); }} />
+            <Chip key={q.label} label={q.label} selected={from === q.from() && to === q.to()} onPress={() => { setFrom(q.from()); setTo(q.to()); }} />
           ))}
         </View>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
           <TextField label="First day" value={from} onChangeText={setFrom} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" maxLength={10} error={!!from && !isDay(from)} style={{ flex: 1 }} />
           <TextField label="Last day" value={to} onChangeText={setTo} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" maxLength={10} error={!!to && !isDay(to)} style={{ flex: 1 }} />
         </View>
-        <Txt size={13} color={valid || !from || !to ? 'textSecondary' : 'error'}>
-          {valid || !from || !to ? 'Write each day as year-month-day, for example 2026-10-09. Up to 13 months.' : isDay(from) && isDay(to) ? 'The last day is before the first day.' : 'Write each day as year-month-day, for example 2026-10-09.'}
+        <Txt size={13} weight={wrong ? 600 : 500} color={wrong ? 'error' : 'textSecondary'} style={{ paddingHorizontal: 4 }}>
+          {!wrong ? 'Write each day as year-month-day, for example 2026-10-09. Up to 13 months.' : isDay(from) && isDay(to) ? 'The last day is before the first day.' : 'Write each day as year-month-day, for example 2026-10-09.'}
         </Txt>
       </BottomSheet>
     </>
   );
 }
 
-// A headline number. `move` is the change against the period before (from lib/reports change()),
-// or null when there was nothing to compare with.
-export function Kpi({ label, value, icon, move, compared, hint }) {
-  const t = useTheme();
+// The numbers of a page stand two beside each other, four on a tablet.
+export function Kpis({ children }) {
+  const all = Children.toArray(children);
   return (
-    <View
-      accessibilityLabel={`${label}: ${value}`}
-      style={{ flexGrow: 1, flexBasis: 150, gap: 4, padding: t.d.pad, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {icon ? <Icon name={icon} size={16} color="textSecondary" /> : null}
-        <Txt size={12} weight={600} color="textSecondary" numberOfLines={2} style={{ flex: 1 }}>
-          {label}
-        </Txt>
-      </View>
-      <Txt size={22} weight={700} tabular numberOfLines={1}>
-        {value}
-      </Txt>
-      {compared ? (
-        move ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-            <Icon name={move.flat ? 'minus' : move.up ? 'arrow-up' : 'arrow-down'} size={13} color={move.flat ? 'textSecondary' : move.up ? 'successText' : 'error'} />
-            <Txt size={12} weight={600} color={move.flat ? 'textSecondary' : move.up ? 'successText' : 'error'}>
-              {move.flat ? 'Same as before' : `${move.pct}% vs before`}
-            </Txt>
-          </View>
-        ) : (
-          <Txt size={12} color="textSecondary">
-            Not enough data
-          </Txt>
-        )
-      ) : hint ? (
-        <Txt size={12} color="textSecondary" numberOfLines={2}>
-          {hint}
-        </Txt>
-      ) : null}
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {all}
+      {all.length % 2 ? <View style={{ flexGrow: 1, flexBasis: 150 }} /> : null}
     </View>
   );
 }
 
-// A titled card. `note` explains what the numbers mean, in small print under the content.
-export function Panel({ title, right, note, children }) {
-  const t = useTheme();
+// A headline number. `move` is the change against the period before (from lib/reports change()),
+// or null when there was nothing to compare with.
+//   less  a fall is good news (discounts given)
+export function Kpi({ label, value, move, compared, hint, less }) {
+  const good = move && !move.flat ? (less ? !move.up : move.up) : null;
+  const under = compared ? (move ? (move.flat ? 'Same as before' : `${move.up ? '↑' : '↓'} ${move.pct}% vs before`) : 'Not enough data') : hint;
   return (
-    <View style={{ gap: 12, padding: t.d.pad, borderRadius: t.radius.card, borderWidth: t.borderWidth, borderColor: t.c.border, backgroundColor: t.c.card }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Txt size={15} weight={700} style={{ flex: 1 }}>
-          {title}
-        </Txt>
+    <Number
+      label={label}
+      value={value}
+      under={under}
+      spoken={under?.replace('↑', 'up').replace('↓', 'down')}
+      tone={compared && good !== null ? (good ? 'successText' : 'errorText') : undefined}
+      style={{ flexBasis: 150 }}
+    />
+  );
+}
+
+// A titled card. `note` explains what the numbers mean, in small print under the content.
+export function Panel({ title, icon, right, note, children }) {
+  return (
+    <Card style={{ paddingVertical: 16, gap: 10 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 32 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+          {icon ? <Icon name={icon} size={22} color="accent" /> : null}
+          <Txt size={17} weight={700} accessibilityRole="header" style={{ flexShrink: 1 }}>
+            {title}
+          </Txt>
+        </View>
         {right}
       </View>
       {children}
-      {note ? (
-        <Txt size={12} color="textSecondary">
-          {note}
-        </Txt>
-      ) : null}
-    </View>
+      {note ? <Small>{note}</Small> : null}
+    </Card>
   );
 }
 
 export function Empty({ text = 'Nothing in this period yet.' }) {
   return (
-    <Txt size={14} color="textSecondary">
+    <Txt color="textSecondary" center style={{ paddingVertical: 24 }}>
       {text}
     </Txt>
   );

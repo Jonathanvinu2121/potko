@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../../../src/theme';
 import { useLive } from '../../../../src/store/live';
@@ -11,19 +11,20 @@ import { money, orderLabel, plural } from '../../../../src/lib/format';
 import { isOpen } from '../../../../src/lib/orders';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt } from '../../../../src/components/Txt';
+import { H, Small } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
-import { Chip } from '../../../../src/components/Chip';
+import { DockBar } from '../../../../src/components/DockBar';
 import { Button } from '../../../../src/components/Button';
-import { Card } from '../../../../src/components/Card';
+import { Group } from '../../../../src/components/Card';
+import { Count, Head, ListRow } from '../../../../src/components/Rows';
 import { EmptyState } from '../../../../src/components/EmptyState';
 import { Stepper } from '../../../../src/components/Stepper';
 import { VegMark } from '../../../../src/components/VegMark';
-import { SearchField } from '../../../../src/components/Lists';
+import { SearchField, WordTabs } from '../../../../src/components/Lists';
 import { ListState } from '../../../../src/components/Feedback';
 import { ItemSheet } from '../../../../src/components/ItemSheet';
 
-// Orders > an order > Add Item: more dishes for an order that is already with the kitchen.
+// Tables > an order > Add Item: more dishes for an order that is already with the kitchen.
 // Pick dishes, check the list at the top, then send them: the kitchen gets a new ticket.
 export default function AddItems() {
   const t = useTheme();
@@ -50,8 +51,8 @@ export default function AddItems() {
 
   if (!order || !isOpen(order)) {
     return (
-      <Screen scroll={false} header={<AppHeader title="Add Item" back />}>
-        <EmptyState icon="receipt-text-check-outline" title="Nothing can be added" text="This order is paid or closed." />
+      <Screen header={<AppHeader title="Add Item" back />}>
+        <EmptyState art="slip" title="Nothing can be added" text="This order is paid or closed." />
       </Screen>
     );
   }
@@ -85,81 +86,88 @@ export default function AddItems() {
 
   return (
     <Screen
-      header={<AppHeader title="Add Item" subtitle={`${orderLabel(order)} · Order #${order.number}`} back />}
-      footer={<Button title={count ? `Send to Kitchen · ${plural(count, 'item')} · ${money(subtotal)}` : 'Choose items to add'} icon={count ? 'send-outline' : undefined} disabled={count === 0} loading={sending} onPress={sendToKitchen} />}
+      narrow
+      header={<AppHeader title="Add Item" subtitle={`${orderLabel(order)} · Order #${order.number}`} back above={[{ label: orderLabel(order), href: `/orders/${id}` }]} />}
+      footer={
+        <DockBar title={count ? plural(count, 'item') : 'No items yet'} sub={count ? money(subtotal) : undefined} quiet={!count}>
+          <Button title="Send to Kitchen" disabled={count === 0} loading={sending} onPress={sendToKitchen} />
+        </DockBar>
+      }
     >
-      <View style={{ gap: 12 }}>
-        {mine.length ? (
-          <Card style={{ gap: 6 }}>
-            <Txt size={12} weight={700} color="textSecondary" style={{ letterSpacing: 1.2 }}>
-              TO SEND
-            </Txt>
+      {mine.length ? (
+        <View style={{ paddingBottom: 12 }}>
+          <Head title="To send" icon="send-outline" style={{ paddingBottom: 8 }} />
+          <Group>
             {mine.map((line) => (
-              <View key={line.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Pressable onPress={() => setEditing(line)} accessibilityRole="button" accessibilityLabel={`Edit ${line.name}`} style={({ pressed }) => ({ flex: 1, minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
-                  <Txt size={15} weight={600} numberOfLines={1}>
-                    {line.name}
-                    {line.size ? ` (${line.size})` : ''}
-                  </Txt>
-                  <Txt size={12} color="textSecondary" numberOfLines={1}>
-                    {[...(line.addons || []).map((a) => a.name), ...line.customisations, line.note, money(lineTotal(line))].filter(Boolean).join(' · ')}
-                  </Txt>
+              <View key={line.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 64, paddingVertical: 6, paddingLeft: 16, paddingRight: 8 }}>
+                <Pressable onPress={() => setEditing(line)} accessibilityRole="button" accessibilityLabel={`Edit ${line.name}`} style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <VegMark veg={line.veg} />
+                    <H style={{ flex: 1 }}>
+                      {line.name}
+                      {line.size ? ` (${line.size})` : ''}
+                    </H>
+                  </View>
+                  <Small tabular>{[...(line.addons || []).map((a) => a.name), ...line.customisations, line.note, money(lineTotal(line))].filter(Boolean).join(' · ')}</Small>
                 </Pressable>
                 <Stepper compact value={line.qty} onChange={(qty) => useDraft.getState().updateLine(line.key, { qty })} />
-                <Pressable onPress={() => useDraft.getState().removeLine(line.key)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Remove ${line.name}`} style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="close-circle" color="error" />
+                <Pressable
+                  onPress={() => useDraft.getState().removeLine(line.key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${line.name}`}
+                  style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
+                >
+                  <Icon name="trash-can-outline" size={20} color="textSecondary" />
                 </Pressable>
               </View>
             ))}
-          </Card>
-        ) : null}
+          </Group>
+        </View>
+      ) : null}
 
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search by name or Item ID" />
-        {text ? null : (
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
-            <Chip label="All" selected={categoryId === null} onPress={() => setCategoryId(null)} />
-            {categories.map((c) => (
-              <Chip key={c.id} label={c.name} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} />
-            ))}
-          </ScrollView>
-        )}
-
-        {status === 'error' ? (
-          <ListState error={error} onRetry={load} />
-        ) : status !== 'ready' ? (
-          <ListState loading rows={6} rowHeight={56} />
-        ) : shown.length === 0 ? (
-          <ListState empty icon="food-off-outline" title="No dish matches" text="Try another name, code or category." />
-        ) : (
-          shown.map((item) => {
-            const inList = mine.filter((l) => l.itemId === item.id).reduce((n, l) => n + l.qty, 0);
-            return (
-              <Pressable
-                key={item.id}
-                onPress={() => setSheetItem(item)}
-                disabled={!item.available}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.name}, ${money(item.price)}${item.available ? '' : ', unavailable'}${inList ? `, ${inList} to send` : ''}`}
-                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 8, paddingHorizontal: 12, borderRadius: t.radius.control, borderWidth: inList ? 2 : t.borderWidth, borderColor: inList ? t.c.primary : t.c.border, backgroundColor: pressed ? t.c.pressed : t.c.card, opacity: item.available ? 1 : 0.5 })}
-              >
-                <VegMark veg={item.veg} size={14} />
-                <View style={{ flex: 1 }}>
-                  <Txt size={15} weight={600} numberOfLines={1}>
-                    {item.name}
-                  </Txt>
-                  <Txt size={12} color="textSecondary" tabular>
-                    {item.code} · {item.available ? money(item.price) : 'Unavailable'}
-                  </Txt>
-                </View>
-                {inList ? <Chip label={`${inList}×`} tone="primary" size={12} /> : <Icon name="plus-circle-outline" color="primary" />}
-              </Pressable>
-            );
-          })
-        )}
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search by name or Item ID" />
+      <View style={{ paddingTop: 6, paddingBottom: 8 }}>
+        {text ? null : <WordTabs options={[{ value: 'all', label: 'All' }, ...categories.map((c) => ({ value: c.id, label: c.name }))]} value={categoryId ?? 'all'} onChange={(v) => setCategoryId(v === 'all' ? null : v)} />}
       </View>
 
-      <ItemSheet item={sheetItem} onClose={() => setSheetItem(null)} onDone={(message) => toast(message)} />
-      <ItemSheet item={editing ? items.find((m) => m.id === editing.itemId) ?? null : null} line={editing} onClose={() => setEditing(null)} onDone={(message) => toast(message)} />
+      {status === 'error' ? (
+        <ListState error={error} onRetry={load} />
+      ) : status !== 'ready' ? (
+        <ListState loading rows={6} rowHeight={64} />
+      ) : shown.length === 0 ? (
+        <ListState empty art={text ? 'find' : 'plate'} title="No dish matches" text="Try another name, code or category." />
+      ) : (
+        <Group inset={46}>
+          {shown.map((item) => {
+            const inList = mine.filter((l) => l.itemId === item.id).reduce((n, l) => n + l.qty, 0);
+            return (
+              <ListRow
+                key={item.id}
+                left={<VegMark veg={item.veg} style={item.available ? null : { opacity: 0.45 }} />}
+                title={<H color={item.available ? 'text' : 'hint'}>{item.name}</H>}
+                sub={item.available ? `${item.code} · ${money(item.price)}` : <Small color="error">{`${item.code} · Unavailable`}</Small>}
+                right={
+                  !item.available ? null : inList ? (
+                    <View style={{ width: 36, alignItems: 'center' }}>
+                      <Count value={inList} />
+                    </View>
+                  ) : (
+                    <View style={[{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.c.primaryTint, alignItems: 'center', justifyContent: 'center' }, t.outline]}>
+                      <Icon name="plus" size={20} color="accent" />
+                    </View>
+                  )
+                }
+                disabled={!item.available}
+                label={`${item.name}, ${money(item.price)}${item.available ? '' : ', unavailable'}${inList ? `, ${inList} to send` : ''}`}
+                onPress={() => setSheetItem(item)}
+              />
+            );
+          })}
+        </Group>
+      )}
+
+      <ItemSheet item={sheetItem} onClose={() => setSheetItem(null)} onDone={(message) => toast(message, { icon: 'check' })} />
+      <ItemSheet item={editing ? items.find((m) => m.id === editing.itemId) ?? null : null} line={editing} onClose={() => setEditing(null)} onDone={(message) => toast(message, { icon: 'check' })} />
     </Screen>
   );
 }

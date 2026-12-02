@@ -1,37 +1,82 @@
-// The breadcrumb trail shown under a screen's title: where this screen sits, with every step
-// before it a link back. Worked out from the screen's address, so a new screen gets a trail
-// without doing anything; a screen can also pass its own.
-const NAMES = {
-  '/overview': 'Overview',
-  '/orders': 'Tables',
-  '/payments': 'Payments',
-  '/more': 'More',
-  '/more/menu': 'Menu',
-  '/more/tables': 'Tables',
-  '/more/kitchens': 'Kitchens',
-  '/more/staff': 'Staff',
-  '/more/reports': 'Reports',
-  '/more/settings': 'Settings',
-  '/new-order': 'New Order',
-  '/new-order/tables': 'Tables',
-  '/new-order/split': { label: 'Tables', href: '/new-order/tables' },
-  '/new-order/merge': { label: 'Tables', href: '/new-order/tables' },
-  '/new-order/transfer': { label: 'Tables', href: '/new-order/tables' },
-  '/new-order/order': { label: 'Tables', href: '/new-order/tables' },
-  '/given-orders': 'Given Orders',
-  '/kitchen': { label: 'Kitchen', href: '/board' },
+// The breadcrumb trail in the header: where this screen sits, with every step before it a link back.
+// Worked out from the screen's address, so a new screen gets a trail without doing anything; a screen
+// can also pass its own.
+
+// Places with a name of their own: [name, icon, shorter name as a step above another]. The first
+// place of each workspace is its home.
+const PLACES = {
+  '/overview': ['Overview', 'home'],
+  '/orders': ['Tables', 'view-grid-outline'],
+  '/payments': ['Payments', 'cash-register'],
+  '/more': ['More', 'dots-horizontal-circle-outline'],
+  '/more/menu': ['Menu', 'silverware-fork-knife'],
+  '/more/menu/item': [null, 'food-outline'],
+  '/more/menu/import': ['Import', 'file-upload-outline'],
+  '/more/menu/preview': ['Preview', 'eye-outline'],
+  '/more/tables': ['Tables', 'table-furniture'],
+  '/more/kitchens': ['Kitchens', 'chef-hat'],
+  '/more/staff': ['Staff', 'account-group-outline'],
+  '/more/staff/edit': [null, 'account-edit-outline'],
+  '/more/reports': ['Reports', 'chart-bar'],
+  '/more/settings': ['Settings', 'cog-outline'],
+  '/more/settings/profile': ['Profile', 'storefront-outline'],
+  '/more/settings/appearance': ['Appearance', 'palette-outline'],
+  '/more/settings/pin': ['Manager PIN', 'lock-outline'],
+  '/more/settings/security': ['Security', 'shield-check-outline'],
+  '/more/settings/password': ['Password', 'key-outline'],
+  '/more/settings/devices': ['POS & Devices', 'printer-outline'],
+  '/more/settings/preferences': ['Preferences', 'tune-variant'],
+  '/more/settings/audit': ['Audit Log', 'clipboard-text-clock-outline'],
+  '/new-order': ['New Order', 'home'],
+  '/new-order/tables': ['Tables', 'view-grid-outline'],
+  '/new-order/menu': ['Menu Categories', 'view-grid-outline', 'Menu'],
+  '/new-order/preview': [null, 'clipboard-check-outline'],
+  '/new-order/details': [null, 'account-outline'],
+  '/given-orders': ['Given Orders', 'receipt-text-outline'],
+  '/ready': ['Ready', 'check-circle-outline'],
+  '/board': ['Kitchen', 'home'],
+  '/dishes': ['My Dishes', 'silverware-fork-knife'],
+  '/customise': ['Settings', 'cog-outline'],
 };
 
-// pathname: "/more/staff/12"; title: this screen's own title (the last step, never a link).
-export function crumbsFor(pathname, title) {
+// Steps of an address that are no page of their own.
+const THROUGH = { split: 'call-split', merge: 'call-merge', transfer: 'swap-horizontal', order: 'receipt-text-outline', bill: 'receipt-text-outline', add: 'plus-circle-outline', approval: 'shield-check-outline', staff: 'account-outline' };
+
+// The icon of a page about one thing (a table's order, a person, a category), by where it is.
+const ONE = { '/given-orders': 'receipt-text-outline', '/orders': 'receipt-text-outline', '/kitchen': 'pot-steam-outline', '/more/tables': 'view-grid-outline', '/more/kitchens': 'silverware-fork-knife', '/more/menu': 'shape-outline', '/more/staff': 'account-outline', '/more/reports/staff': 'account-outline' };
+
+// Where a page is found when its address does not say it: [address, page]
+const UNDER = { '/dishes': '/board', '/kitchen': '/board', '/new-order/preview': '/new-order/menu' };
+
+// pathname: "/more/staff/12"; title: this page's own name (the last step, never a link);
+// home: the first page of this person's workspace, above pages that belong to no section.
+export function crumbsFor(pathname, title, home) {
   const segments = String(pathname || '').split('/').filter(Boolean);
+  const full = `/${segments.join('/')}`;
   const trail = [];
+  const add = (path) => {
+    const [label, icon, short] = PLACES[path] ?? [];
+    if (label && !trail.some((c) => c.href === path)) trail.push({ label: short ?? label, icon, href: path });
+  };
+  if (full === '/customise' && home) add(home);
+  const above = UNDER[full] ?? UNDER[`/${segments[0] ?? ''}`];
+  if (above) {
+    if (above.startsWith('/new-order/')) add('/new-order');
+    add(above);
+  }
+  // A table of New Order is found among the tables.
+  if (/^\/new-order\/(order|split|merge|transfer)\//.test(full)) {
+    add('/new-order');
+    add('/new-order/tables');
+  }
   let path = '';
-  segments.forEach((segment, index) => {
+  segments.slice(0, -1).forEach((segment) => {
     path += `/${segment}`;
-    const known = NAMES[path];
-    if (index === segments.length - 1) trail.push({ label: title || (typeof known === 'string' ? known : known?.label) || segment });
-    else if (known) trail.push(typeof known === 'string' ? { label: known, href: path } : known);
+    add(path);
   });
+  const known = PLACES[full];
+  const parent = `/${segments.slice(0, -1).join('/')}`;
+  const step = segments[segments.length - 2];
+  trail.push({ label: known?.[0] ?? title ?? segments[segments.length - 1] ?? '', icon: known?.[1] ?? THROUGH[step] ?? ONE[parent] ?? null });
   return trail;
 }

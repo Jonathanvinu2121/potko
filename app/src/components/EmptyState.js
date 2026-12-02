@@ -1,34 +1,25 @@
 import { View } from 'react-native';
-import { useTheme } from '../theme';
-import { Txt } from './Txt';
-import { Icon } from './Icon';
+import { Txt, Title } from './Txt';
+import { Art } from './Art';
 
-// Shown wherever a list has nothing in it yet, e.g. "Nothing ready yet".
-export function EmptyState({ icon = 'bell-outline', title, text }) {
-  const t = useTheme();
+// Shown wherever a list has nothing in it yet, e.g. "Nothing ready yet": a drawing, what is so, and
+// what to do about it.
+//   art       plate, pot, slip, table, find, people, dome or broken
+//   compact   less air around it (inside a block)
+//   children  a button under the words
+export function EmptyState({ art = 'plate', title, text, compact, children }) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 }}>
-      <View
-        style={{
-          width: 72,
-          height: 72,
-          borderRadius: t.radius.pill,
-          backgroundColor: t.c.successTint,
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginBottom: 8,
-        }}
-      >
-        <Icon name={icon} size={32} color="successText" />
-      </View>
-      <Txt size={17} weight={700} center>
+    <View style={{ flexGrow: 1, alignItems: 'center', justifyContent: compact ? 'flex-start' : 'center', paddingHorizontal: 28, paddingTop: compact ? 12 : 24, paddingBottom: compact ? 16 : 56 }}>
+      <Art name={art} />
+      <Title center accessibilityRole="header" style={{ marginTop: 18 }}>
         {title}
-      </Txt>
+      </Title>
       {text ? (
-        <Txt color="textSecondary" center style={{ maxWidth: 300 }}>
+        <Txt color="textSecondary" center style={{ maxWidth: 320, marginTop: 6 }}>
           {text}
         </Txt>
       ) : null}
+      {children ? <View style={{ marginTop: 18, alignSelf: 'stretch', alignItems: 'center' }}>{children}</View> : null}
     </View>
   );
 }

@@ -17,3 +17,7 @@ export function hideToast() {
   clearTimeout(timer);
   useToast.setState({ current: null });
 }
+
+// How far from the bottom of the window a toast stands: above the tab bar and the main button of the
+// screen in front, which says so itself (see Screen).
+export const useToastRoom = create(() => ({ bottom: 160 }));

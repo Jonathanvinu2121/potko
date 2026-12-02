@@ -1,28 +1,34 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTheme } from '../theme';
 import { useAuth, useCan } from '../store/auth';
 import { useLive } from '../store/live';
 import { send } from '../lib/ws';
 import { toast } from '../store/toast';
 import { tableAllowed } from '../lib/access';
+import { TABLE_STATUS } from '../lib/orders';
 import { groupLabel } from '../lib/units';
 import { money, plural, tableName } from '../lib/format';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
-import { Txt } from '../components/Txt';
-import { Card } from '../components/Card';
+import { Txt, H, Small } from '../components/Txt';
+import { Card, Group } from '../components/Card';
+import { Head, ListRow, Sec, Tile } from '../components/Rows';
 import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
-import { Check } from '../components/Lists';
+import { Box } from '../components/Lists';
 import { Success, Notice } from '../components/Feedback';
 import { Icon } from '../components/Icon';
+import { TableArt, TablePieces } from '../components/TableGraphic';
 import { usePrices } from '../lib/prices';
 
 const numberOf = (label) => Number(String(label).slice(String(label).lastIndexOf('.') + 1)) || 0;
+// 'T1 + T2' -> 'Table 1 + Table 2'
+const named = (label) => String(label).split(' + ').map(tableName).join(' + ');
 
-// Merge Table, in the steps of the "finals" design: select the tables, preview what they become,
-// then the success page. It brings tables together in the two ways a floor does it:
+// Merge Table: select the tables, preview what they become, then the success page. It brings tables
+// together in the two ways a floor does it:
 //   opened on a split table   merge its parts back (T4.1 + T4.2). Free parts simply give their
 //                             seats back; parts with bills become one bill.
 //   opened on a whole table   join other tables in the same dining area to it for one party
@@ -30,6 +36,7 @@ const numberOf = (label) => Number(String(label).slice(String(label).lastIndexOf
 // A bill that has been paid is never folded into another.
 //   orderPath(id)  where "View Order" leads for this role
 export function MergeTable({ tableId, orderPath }) {
+  const t = useTheme();
   const router = useRouter();
   const userId = useAuth((s) => s.user?.id);
   const access = useAuth((s) => s.user?.access);
@@ -47,6 +54,7 @@ export function MergeTable({ tableId, orderPath }) {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState('select'); // select | preview
+  const [width, setWidth] = useState(0);
 
   const orderOf = (table) => orders.find((o) => o.id === table.order_id);
   // Why a table cannot be part of this, or null when it can.
@@ -86,10 +94,11 @@ export function MergeTable({ tableId, orderPath }) {
   const prices = usePrices();
   const guestsOf = (table) => table.order_guests ?? orderOf(table)?.guests ?? 0;
   const itemsOf = (table) => table.order_item_count ?? 0;
+  const priceOf = (table) => (prices.show && table.order_total > 0 ? money(table.order_total) : null);
   // "4 people · 3 items · ₹680", or "Free · 4 seats".
   const facts = (table) =>
     table.order_id
-      ? [guestsOf(table) ? plural(guestsOf(table), 'person', 'people') : null, plural(itemsOf(table), 'item'), prices.show && table.order_total > 0 ? money(table.order_total) : null].filter(Boolean).join(' · ')
+      ? [guestsOf(table) ? plural(guestsOf(table), 'person', 'people') : null, plural(itemsOf(table), 'item'), priceOf(table)].filter(Boolean).join(' · ')
       : `Free · ${plural(table.seats, 'seat')}`;
   const picks = (joining ? [start, ...others] : parts).filter((x) => x && ids.includes(x.id));
   const people = picks.reduce((n, x) => n + guestsOf(x), 0);
@@ -102,26 +111,25 @@ export function MergeTable({ tableId, orderPath }) {
     const name = groupLabel(result.table);
     const order = result.merged;
     return (
-      <Screen header={<AppHeader title="Merge Table" />} footer={<View style={{ flexDirection: 'row', gap: 8 }}>
-        {order && orderPath ? <Button title="View Order" variant="secondary" onPress={() => router.replace(orderPath(order.order_id))} style={{ flex: 1 }} /> : null}
-        <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
-      </View>}>
+      <Screen
+        narrow
+        header={<AppHeader crumb="Merge Table" />}
+        footer={
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {order && orderPath ? <Button title="View Order" variant="secondary" onPress={() => router.replace(orderPath(order.order_id))} style={{ flex: 1 }} /> : null}
+            <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
+          </View>
+        }
+      >
         <Success title="Tables Merged Successfully!" text={`${result.names.join(', ').replace(/, ([^,]*)$/, ' and $1')} have been merged into a single table.`}>
-          <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12, alignSelf: 'stretch' }}>
-            <View style={{ flex: 1 }}>
-              <Txt size={18} weight={700}>
-                {order?.table_label ?? name}
-              </Txt>
-              <Txt size={13} color="textSecondary">
-                {[result.people ? plural(result.people, 'person', 'people') : null, plural(result.items, 'item')].filter(Boolean).join(' · ')}
-              </Txt>
-            </View>
-            {order && prices.show ? (
-              <Txt size={18} weight={700} tabular>
-                {money(order.total)}
-              </Txt>
-            ) : null}
-          </Card>
+          <Group>
+            <ListRow
+              title={order?.table_label ?? name}
+              sub={[result.people ? plural(result.people, 'person', 'people') : null, plural(result.items, 'item')].filter(Boolean).join(' · ')}
+              right={order && prices.show ? <H tabular>{money(order.total)}</H> : null}
+              style={{ minHeight: 76 }}
+            />
+          </Group>
         </Success>
       </Screen>
     );
@@ -129,8 +137,8 @@ export function MergeTable({ tableId, orderPath }) {
 
   if (!start || (!joining && parts.length < 2)) {
     return (
-      <Screen scroll={false} header={<AppHeader title="Merge Table" back />}>
-        <EmptyState icon="call-merge" title="Nothing to merge" text="This table is whole again already. Go back to the tables." />
+      <Screen header={<AppHeader title="Merge Table" back />}>
+        <EmptyState art="table" title="Nothing to merge" text="This table is whole again already. Go back to the tables." />
       </Screen>
     );
   }
@@ -150,96 +158,104 @@ export function MergeTable({ tableId, orderPath }) {
 
   // ---------- Preview ----------
   if (step === 'preview') {
+    const lead = picks.find((x) => x.order_id) ?? picks[0];
     return (
       <Screen
-        header={<AppHeader title="Merge Tables" back onBack={() => setStep('select')} />}
+        header={<AppHeader title="Merge Tables" subtitle={joining ? start.area_name : undefined} back onBack={() => setStep('select')} />}
         footer={
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Button title="Back" variant="secondary" disabled={busy} onPress={() => setStep('select')} style={{ flex: 1 }} />
-            <Button title="Confirm Merge" icon="call-merge" disabled={!preview || !!preview.error} loading={busy} onPress={confirm} style={{ flex: 1.5 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Button title="Back" variant="secondary" disabled={busy} onPress={() => setStep('select')} />
+            <Button title="Confirm Merge" disabled={!preview || !!preview.error} loading={busy} onPress={confirm} style={{ flex: 1 }} />
           </View>
         }
       >
-        <View style={{ gap: 14 }}>
-          <Txt size={13} color="textSecondary">
-            These tables will be merged:
-          </Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        <Head title="These tables will be merged" icon="call-merge" />
+        <Card style={{ marginTop: 18, paddingVertical: 24, borderRadius: t.radius.big }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
             {picks.map((x, i) => (
-              <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexGrow: 1 }}>
-                {i > 0 ? <Icon name="plus" size={18} color="primary" /> : null}
-                <Card style={{ flex: 1, minWidth: 120, gap: 2, alignItems: 'center' }}>
-                  <Txt size={18} weight={700}>
-                    {groupLabel(x)}
+              <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                {i > 0 ? <Icon name="plus" size={20} color="textSecondary" /> : null}
+                <View style={{ alignItems: 'center', maxWidth: 120 }}>
+                  <TableArt label={x.label} seats={x.seats} shape={x.parent_table_id ? 'square' : x.shape} status={x.status} guests={guestsOf(x) || undefined} width={100} />
+                  <Txt size={13} weight={600} center style={{ paddingTop: 6 }}>
+                    {x.order_id ? (guestsOf(x) ? plural(guestsOf(x), 'person', 'people') : (TABLE_STATUS[x.status] ?? TABLE_STATUS.occupied).short) : 'Free'}
                   </Txt>
-                  <Txt size={12} color="textSecondary" center>
-                    {facts(x)}
-                  </Txt>
-                </Card>
+                  <Small center tabular>
+                    {x.order_id ? [plural(itemsOf(x), 'item'), priceOf(x)].filter(Boolean).join(' · ') : plural(x.seats, 'seat')}
+                  </Small>
+                </View>
               </View>
             ))}
           </View>
-          <View style={{ alignItems: 'center' }}>
-            <Icon name="arrow-down" size={22} color="primary" />
+          <View style={{ alignItems: 'center', paddingTop: 18, paddingBottom: 14 }}>
+            <Icon name="arrow-down" size={24} color="textSecondary" />
           </View>
-          <Card style={{ alignItems: 'center', gap: 2 }}>
-            <Txt size={20} weight={700}>
-              {together}
-            </Txt>
-            <Txt size={13} color="textSecondary">
-              {[people ? plural(people, 'person', 'people') : null, plural(items, 'item')].filter(Boolean).join(' · ')}
-            </Txt>
-            <Txt size={13} color="textSecondary">
-              Capacity: {plural(seats, 'seat')}
-            </Txt>
-            {preview?.merged && prices.show ? (
-              <Txt size={16} weight={700} tabular>
-                {money(preview.merged.total)}
-              </Txt>
+          <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={{ alignItems: 'center' }}>
+            {width ? (
+              <TablePieces
+                big
+                linked
+                width={Math.min(width, Math.max(200, picks.length * 120))}
+                pieces={picks.map((x) => ({ key: x.id, label: x.label, short: x.label, seats: x.seats, status: lead.status, guests: people || undefined }))}
+              />
             ) : null}
-          </Card>
-          {preview?.error ? <Notice tone="error" icon="alert-circle-outline" text={preview.error} /> : null}
-          <Notice text="All orders, items and guests will be combined into a single table." />
-        </View>
+            <H center style={{ paddingTop: 12 }}>
+              {together}
+            </H>
+            <Small center tabular>
+              {[people ? plural(people, 'person', 'people') : null, plural(items, 'item'), plural(seats, 'seat'), preview?.merged && prices.show ? money(preview.merged.total) : null].filter(Boolean).join(' · ')}
+            </Small>
+          </View>
+        </Card>
+        <Txt color="textSecondary" style={{ paddingHorizontal: 8, paddingTop: 16 }}>
+          All orders, items and guests will be combined into a single table.
+        </Txt>
+        {preview?.error ? <Notice tone="error" icon="alert-outline" text={preview.error} style={{ marginTop: 12 }} /> : null}
       </Screen>
     );
   }
 
   // ---------- Select ----------
+  const row = (table, { why, on, fixed }) => (
+    <Pressable
+      key={table.id}
+      onPress={() => setPicked(on ? chosen.filter((id) => id !== table.id) : [...chosen, table.id])}
+      disabled={!!why || fixed}
+      accessibilityRole="checkbox"
+      accessibilityLabel={`${named(groupLabel(table))}. ${why ?? facts(table)}`}
+      accessibilityState={{ checked: on, disabled: !!why || !!fixed }}
+      aria-checked={on}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingVertical: 8, paddingHorizontal: 16, backgroundColor: pressed ? t.c.fill : 'transparent' })}
+    >
+      <Tile text={groupLabel(table)} tone={why ? 'off' : (TABLE_STATUS[table.status] ?? TABLE_STATUS.free).tile} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <H color={why ? 'hint' : 'text'}>{named(groupLabel(table))}</H>
+        <Small tabular>{why ?? facts(table)}</Small>
+      </View>
+      {why ? <Icon name="lock-outline" size={20} color="textSecondary" /> : <View style={fixed ? { opacity: 0.5 } : null}><Box checked={on} /></View>}
+    </Pressable>
+  );
   return (
     <Screen
       header={<AppHeader title="Merge Table" subtitle={joining ? start.area_name : undefined} back />}
-      footer={<Button title="Next" disabled={ids.length < 2} onPress={() => setStep('preview')} />}
+      footer={choices.length === 0 ? null : <Button title="Next" disabled={ids.length < 2} onPress={() => setStep('preview')} />}
     >
-      <View style={{ gap: 12 }}>
-        <Txt size={13} color="textSecondary">
-          {joining ? `Select the tables to merge with ${groupLabel(start).split(' + ').map(tableName).join(' + ')}.` : `Select two or more parts of ${tableName(parent?.label ?? '')}.`}
-        </Txt>
-        {joining ? (
-          <Card style={{ gap: 2 }}>
-            <Check label={groupLabel(start)} sub={facts(start)} checked disabled onChange={() => {}} />
-          </Card>
-        ) : null}
-        {choices.length === 0 ? (
-          <EmptyState icon="table-furniture" title="No other table here" text="Only tables in the same dining area can be merged." />
-        ) : (
-          <Card style={{ gap: 2 }}>
-            {choices.map((table) => {
-              const why = block(table);
-              return (
-                <Check
-                  key={table.id}
-                  label={groupLabel(table)}
-                  sub={why ?? facts(table)}
-                  checked={chosen.includes(table.id)}
-                  disabled={!!why}
-                  onChange={(on) => setPicked(on ? [...chosen, table.id] : chosen.filter((id) => id !== table.id))}
-                />
-              );
-            })}
-          </Card>
-        )}
-      </View>
+      {choices.length === 0 ? (
+        <EmptyState art="table" title="No other table here" text="Only tables in the same dining area can be merged." />
+      ) : (
+        <>
+          <Txt color="textSecondary" style={{ paddingHorizontal: 4, paddingBottom: 14 }}>
+            {joining ? `Select the tables to merge with ${named(groupLabel(start))}.` : `Select two or more parts of ${tableName(parent?.label ?? '')}.`}
+          </Txt>
+          {joining ? (
+            <>
+              <Group>{row(start, { on: true, fixed: true })}</Group>
+              <Sec title="Same dining area" style={{ paddingTop: 20, paddingBottom: 8 }} />
+            </>
+          ) : null}
+          <Group inset={78}>{choices.map((table) => row(table, { why: block(table), on: chosen.includes(table.id) }))}</Group>
+        </>
+      )}
     </Screen>
   );
 }

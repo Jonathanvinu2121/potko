@@ -1,117 +1,193 @@
+// Tables drawn from above, with their chairs. One drawing serves every state of a table; as many
+// chairs are coloured as there are guests, and the state is always written out beside the drawing.
 import { View } from 'react-native';
-import { useTheme } from '../theme';
-import { TABLE_STATUS } from '../lib/orders';
+import { useTheme, useSurface } from '../theme';
 import { Txt } from './Txt';
-import { Icon } from './Icon';
 
-const CHAIR = 6; // how deep a chair is drawn
-const GAP = 3; // between a chair and the table top
+// The colour of the top, of the words on it and of the chairs. No top: white on the page, grey on white.
+const LOOK = {
+  free: { word: 'text', chair: 'chair' },
+  occupied: { word: 'text', chair: 'primary' },
+  order_placed: { top: 'primaryTint', word: 'text', chair: 'primary' },
+  all_delivered: { top: 'primaryTint', word: 'text', chair: 'primary' },
+  preparing: { top: 'warningTint', word: 'text', chair: 'warning' },
+  ready: { top: 'success', word: 'onSolid', chair: 'success' },
+  needs_payment: { top: 'ink', word: 'onInk', chair: 'ink' },
+  paid: { word: 'text', chair: 'success' },
+  taken: { top: 'fill2', word: 'hint', chair: 'chair' }, // another waiter has it
+  chosen: { top: 'ink', word: 'onInk', chair: 'ink' }, // picked as the place to move to
+};
 
-// Where each chair stands around a table of this shape, in the drawing's own pixels.
-function chairSpots(shape, seats, w, h) {
-  const n = Math.max(0, Math.min(seats, 16));
-  const inset = CHAIR + GAP;
-  if (shape === 'round') {
-    const r = (Math.min(w, h) - inset * 2) / 2 + GAP + CHAIR / 2;
-    return Array.from({ length: n }, (_, i) => {
-      const a = -Math.PI / 2 + (2 * Math.PI * (i + 0.5)) / n;
-      return { x: w / 2 + r * Math.cos(a), y: h / 2 + r * Math.sin(a), round: true };
-    });
-  }
-  const top = Math.ceil(n / 2);
-  const row = (count, y) => Array.from({ length: count }, (_, i) => ({ x: inset + ((w - inset * 2) * (i + 0.5)) / count, y, wide: Math.min(18, (w - inset * 2) / count - 4) }));
-  return [...row(top, CHAIR / 2), ...row(n - top, h - CHAIR / 2)];
+export function useTableLook(status) {
+  const t = useTheme();
+  const surface = useSurface();
+  const look = LOOK[status] ?? LOOK.free;
+  return {
+    top: t.c[look.top ?? (surface === 'card' ? 'fill' : 'card')],
+    word: look.word,
+    chair: t.c[look.chair],
+    quiet: t.c.chair,
+    line: t.name === 'contrast' ? { borderWidth: 2, borderColor: t.c.ink } : null,
+    lift: !look.top && surface !== 'card' ? t.lift : null,
+    chairLine: t.name === 'contrast' ? { borderWidth: 1, borderColor: t.c.ink } : null,
+  };
 }
 
-// A table seen from above, with its chairs. One drawing serves every state of a table:
-//   whole   one piece
-//   split   pieces: the table top is cut into parts, each as wide as its share of the seats and
-//           coloured by what is happening there; every chair takes the colour of its part
-//   joined  pieces with linked: the tables of one party, drawn touching, in one colour
-// pieces: [{ key, seats, status, label, short }]   (short is used when a piece is narrow)
-//   plain  no state colours (the layout editor, a preview before saving)
-export function TableGraphic({ width, height, shape = 'square', pieces, linked, plain, selectedKey, labelSize = 14 }) {
+// The largest of the text sizes a name fits in. (Bold digits are about 0.6 of their size wide.)
+const fit = (label, room, most = 22) => [22, 17, 15, 13].filter((s) => s <= most).find((s) => String(label).length * s * 0.6 <= room) ?? 13;
+
+// Every chair of a table, in a drawing 100 wide and 78 high, in the order guests take them.
+function chairsOf(shape, seats) {
+  const n = Math.max(0, Math.min(seats, 16));
+  if (shape === 'round') {
+    const wide = n <= 6 ? 22 : n <= 8 ? 17 : n <= 10 ? 13 : 9;
+    const spot = (deg) => ({ x: 50 + 33.5 * Math.cos((deg * Math.PI) / 180), y: 39 + 33.5 * Math.sin((deg * Math.PI) / 180), w: wide, turn: deg + 90 });
+    if (n === 2) return [spot(180), spot(0)];
+    const at = Array.from({ length: n }, (_, i) => spot(-90 + (360 * i) / n));
+    // Guests sit opposite each other: first the two ends of one line, then of the next.
+    const half = Math.floor(n / 2);
+    return n % 2 ? at : at.slice(0, half).flatMap((c, i) => [c, at[i + half]]);
+  }
+  const top = Math.ceil(n / 2);
+  const slot = top <= 2 ? 30 : top === 3 ? 26.5 : 94 / top;
+  const wide = top <= 2 ? 22 : top === 3 ? 19 : slot - 4;
+  const row = (count, y) => Array.from({ length: count }, (_, i) => ({ x: 50 + (i - (count - 1) / 2) * slot, y, w: wide, turn: 0 }));
+  return [...row(top, 7.5), ...row(n - top, 70.5)].sort((a, b) => a.x - b.x || a.y - b.y);
+}
+
+function topOf(shape, seats) {
+  if (shape === 'round') return { w: 52, h: 52, r: 26 };
+  const side = Math.ceil(seats / 2);
+  const w = side >= 4 ? 100 : shape === 'rectangle' || side === 3 ? 92 : side <= 1 && shape !== 'booth' ? 64 : 80;
+  return { w, h: 48, r: shape === 'booth' ? 23 : 17 };
+}
+
+// One table.
+//   status    a table's state, or 'taken' or 'chosen'
+//   guests    how many sit there (all chairs are coloured when it is not known)
+//   width     of the drawing; its height is 0.78 of that
+//   outlined  a black line around the top (being dragged)
+export function TableArt({ label, seats = 4, shape = 'square', status = 'free', guests, width = 100, outlined, dim }) {
   const t = useTheme();
-  if (!width || !height) return <View style={{ height: height || 56 }} />;
-  const round = shape === 'round' && !linked && pieces.length === 1;
-  const seats = pieces.reduce((n, p) => n + p.seats, 0);
-  const spots = chairSpots(round ? 'round' : 'rect', seats, width, height).sort((a, b) => a.x - b.x || a.y - b.y);
-  const inset = CHAIR + GAP;
-  const topW = round ? Math.min(width, height) - inset * 2 : width - inset * 2;
-  const topH = round ? topW : height - inset * 2;
-
-  const look = (piece) => {
-    const status = TABLE_STATUS[piece.status] ?? TABLE_STATUS.free;
-    const picked = selectedKey != null && selectedKey === piece.key;
-    if (plain) return { fill: picked ? t.c.primaryTint : t.c.background, line: picked ? t.c.primary : t.c.disabled, chair: picked ? t.c.primary : t.c.disabled };
-    const free = piece.status === 'free';
-    return { fill: t.c[status.tint], line: free ? t.c.disabled : t.c[status.line], chair: free ? t.c.disabled : t.c[status.line] };
-  };
-
-  // Chairs go to the pieces left to right, as many as each piece has seats.
-  let seat = 0;
-  const chairs = pieces.flatMap((piece) => {
-    const mine = spots.slice(seat, seat + piece.seats);
-    seat += piece.seats;
-    return mine.map((spot, i) => ({ ...spot, key: `${piece.key}-${i}`, color: look(piece).chair }));
-  });
-
+  const look = useTableLook(status);
+  const k = width / 100;
+  const top = topOf(shape, seats);
+  const used = status === 'free' || status === 'taken' ? 0 : guests ?? seats;
   return (
-    <View style={{ width, height }} accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden>
-      {chairs.map((c) => (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={{ width, height: 78 * k, opacity: dim ? 0.55 : 1 }}>
+      {chairsOf(shape, seats).map((c, i) => (
         <View
-          key={c.key}
-          style={{
-            position: 'absolute',
-            left: c.x - (c.round ? CHAIR : c.wide) / 2,
-            top: c.y - CHAIR / 2,
-            width: c.round ? CHAIR : c.wide,
-            height: CHAIR,
-            borderRadius: 3,
-            backgroundColor: c.color,
-          }}
+          key={i}
+          style={[
+            { position: 'absolute', left: (c.x - c.w / 2) * k, top: (c.y - 4.5) * k, width: c.w * k, height: 9 * k, borderRadius: 4.5 * k, backgroundColor: i < used ? look.chair : look.quiet },
+            c.turn ? { transform: [{ rotate: `${c.turn}deg` }] } : null,
+            look.chairLine,
+          ]}
         />
       ))}
       <View
-        style={{
-          position: 'absolute',
-          left: (width - topW) / 2,
-          top: (height - topH) / 2,
-          width: topW,
-          height: topH,
-          flexDirection: 'row',
-          gap: linked || pieces.length === 1 ? 0 : 3, // a cut between the parts of a split table
-          borderRadius: round ? topW / 2 : shape === 'booth' ? 14 : 10,
-          overflow: 'hidden',
-        }}
+        style={[
+          { position: 'absolute', left: (50 - top.w / 2) * k, top: (39 - top.h / 2) * k, width: top.w * k, height: top.h * k, borderRadius: top.r * k, alignItems: 'center', justifyContent: 'center', backgroundColor: look.top },
+          look.lift,
+          look.line,
+          outlined ? { borderWidth: 2.5, borderColor: t.c.ink } : null,
+        ]}
       >
-        {pieces.map((piece, index) => {
-          const c = look(piece);
-          const share = (topW * piece.seats) / Math.max(1, seats);
-          return (
-            <View
-              key={piece.key}
-              style={{
-                flex: piece.seats,
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexDirection: 'row',
-                gap: 2,
-                backgroundColor: c.fill,
-                borderWidth: 2,
-                borderColor: c.line,
-                borderLeftWidth: linked && index > 0 ? 0 : 2,
-                borderRadius: pieces.length === 1 ? (round ? topW / 2 : shape === 'booth' ? 14 : 10) : 0,
-              }}
-            >
-              {linked && index > 0 && share >= 48 ? <Icon name="link-variant" size={12} color="textSecondary" /> : null}
-              <Txt size={share < 40 ? Math.min(labelSize, 12) : labelSize} weight={700} tabular numberOfLines={1} allowFontScaling={false}>
-                {share < 46 ? piece.short : piece.label}
-              </Txt>
-            </View>
-          );
-        })}
+        <Txt size={fit(label, top.w * k - 8, k < 0.75 ? 17 : 22)} weight={700} color={look.word} numberOfLines={1} allowFontScaling={false}>
+          {label}
+        </Txt>
       </View>
+    </View>
+  );
+}
+
+// A dotted line from top to bottom: where a table is cut.
+export function CutLine({ color }) {
+  const t = useTheme();
+  return (
+    <View style={{ width: 2, overflow: 'hidden' }}>
+      <View style={{ flex: 1, width: 8, marginVertical: -3, borderWidth: 2, borderStyle: 'dotted', borderColor: color ?? t.c.hint }} />
+    </View>
+  );
+}
+
+// One part of a table that is cut into parts, or one of several tables pushed together: its piece of
+// the top with the chairs along it. It fills the width it is given.
+//   first, last  the ends are round
+//   linked       the pieces touch
+//   note         a small line under the name ("2 guests")
+//   loose        a little table of its own (all corners round)
+export function TablePiece({ label, seats, status = 'free', guests, first, last, linked, loose, height = 58, note, big = true, room = 96 }) {
+  const t = useTheme();
+  const look = useTableLook(status);
+  const n = Math.max(0, Math.min(seats, 12));
+  const top = Math.ceil(n / 2);
+  const used = status === 'free' || status === 'taken' ? 0 : guests ?? seats;
+  // Chairs are counted column by column, so guests fill the piece from its left end.
+  const chair = (i, bottom) => {
+    const order = i * 2 + (bottom ? 1 : 0);
+    return <View key={i} style={[{ flexShrink: 1, flexBasis: big ? 30 : 18, minWidth: 4, height: big ? 10 : 8, borderRadius: 5, backgroundColor: order < used ? look.chair : look.quiet }, look.chairLine]} />;
+  };
+  const row = (count, bottom) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: big ? 8 : 4, height: big ? 10 : 8, paddingHorizontal: 6 }}>{Array.from({ length: count }, (_, i) => chair(i, bottom))}</View>
+  );
+  const r = big ? 20 : 15;
+  return (
+    <View accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={{ alignSelf: 'stretch', gap: big ? 5 : 3 }}>
+      {row(top, false)}
+      <View
+        style={[
+          {
+            height,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: look.top,
+            borderTopLeftRadius: loose || first ? r : linked ? 0 : 5,
+            borderBottomLeftRadius: loose || first ? r : linked ? 0 : 5,
+            borderTopRightRadius: loose || last ? r : linked ? 0 : 5,
+            borderBottomRightRadius: loose || last ? r : linked ? 0 : 5,
+          },
+          look.line,
+        ]}
+      >
+        {linked && !first ? <View style={{ position: 'absolute', left: 0, top: 9, bottom: 9, width: 1.5, backgroundColor: status === 'ready' || status === 'needs_payment' ? t.c[look.word] : look.chair, opacity: 0.5 }} /> : null}
+        <Txt size={fit(label, room - 12, big ? 22 : 15)} weight={700} color={look.word} numberOfLines={1} allowFontScaling={false}>
+          {label}
+        </Txt>
+        {note ? (
+          <Txt size={13} weight={500} color={look.word === 'text' ? 'textSecondary' : look.word} numberOfLines={1} allowFontScaling={false}>
+            {note}
+          </Txt>
+        ) : null}
+      </View>
+      {row(n - top, true)}
+    </View>
+  );
+}
+
+// Several pieces in a row, drawn small or large, with nothing to tap.
+// pieces: [{ key, label, short, seats, status, guests }]
+//   cut  a dotted line between the pieces (a split table)
+export function TablePieces({ pieces, linked, width, big, height }) {
+  const total = pieces.reduce((n, p) => n + Math.max(1, p.seats), 0);
+  const gap = linked ? 0 : big ? 8 : 4;
+  const inner = width - gap * (pieces.length - 1);
+  let guestsLeft = linked ? pieces[0]?.guests ?? null : null; // the guests of joined tables fill the chairs from the left
+  return (
+    <View style={{ flexDirection: 'row', width, gap }}>
+      {pieces.map((p, i) => {
+        const w = (inner * Math.max(1, p.seats)) / total;
+        let guests = p.guests;
+        if (linked) {
+          guests = guestsLeft === null ? undefined : Math.min(guestsLeft, p.seats);
+          if (guestsLeft !== null) guestsLeft -= guests;
+        }
+        return (
+          <View key={p.key} style={{ width: w }}>
+            <TablePiece label={w < 46 ? p.short ?? p.label : p.label} seats={p.seats} status={p.status} guests={guests} first={i === 0} last={i === pieces.length - 1} linked={linked} big={big} height={height ?? (big ? 58 : 44)} room={w} />
+          </View>
+        );
+      })}
     </View>
   );
 }

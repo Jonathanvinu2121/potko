@@ -47,36 +47,34 @@ export default function ManagerPin() {
 
   return (
     <Screen narrow header={<AppHeader title="Manager PIN" back />} footer={<Button title={hasPin ? 'Update PIN' : 'Set PIN'} disabled={!ready} loading={busy} onPress={save} />}>
-      <View style={{ gap: 16 }}>
-        <View style={{ alignItems: 'center', gap: 10, paddingVertical: 6 }}>
-          <IconTile icon="lock-outline" size={64} />
+      <View style={{ gap: 18 }}>
+        <View style={{ alignItems: 'center', gap: 14, paddingHorizontal: 20 }}>
+          <IconTile icon="lock-outline" tone="primary" size={72} />
           <Txt color="textSecondary" center>
             Your Manager PIN is asked for sensitive actions: approving a discount, a cancellation, a void or a refund.
           </Txt>
         </View>
 
-        {error ? <Notice tone="error" icon="alert-circle-outline" text={error} /> : null}
+        {error ? <Notice tone="error" icon="alert-outline" text={error} /> : null}
         {!hasPin ? <Notice tone="warning" icon="alert-outline" text="You have no PIN yet, so you cannot approve requests. Enter your account password to set one." /> : null}
 
-        {byPassword ? (
-          <TextField label="Your account password" required secure value={current} onChangeText={setCurrent} maxLength={60} />
-        ) : (
-          <TextField label="Current PIN" required secure value={current} onChangeText={(v) => setCurrent(digits(v))} placeholder="Enter current PIN" keyboardType="number-pad" maxLength={6} />
-        )}
-        {hasPin ? (
-          <Button
-            title={byPassword ? 'I remember my PIN' : 'Forgot your PIN? Use your password'}
-            variant="link"
-            onPress={() => { setByPassword(!byPassword); setCurrent(''); setError(null); }}
-          />
-        ) : null}
-        <TextField label="New PIN" required secure value={pin} onChangeText={(v) => setPin(digits(v))} placeholder="4 digits" keyboardType="number-pad" maxLength={4} />
-        <TextField label="Confirm New PIN" required secure value={again} onChangeText={(v) => setAgain(digits(v))} placeholder="Type it again" keyboardType="number-pad" maxLength={4} error={mismatch} />
-        {mismatch ? (
-          <Txt size={13} color="error">
-            The two PINs are not the same.
-          </Txt>
-        ) : null}
+        <View style={{ gap: 6 }}>
+          {byPassword ? (
+            <TextField label="Your account password" icon="lock-outline" secure value={current} onChangeText={setCurrent} placeholder="Password" maxLength={60} />
+          ) : (
+            <TextField label="Current PIN" icon="lock-outline" secure value={current} onChangeText={(v) => setCurrent(digits(v))} placeholder="Enter current PIN" keyboardType="number-pad" maxLength={6} />
+          )}
+          {hasPin ? (
+            <Button
+              title={byPassword ? 'I remember my PIN' : 'Forgot your PIN? Use your password'}
+              variant="link"
+              onPress={() => { setByPassword(!byPassword); setCurrent(''); setError(null); }}
+              style={{ alignSelf: 'center' }}
+            />
+          ) : null}
+        </View>
+        <TextField label="New PIN" icon="shield-key-outline" secure value={pin} onChangeText={(v) => setPin(digits(v))} placeholder="4 digits" keyboardType="number-pad" maxLength={4} />
+        <TextField label="Confirm New PIN" icon="shield-key-outline" secure value={again} onChangeText={(v) => setAgain(digits(v))} placeholder="Type it again" keyboardType="number-pad" maxLength={4} error={mismatch ? 'The two PINs are not the same.' : undefined} />
         <Notice text="Use 4 digits that are easy for you to remember and hard for others to guess. Never share it: every approval is recorded under your name. Five wrong tries lock the PIN for a while." />
       </View>
     </Screen>

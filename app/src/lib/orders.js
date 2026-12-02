@@ -14,7 +14,7 @@ export const onFloor = (order) => !['closed', 'cancelled', 'merged'].includes(or
 
 // Label, colour and icon for each dish status. Status is never shown by colour alone.
 export const ITEM_STATUS = {
-  sent: { label: 'Sent', tone: 'neutral', icon: 'send-outline' },
+  sent: { label: 'Sent', tone: 'primary', icon: 'send-outline' },
   accepted: { label: 'Accepted', tone: 'primary', icon: 'check' },
   preparing: { label: 'Preparing', tone: 'warning', icon: 'pot-steam-outline' },
   ready: { label: 'Ready', tone: 'success', icon: 'check-circle-outline' },
@@ -25,7 +25,7 @@ export const ITEM_STATUS = {
 };
 
 export const ORDER_STATUS = {
-  new: { label: 'Sent to kitchen', tone: 'neutral', icon: 'send-outline' },
+  new: { label: 'Sent to kitchen', tone: 'primary', icon: 'send-outline' },
   accepted: { label: 'Accepted', tone: 'primary', icon: 'check' },
   preparing: { label: 'Preparing', tone: 'warning', icon: 'pot-steam-outline' },
   partly_ready: { label: 'Partly ready', tone: 'success', icon: 'check-circle-outline' },
@@ -41,7 +41,7 @@ export const ORDER_STATUS = {
 // for is "Bill requested", one with part of the money taken is "Payment pending".
 export function orderStage(order) {
   if (isOpen(order) && order.paid_total > 0) return { key: 'payment_pending', label: 'Payment pending', tone: 'warning', icon: 'cash-clock' };
-  if (isOpen(order) && order.bill_requested_at) return { key: 'bill_requested', label: 'Bill requested', tone: 'warning', icon: 'receipt-text-outline' };
+  if (isOpen(order) && order.bill_requested_at) return { key: 'bill_requested', label: 'Bill requested', tone: 'ink', icon: 'receipt-text-outline' };
   return { key: order.status, ...ORDER_STATUS[order.status] };
 }
 
@@ -70,11 +70,11 @@ export function orderTags(order) {
     if (ready) tags.push({ key: 'ready', label: `${ready} ready`, tone: 'success', icon: 'check-circle-outline' });
     if (preparing) tags.push({ key: 'preparing', label: `${preparing} preparing`, tone: 'warning', icon: 'pot-steam-outline' });
     if (accepted) tags.push({ key: 'accepted', label: `${accepted} accepted`, tone: 'primary', icon: 'check' });
-    if (sent) tags.push({ key: 'sent', label: `${sent} sent`, tone: 'neutral', icon: 'send-outline' });
+    if (sent) tags.push({ key: 'sent', label: `${sent} sent`, tone: 'primary', icon: 'send-outline' });
     if (served && !ready && !preparing && !accepted && !sent) tags.push({ key: 'served', label: 'All served', tone: 'primary', icon: 'check-all' });
     else if (served) tags.push({ key: 'served', label: `${served} served`, tone: 'neutral', icon: 'check-all' });
     if (order.paid_total > 0) tags.push({ key: 'part-paid', label: 'Part paid', tone: 'warning', icon: 'cash-clock' });
-    else if (order.bill_requested_at) tags.push({ key: 'bill', label: order.at_counter ? 'Bill at counter' : 'Bill requested', tone: 'error', icon: 'receipt-text-outline' });
+    else if (order.bill_requested_at) tags.push({ key: 'bill', label: order.at_counter ? 'Bill at counter' : 'Bill requested', tone: 'ink', icon: 'receipt-text-outline' });
   } else if (order.status === 'paid') {
     tags.push({ key: 'paid', label: 'Paid', tone: 'success', icon: 'cash-check' });
   } else {
@@ -84,18 +84,28 @@ export function orderTags(order) {
   return tags.length ? tags : [{ key: order.status, ...ORDER_STATUS[order.status] }];
 }
 
-// Table states as the floor shows them. `tint` and `line` are theme colour names for the card.
+// Table states as the floor shows them. `tone` colours the words, `tile` the square with the
+// table's number (see Rows.js), `dot` the mark in a legend.
 export const TABLE_STATUS = {
-  free: { label: 'Available', short: 'Free', tone: 'neutral', icon: 'check', tint: 'card', line: 'border', dot: 'success' },
-  occupied: { label: 'Occupied', short: 'Seated', tone: 'primary', icon: 'account-check-outline', tint: 'primaryTint', line: 'primary', dot: 'primary' },
-  order_placed: { label: 'Occupied', short: 'Order placed', tone: 'primary', icon: 'send-check-outline', tint: 'primaryTint', line: 'primary', dot: 'primary' },
-  preparing: { label: 'Preparing', short: 'Preparing', tone: 'warning', icon: 'pot-steam-outline', tint: 'warningTint', line: 'warning', dot: 'warning' },
-  ready: { label: 'Ready to serve', short: 'Ready', tone: 'success', icon: 'check-circle-outline', tint: 'successTint', line: 'success', dot: 'success' },
-  all_delivered: { label: 'Served', short: 'Served', tone: 'primary', icon: 'check-all', tint: 'primaryTint', line: 'primary', dot: 'primary' },
-  needs_payment: { label: 'Bill requested', short: 'Bill requested', tone: 'error', icon: 'receipt-text-outline', tint: 'errorTint', line: 'error', dot: 'error' },
-  paid: { label: 'Paid', short: 'Paid', tone: 'success', icon: 'cash-check', tint: 'successTint', line: 'success', dot: 'success' },
-  split: { label: 'Split', short: 'Split', tone: 'neutral', icon: 'call-split', tint: 'card', line: 'border', dot: 'textSecondary' },
+  free: { label: 'Available', short: 'Free', tone: 'neutral', tile: 'plain', icon: 'check', dot: 'chair' },
+  occupied: { label: 'Seated', short: 'Seated', tone: 'primary', tile: 'seated', icon: 'account-check-outline', dot: 'primary' },
+  order_placed: { label: 'Order placed', short: 'Order placed', tone: 'primary', tile: 'primary', icon: 'send-check-outline', dot: 'primary' },
+  preparing: { label: 'Preparing', short: 'Preparing', tone: 'warning', tile: 'warning', icon: 'pot-steam-outline', dot: 'warning' },
+  ready: { label: 'Ready to serve', short: 'Ready', tone: 'success', tile: 'success', icon: 'check-circle-outline', dot: 'success' },
+  all_delivered: { label: 'Served', short: 'Served', tone: 'primary', tile: 'primary', icon: 'check-all', dot: 'primary' },
+  needs_payment: { label: 'Bill requested', short: 'Bill requested', tone: 'ink', tile: 'ink', icon: 'receipt-text-outline', dot: 'ink' },
+  paid: { label: 'Paid', short: 'Paid', tone: 'success', tile: 'soft', icon: 'cash-check', dot: 'success' },
+  split: { label: 'Split', short: 'Split', tone: 'neutral', tile: 'plain', icon: 'call-split', dot: 'chair' },
 };
+
+// The five colours of the floor, for the legend under a plan.
+export const FLOOR_LEGEND = [
+  { key: 'free', label: 'Available', dot: 'chair' },
+  { key: 'occupied', label: 'Occupied', dot: 'primary' },
+  { key: 'preparing', label: 'Preparing', dot: 'warning' },
+  { key: 'ready', label: 'Ready to serve', dot: 'success' },
+  { key: 'bill', label: 'Bill requested', dot: 'ink' },
+];
 
 // The filters above the floor and the list. A table or order belongs to exactly one.
 export const FLOOR_FILTERS = [
@@ -123,6 +133,17 @@ export const methodLabel = (key) => METHODS[key]?.label ?? key;
 export const itemsWith = (order, ...statuses) => order.items.filter((i) => statuses.includes(i.status));
 export const readyItems = (order) => itemsWith(order, 'ready');
 export const unavailableItems = (order) => itemsWith(order, 'unavailable');
+
+// The colour of the square at the left of an order in a list: what is happening to it, in the same
+// colours as a table.
+export const orderTile = (order) => {
+  if (!isOpen(order)) return order.status === 'paid' ? 'soft' : 'plain';
+  if (unavailableItems(order).length) return 'error';
+  if (readyItems(order).length) return 'success';
+  if (itemsWith(order, 'preparing').length) return 'warning';
+  if (itemsWith(order, 'sent', 'accepted').length) return 'primary';
+  return order.bill_requested_at || order.paid_total > 0 ? 'ink' : 'primary';
+};
 
 // Dishes that count on the bill and on "5 items": everything not dead.
 export const liveItems = (order) => order.items.filter((i) => !DEAD.includes(i.status));

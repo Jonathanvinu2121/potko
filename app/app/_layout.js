@@ -12,25 +12,30 @@ import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { useTheme } from '../src/theme';
 import { palettes } from '../src/theme/tokens';
 import { useAuth } from '../src/store/auth';
-import { ToastHost } from '../src/components/Toast';
+import { ToastHost, stepAside } from '../src/components/Toast';
 
 // Shown by Expo Router if a screen throws while drawing. It uses the plain light palette and no
 // app components, so it still works when the thing that broke is one of those.
 export function ErrorBoundary({ error, retry }) {
   const c = palettes.light;
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: c.background }}>
-      <Text style={{ fontSize: 20, fontWeight: '700', color: c.text, textAlign: 'center' }}>Something went wrong on this screen</Text>
-      <Text style={{ fontSize: 14, color: c.textSecondary, textAlign: 'center', maxWidth: 420 }}>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 40, backgroundColor: c.background }}>
+      <View style={{ width: 92, height: 92, borderRadius: 46, marginBottom: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card }}>
+        <View style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 3, borderColor: c.fill2, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 36, height: 7, borderRadius: 4, backgroundColor: c.primary, transform: [{ rotate: '-18deg' }] }} />
+        </View>
+      </View>
+      <Text style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', color: c.text, textAlign: 'center' }}>Something went wrong on this screen</Text>
+      <Text style={{ fontSize: 15, lineHeight: 22, color: c.textSecondary, textAlign: 'center', maxWidth: 420 }}>
         Nothing was lost: orders are saved on the server. Try again, and tell your manager if it keeps happening.
       </Text>
-      <Text style={{ fontSize: 12, color: c.textSecondary, textAlign: 'center', maxWidth: 420 }}>{String(error?.message || '')}</Text>
+      <Text style={{ fontSize: 13, lineHeight: 18, color: c.hint, textAlign: 'center', maxWidth: 420 }}>{String(error?.message || '')}</Text>
       <Pressable
         onPress={retry}
         accessibilityRole="button"
-        style={{ minHeight: 48, minWidth: 180, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary }}
+        style={{ minHeight: 56, minWidth: 220, marginTop: 14, paddingHorizontal: 24, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.primary }}
       >
-        <Text style={{ fontSize: 16, fontWeight: '600', color: c.onPrimary }}>Try again</Text>
+        <Text style={{ fontSize: 17, fontWeight: '600', color: c.onPrimary }}>Try again</Text>
       </Pressable>
     </View>
   );
@@ -62,8 +67,11 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style={t.name === 'dark' ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
+      <StatusBar style="light" />
+      {/* The first touch anywhere moves a plain message out of the way (it does not take the touch). */}
+      <View style={{ flex: 1 }} onTouchStart={stepAside} onPointerDown={stepAside}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
+      </View>
       <ToastHost />
     </SafeAreaProvider>
   );

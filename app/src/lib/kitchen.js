@@ -50,11 +50,11 @@ export const newItems = (order) => order.items.filter((i) => i.status === 'sent'
 export const acceptedItems = (order) => order.items.filter((i) => i.status === 'accepted');
 export const cookingItems = (order) => order.items.filter((i) => i.status === 'preparing');
 
-// The order type is the biggest thing on a kitchen card: DINE-IN T5 / DELIVERY Rahul / CAR PB10AB1234.
+// The order type is the biggest thing on a kitchen card: Dine-in T5 / Delivery Rahul / Car PB10AB1234.
 export function kitchenLabel(order) {
-  if (order.type === 'dine_in') return `DINE-IN ${order.table_label}`;
-  if (order.type === 'delivery') return `DELIVERY ${order.customer_name}`;
-  return `CAR ${order.car_number || order.customer_name}`;
+  if (order.type === 'dine_in') return `Dine-in ${order.table_label}`;
+  if (order.type === 'delivery') return `Delivery ${order.customer_name}`;
+  return `Car ${order.car_number || order.customer_name}`;
 }
 
 // Where an order sits for the chef:

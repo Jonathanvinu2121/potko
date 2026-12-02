@@ -1,34 +1,43 @@
-// Form pieces for the set-up screens: a menu of actions for one row, a labelled group of
-// choices, an on/off row with its explanation, and a labelled number stepper.
-import { Pressable, Switch, View } from 'react-native';
+// Form pieces: a menu of actions for one row, a labelled group of choices, an on/off row with its
+// explanation, a labelled number, and the switch itself.
+import { useEffect, useRef } from 'react';
+import { Animated, Platform, Pressable, View } from 'react-native';
 import { useTheme } from '../theme';
 import { BottomSheet } from './BottomSheet';
-import { Txt } from './Txt';
+import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
 import { Stepper } from './Stepper';
+import { Chip } from './Chip';
 import { ActionRow } from './Lists';
+import { Head } from './Rows';
 
 // The menu behind a row's three dots.
 //   actions: [{ icon, title, subtitle?, destructive?, disabled?, onPress }]  (falsy entries are skipped)
-export function ActionSheet({ visible, title, onClose, actions = [] }) {
+export function ActionSheet({ visible, title, subtitle, onClose, actions = [] }) {
+  const t = useTheme();
+  const shown = actions.filter(Boolean);
   return (
-    <BottomSheet visible={visible} onClose={onClose} title={title}>
+    <BottomSheet visible={visible} onClose={onClose} title={title} subtitle={subtitle} flush>
       <View>
-        {actions.filter(Boolean).map((action) => (
-          <ActionRow
-            key={action.title}
-            icon={action.icon}
-            title={action.title}
-            subtitle={action.subtitle}
-            destructive={action.destructive}
-            disabled={action.disabled}
-            chevron={false}
-            tile={false}
-            onPress={() => {
-              onClose();
-              action.onPress();
-            }}
-          />
+        {shown.map((action, index) => (
+          <View key={action.title}>
+            {index > 0 ? <View style={{ height: t.hair, marginLeft: 58, marginRight: 20, backgroundColor: t.c.line }} /> : null}
+            <View style={{ paddingHorizontal: 4 }}>
+              <ActionRow
+                icon={action.icon}
+                title={action.title}
+                subtitle={action.subtitle}
+                destructive={action.destructive}
+                disabled={action.disabled}
+                chevron={false}
+                tile={false}
+                onPress={() => {
+                  onClose();
+                  action.onPress();
+                }}
+              />
+            </View>
+          </View>
         ))}
       </View>
     </BottomSheet>
@@ -41,69 +50,60 @@ export function MoreButton({ onPress, label = 'More actions' }) {
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ width: 36, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.control, backgroundColor: pressed ? t.c.pressed : 'transparent' })}
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
     >
-      <Icon name="dots-vertical" color="textSecondary" />
+      <Icon name="dots-vertical" />
     </Pressable>
   );
 }
 
-// A labelled set of choices where one is picked, shown as tiles that wrap: Indoor / Outdoor / Private.
-// options: [{ value, label, icon? }]
-export function Choices({ label, required, options, value, onChange, columns }) {
-  const t = useTheme();
+// A labelled set of choices where one is picked: Indoor / Outdoor / Private.
+// options: [{ value, label, icon?, left? }]
+export function Choices({ label, required, options, value, onChange }) {
   return (
     <View style={{ gap: 8 }}>
       {label ? (
-        <Txt size={13} weight={600}>
+        <Txt size={13} weight={600} style={{ paddingHorizontal: 4 }}>
           {label}
           {required ? ' *' : ''}
         </Txt>
       ) : null}
       <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {options.map((option) => {
-          const selected = option.value === value;
-          return (
-            <Pressable
-              key={String(option.value)}
-              onPress={() => onChange(option.value)}
-              accessibilityRole="radio"
-              accessibilityLabel={option.label}
-              aria-checked={selected}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                minHeight: 44,
-                paddingHorizontal: 14,
-                ...(columns ? { flexBasis: `${Math.floor(100 / columns) - 3}%`, flexGrow: 1 } : null),
-                borderRadius: t.radius.control,
-                borderWidth: selected ? 2 : t.borderWidth,
-                borderColor: selected ? t.c.primary : t.c.border,
-                backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.pressed : t.c.card,
-              })}
-            >
-              {option.icon ? <Icon name={option.icon} size={18} color={selected ? 'primary' : 'textSecondary'} /> : null}
-              <Txt size={14} weight={600} color={selected ? 'primary' : 'text'} numberOfLines={1}>
-                {option.label}
-              </Txt>
-            </Pressable>
-          );
-        })}
+        {options.map((option) => (
+          <Chip key={String(option.value)} label={option.label} icon={option.icon} left={option.left} selected={option.value === value} onPress={() => onChange(option.value)} />
+        ))}
       </View>
+    </View>
+  );
+}
+
+// The switch: green when on. It only shows the state; the row around it takes the touch.
+export function SwitchMark({ value, disabled }) {
+  const t = useTheme();
+  const at = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(at, { toValue: value ? 1 : 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [value, at]);
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+      style={[{ pointerEvents: 'none', width: 52, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: value ? t.c.success : t.c.fill2, opacity: disabled ? 0.5 : 1 }, t.outline]}
+    >
+      <Animated.View
+        style={{ position: 'absolute', left: t.outline ? 1.5 : 3, width: 26, height: 26, borderRadius: 13, backgroundColor: t.c.knob, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.2)', transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }}
+      />
     </View>
   );
 }
 
 // An on/off setting with a title and a line that says what it does.
 // The whole row is the switch: a tap on its words flips it too, and a screen reader hears the
-// title with On or Off. The Switch inside only shows the state (it takes no touches of its own,
-// so one tap never flips it twice).
-export function SwitchRow({ title, text, value, onChange, disabled, icon }) {
+// title with On or Off.
+//   plain  no side margins of its own (inside a padded block)
+export function SwitchRow({ title, text, value, onChange, disabled, icon, plain }) {
   const t = useTheme();
   return (
     <Pressable
@@ -111,64 +111,44 @@ export function SwitchRow({ title, text, value, onChange, disabled, icon }) {
       disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={title}
+      accessibilityHint={text}
       accessibilityState={{ checked: !!value, disabled: !!disabled }}
       aria-checked={!!value}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: plain ? 48 : t.d.row, paddingVertical: plain ? 6 : 12, paddingHorizontal: plain ? 0 : 16, backgroundColor: pressed && !plain ? t.c.fill : 'transparent' })}
     >
       {icon ? <Icon name={icon} color="textSecondary" /> : null}
-      <View style={{ flex: 1 }}>
-        <Txt size={15} weight={600}>
-          {title}
-        </Txt>
-        {text ? (
-          <Txt size={13} color="textSecondary">
-            {text}
-          </Txt>
-        ) : null}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <H>{title}</H>
+        {text ? <Small>{text}</Small> : null}
       </View>
-      <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Switch
-          value={!!value}
-          disabled={disabled}
-          trackColor={{ false: t.c.disabled, true: t.c.primary }}
-          thumbColor={t.c.onPrimary}
-          activeThumbColor={t.c.onPrimary}
-        />
-      </View>
+      <SwitchMark value={value} disabled={disabled} />
     </Pressable>
   );
 }
 
-// "Capacity  [-] 4 [+] seats"
-export function NumberRow({ label, required, value, onChange, min = 1, max = 99, unit }) {
+// "Capacity / seats   [-] 4 [+]"
+//   plain  no side margins of its own (inside a padded block)
+export function NumberRow({ label, required, value, onChange, min = 1, max = 99, unit, plain }) {
+  const t = useTheme();
   return (
-    <View style={{ gap: 8 }}>
-      <Txt size={13} weight={600}>
-        {label}
-        {required ? ' *' : ''}
-      </Txt>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Stepper value={value} min={min} max={max} onChange={onChange} />
-        {unit ? <Txt color="textSecondary">{unit}</Txt> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: t.d.row, paddingVertical: 10, paddingHorizontal: plain ? 0 : 16 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <H>
+          {label}
+          {required ? ' *' : ''}
+        </H>
+        {unit ? <Small>{unit}</Small> : null}
       </View>
+      <Stepper value={value} min={min} max={max} onChange={onChange} name={label} />
     </View>
   );
 }
 
-// A small title above a group of fields inside a long form.
-export function FormSection({ title, text, children }) {
+// A title above a part of a long form, with a line about it.
+export function FormSection({ title, icon, text, children }) {
   return (
     <View style={{ gap: 10 }}>
-      <View>
-        <Txt size={15} weight={700}>
-          {title}
-        </Txt>
-        {text ? (
-          <Txt size={13} color="textSecondary">
-            {text}
-          </Txt>
-        ) : null}
-      </View>
+      <Head title={title} icon={icon} text={text} />
       {children}
     </View>
   );

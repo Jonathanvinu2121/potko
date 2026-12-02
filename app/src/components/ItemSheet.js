@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme';
 import { usePrices } from '../lib/prices';
 import { useMenu, defaultSize, priceFor } from '../store/menu';
 import { useDraft } from '../store/draft';
 import { money } from '../lib/format';
 import { BottomSheet } from './BottomSheet';
-import { Txt } from './Txt';
+import { Txt, H, Title, Small, Label } from './Txt';
 import { Chip } from './Chip';
 import { Button } from './Button';
 import { Stepper } from './Stepper';
 import { TextField } from './TextField';
 import { VegMark } from './VegMark';
+import { Box, ChipRow } from './Lists';
+import { Notice } from './Feedback';
 
 // What a new order line looks like for a menu item. `addons` are the paid extras picked from the
 // dish's add-on groups: [{ group, name, price }]; their prices are part of the unit price.
@@ -40,7 +42,7 @@ export const quickAddable = (item) => !item.open_price && (item.modifier_groups 
 // Offered on every dish on top of its own chips: pack this one to take away.
 const EXTRA_CHIPS = ['Parcel'];
 
-// W5 Item sheet: size, quantity, customisation chips, note, allergy and "goes well with" add-ons.
+// The dish sheet: size, quantity, customisation chips, note, allergy and "goes well with" add-ons.
 //   item      the menu item to show (null keeps the sheet closed)
 //   line      the order line being edited; leave out when adding a new dish
 //   onSubmit  given when editing a dish already sent to the kitchen: receives the choices and
@@ -120,35 +122,54 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
     onClose();
   };
 
+  const sizes = !item.open_price && item.sizes.length > 0;
+  const blocked = needsPrice || !!missing;
+
   return (
     <BottomSheet
       visible
       onClose={onClose}
-      title={item.name}
-      footer={<Button title={needsPrice ? 'Enter the Price' : missing ? `Choose ${missing.name}` : prices.withPrice(line ? 'Update' : 'Add to Order', unitPrice * qty)} disabled={!!missing || needsPrice} onPress={submit} />}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+      title={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <VegMark veg={item.veg} />
-          <Txt size={13} weight={600} color="textSecondary" tabular>
-            {prices.show ? `${item.code} · ${money(unitPrice)}` : item.code}
-          </Txt>
+          <Title accessibilityRole="header" style={{ flex: 1 }}>
+            {item.name}
+          </Title>
+          <Small tabular>{prices.show && !item.open_price && !sizes ? `${item.code} · ${money(base)}` : item.code}</Small>
         </View>
-        <Stepper value={qty} onChange={setQty} />
-      </View>
-
+      }
+      footer={
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
+          <Stepper tall value={qty} onChange={setQty} name="servings" />
+          <Button
+            title={needsPrice ? 'Enter the Price' : missing ? `Choose ${missing.name}` : line ? 'Update' : 'Add to Order'}
+            amount={blocked || !prices.show ? undefined : money(unitPrice * qty)}
+            disabled={blocked}
+            onPress={submit}
+            style={{ flex: 1, paddingHorizontal: 10 }}
+          />
+        </View>
+      }
+    >
       {item.open_price && !onSubmit ? (
-        <TextField label="Price (₹)" required value={typed} onChangeText={(v) => setTyped(v.replace(/[^0-9.]/g, ''))} placeholder="Open price: type it in" keyboardType="decimal-pad" maxLength={8} />
+        <TextField
+          label="Price"
+          icon="cash"
+          value={typed}
+          onChangeText={(v) => setTyped(v.replace(/[^0-9.]/g, ''))}
+          placeholder="Enter the price"
+          hint="This dish has no fixed price: the price is entered when it is ordered."
+          keyboardType="decimal-pad"
+          maxLength={8}
+        />
       ) : null}
 
-      {!item.open_price && item.sizes.length > 0 ? (
+      {sizes ? (
         <View style={{ gap: 8 }}>
-          <Txt size={13} weight={600}>
-            Size
-          </Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Label>Size</Label>
+          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {item.sizes.map((s) => (
-              <Chip key={s.label} label={prices.withPrice(s.label, s.price)} selected={s.label === size} onPress={() => setSize(s.label)} />
+              <Size key={s.label} label={s.label} price={prices.show ? money(s.price) : null} selected={s.label === size} onPress={() => setSize(s.label)} />
             ))}
           </View>
         </View>
@@ -158,35 +179,39 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         const min = groupMin(group);
         const max = groupMax(group);
         const mine = pickedIn(group);
+        const short = mine.length < min;
         return (
-          <View key={group.name} style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-              <Txt size={13} weight={600}>
+          <View key={group.name}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, paddingBottom: 2 }}>
+              <Label style={{ flex: 1 }}>
                 {group.name}
                 {min > 0 ? ' *' : ''}
-              </Txt>
-              <Txt size={12} color={mine.length < min ? 'error' : 'textSecondary'}>
+              </Label>
+              <Txt size={13} weight={short ? 600 : 500} color={short ? 'error' : 'textSecondary'}>
                 {min > 0 && max === 1 ? 'Choose one' : min > 0 ? `Choose ${min === max ? min : `${min} to ${max}`}` : max === 1 ? 'Optional, one' : `Optional, up to ${max}`}
               </Txt>
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {(group.options || []).map((option) => (
-                <Chip key={option.name} label={Number(option.price) > 0 && prices.show ? `${option.name} · +${money(option.price)}` : option.name} selected={mine.some((a) => a.name === option.name)} onPress={() => pick(group, option)} />
-              ))}
-            </View>
+            {(group.options || []).map((option, index) => (
+              <View key={option.name}>
+                {index > 0 ? <View style={{ height: t.hair, marginLeft: 40, backgroundColor: t.c.line }} /> : null}
+                <Option
+                  label={option.name}
+                  price={Number(option.price) > 0 && prices.show ? `+${money(option.price)}` : null}
+                  one={max === 1}
+                  selected={mine.some((a) => a.name === option.name)}
+                  onPress={() => pick(group, option)}
+                />
+              </View>
+            ))}
           </View>
         );
       })}
       {onSubmit && line?.addons?.length ? (
-        <Txt size={13} color="textSecondary">
-          Add-ons sent with this dish: {line.addons.map((a) => a.name).join(', ')}. To change them, remove the dish and add it again.
-        </Txt>
+        <Notice text={`Add-ons sent with this dish: ${line.addons.map((a) => a.name).join(', ')}. To change them, remove the dish and add it again.`} />
       ) : null}
 
       <View style={{ gap: 8 }}>
-        <Txt size={13} weight={600}>
-          Customisation
-        </Txt>
+        <Label>Customisation</Label>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {chips.map((c) => (
             <Chip key={c} label={c} icon={c === 'Parcel' ? 'package-variant-closed' : undefined} selected={customisations.includes(c)} onPress={() => toggle(c)} />
@@ -194,50 +219,87 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         </View>
       </View>
 
-      <TextField value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" autoCapitalize="sentences" maxLength={200} />
-      <TextField
-        value={allergyNote}
-        onChangeText={setAllergyNote}
-        placeholder="Allergy, if any"
-        autoCapitalize="sentences"
-        maxLength={120}
-      />
+      <View style={{ gap: 8 }}>
+        <TextField icon="note-text-outline" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" autoCapitalize="sentences" maxLength={200} />
+        <TextField icon="alert-outline" value={allergyNote} onChangeText={setAllergyNote} placeholder="Allergy, if any" autoCapitalize="sentences" maxLength={120} />
+      </View>
 
       {addons.length > 0 ? (
         <View style={{ gap: 8 }}>
-          <Txt size={13} weight={600}>
-            Goes well with
-          </Txt>
-          <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <Label>Goes well with</Label>
+          <ChipRow edge={20}>
             {addons.map((addon) => {
               const added = addedAddons.includes(addon.id);
               return (
-                <View
+                <Chip
                   key={addon.id}
-                  style={{ width: 150, gap: 6, padding: 10, borderRadius: t.radius.control, backgroundColor: t.c.background }}
-                >
-                  <Txt size={13} weight={600} numberOfLines={1}>
-                    {addon.name}
-                  </Txt>
-                  <Txt size={12} color="textSecondary" tabular>
-                    {prices.show ? money(addon.price) : ''}
-                  </Txt>
-                  <Button
-                    title={added ? 'Added' : '+ Add'}
-                    icon={added ? 'check' : undefined}
-                    variant="secondary"
-                    disabled={added}
-                    onPress={() => {
-                      useDraft.getState().addLine(lineFor(addon));
-                      setAddedAddons((ids) => [...ids, addon.id]);
-                    }}
-                  />
-                </View>
+                  label={addon.name}
+                  note={added ? 'Added' : prices.show ? money(addon.price) : undefined}
+                  after={added ? 'check' : 'plus'}
+                  disabled={added}
+                  onPress={() => {
+                    useDraft.getState().addLine(lineFor(addon));
+                    setAddedAddons((ids) => [...ids, addon.id]);
+                  }}
+                />
               );
             })}
-          </ScrollView>
+          </ChipRow>
         </View>
       ) : null}
     </BottomSheet>
+  );
+}
+
+// One portion of the dish: Half ₹220.
+function Size({ label, price, selected, onPress }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityLabel={price ? `${label}, ${price}` : label}
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      style={({ pressed }) => ({
+        flexGrow: 1,
+        flexBasis: 120,
+        minHeight: 64,
+        justifyContent: 'center',
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        borderRadius: t.radius.button,
+        borderWidth: 2.5,
+        borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
+        backgroundColor: selected ? t.c.card : pressed ? t.c.fill2 : t.c.fill,
+      })}
+    >
+      <H>{label}</H>
+      {price ? <Small tabular>{price}</Small> : null}
+    </Pressable>
+  );
+}
+
+// One add-on: a tick box, or a round mark when only one of the group can be chosen.
+function Option({ label, price, one, selected, onPress }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={one ? 'radio' : 'checkbox'}
+      accessibilityLabel={price ? `${label}, ${price}` : label}
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
+    >
+      <Box checked={selected} round={one} />
+      <Txt size={17} weight={500} style={{ flex: 1 }}>
+        {label}
+      </Txt>
+      {price ? (
+        <Txt color="textSecondary" tabular>
+          {price}
+        </Txt>
+      ) : null}
+    </Pressable>
   );
 }
