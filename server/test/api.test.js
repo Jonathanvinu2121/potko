@@ -145,6 +145,15 @@ test('discounts: within the limit at once, above it only with an approved reques
   assert.equal((await maya.try('discount.apply', { orderId: order.id, type: 'amount', value: 100, reason: 'Birthday' })).error, 'above_limit');
   assert.equal((await neha.try('discount.apply', { orderId: order.id, type: 'pct', value: 15, reason: 'Birthday' })).error, 'above_limit');
 
+  // The sheet shows the bill with a discount before it is given; the preview changes nothing.
+  const preview = await maya.send('discount.preview', { orderId: order.id, type: 'amount', value: 100 });
+  assert.equal(preview.total, 452);
+  assert.equal(preview.discount_amount, 100);
+  assert.equal(preview.subtotal, 530);
+  assert.ok(preview.pct > preview.limit);
+  assert.equal((await maya.try('discount.preview', { orderId: order.id, type: 'amount', value: 9999 })).error, 'bad_discount');
+  assert.equal((await amit.try('discount.preview', { orderId: order.id, type: 'pct', value: 5 })).error, 'forbidden');
+  assert.equal((await manager.get(`/orders/${order.id}`)).data.order.discount_amount, 15.9);
   const request = await maya.send('approval.request', { type: 'discount', orderId: order.id, payload: { type: 'amount', value: 100, reason: 'Birthday' } });
   assert.equal(request.payload.total_after, 452); // (530 - 100) + 5% = 451.50
   assert.equal(request.payload.subtotal, 530); // the items total the discount comes off, shown to the manager
@@ -378,6 +387,39 @@ test('five wrong PINs lock the PIN; the right one does not work until the lock e
   // Another approver is not affected, and rejecting never needs a PIN.
   const rejected = await manager.send('approval.decide', { approvalId: request.id, approve: false, reason: 'Already eaten' });
   assert.equal(rejected.status, 'rejected');
+  await maya.send('payment.add', { orderId: order.id, method: 'cash', close: true });
+});
+
+test('a cancel can take off part of a dish; the rest stays, the part becomes a cancelled line', async () => {
+  const order = await servedOrder(maya, 'T9', [{ menuItemId: item('STR01').id, qty: 3 }]);
+  const line = order.items[0];
+  assert.equal((await maya.try('approval.request', { type: 'cancel', orderId: order.id, itemId: line.id, payload: { reason: 'Too much', qty: 4 } })).error, 'bad_qty');
+  assert.equal((await maya.try('approval.request', { type: 'cancel', orderId: order.id, itemId: line.id, payload: { reason: 'Too much', qty: 0 } })).error, 'bad_qty');
+  // The sheet shows the bill after the cancel before it is asked for; it changes nothing.
+  const preview = await maya.send('approval.preview', { orderId: order.id, itemId: line.id, qty: 2 });
+  assert.equal((await maya.try('approval.preview', { orderId: order.id, itemId: line.id, qty: 5 })).error, 'bad_qty');
+  assert.equal((await amit.try('approval.preview', { orderId: order.id, itemId: line.id, qty: 1 })).error, 'not_your_order');
+  const request = await maya.send('approval.request', { type: 'cancel', orderId: order.id, itemId: line.id, payload: { reason: 'Too much', qty: 2 } });
+  assert.deepEqual(preview, { amount: request.payload.amount, total_before: request.payload.total_before, total_after: request.payload.total_after });
+  assert.equal(request.type, 'void'); // it was served
+  assert.equal(request.payload.qty, 2);
+  assert.equal(request.payload.of, 3);
+  assert.equal(request.payload.amount, Math.round(2 * line.unit_price * 100) / 100);
+  assert.ok(request.payload.total_after < request.payload.total_before && request.payload.total_after > 0);
+  await manager.send('approval.decide', { approvalId: request.id, approve: true, pin: PIN });
+  const after = (await manager.get(`/orders/${order.id}`)).data.order;
+  const kept = after.items.find((i) => i.id === line.id);
+  const gone = after.items.filter((i) => i.status === 'cancelled');
+  assert.equal(kept.qty, 1);
+  assert.equal(kept.status, 'delivered');
+  assert.equal(gone.length, 1);
+  assert.equal(gone[0].qty, 2);
+  assert.equal(gone[0].name_snapshot, line.name_snapshot);
+  assert.equal(after.total, request.payload.total_after);
+  // With no qty the request is for all of what is left, as before.
+  const rest = await maya.send('approval.request', { type: 'cancel', orderId: order.id, itemId: line.id, payload: { reason: 'Left' } });
+  assert.equal(rest.payload.qty, 1);
+  await manager.send('approval.decide', { approvalId: rest.id, approve: false, reason: 'Eaten' });
   await maya.send('payment.add', { orderId: order.id, method: 'cash', close: true });
 });
 

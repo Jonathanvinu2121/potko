@@ -72,6 +72,23 @@ async function lockForBilling(client, user, orderId, { paidToo = false } = {}) {
 
 // discount.apply { orderId, type, value, reason } — within the person's own limit it applies at once.
 // A value of 0 takes the discount off.
+// discount.preview { orderId, type, value } — the bill with this discount, shown while it is being
+// chosen: { subtotal, discount_amount, service_charge, taxable, tax_total, tax_lines, round_off,
+// total, pct, limit }. pct is the discount as a share of the items; limit is the most this person
+// may give without a manager. Changes nothing.
+ws.on('discount.preview', async (user, payload) => {
+  if (!can(user, 'bills.view')) throw new AppError(403, 'forbidden', 'Only staff who take payments see bills');
+  const discount = readDiscount(payload);
+  const order = await getOrder(db, user.restaurantId, Number(payload.orderId));
+  if (!order) throw new AppError(404, 'no_order', 'This order is no longer open');
+  const counter = user.role !== 'waiter' && can(user, 'payments.collect');
+  if (order.waiter_id !== user.id && !counter && !can(user, 'orders.manage')) throw new AppError(403, 'not_your_order', 'This order belongs to another waiter');
+  if (discount.type === 'amount' && discount.value > order.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
+  const bill = billFor({ ...order, discount_type: discount.type, discount_value: discount.value }, await restaurantSettings(db, user.restaurantId));
+  const { subtotal, discount_amount, service_charge, taxable, tax_total, tax_lines, round_off, total } = bill;
+  return { subtotal, discount_amount, service_charge, taxable, tax_total, tax_lines, round_off, total, pct: discountPct(discount.type, discount.value, order.subtotal), limit: user.discountLimit };
+});
+
 ws.on('discount.apply', async (user, payload) => {
   const discount = readDiscount(payload);
   const reason = text(payload.reason, 200);
@@ -105,10 +122,33 @@ ws.on('discount.apply', async (user, payload) => {
   return order;
 });
 
+// What taking qty of a dish off an order does to its bill: what the dish comes to, and the bill's
+// total before and after.
+function withoutPart(order, item, qty, settings) {
+  const rest = order.items.flatMap((i) => (i.id !== item.id ? [i] : qty < i.qty ? [{ ...i, qty: i.qty - qty }] : []));
+  return { amount: money(qty * item.unit_price), total_before: order.total, total_after: billFor({ ...order, items: rest }, settings).total };
+}
+
+// approval.preview { orderId, itemId, qty } — what a cancel of qty of the dish would do to the bill,
+// shown while it is being asked for: { amount, total_before, total_after }. Changes nothing. Only
+// for people who may see bills; anyone else gets no amounts.
+ws.on('approval.preview', async (user, payload) => {
+  const order = await getOrder(db, user.restaurantId, Number(payload.orderId));
+  if (!order) throw new AppError(404, 'no_order', 'This order is no longer open');
+  checkOwner(user, order.waiter_id);
+  const item = order.items.find((i) => i.id === Number(payload.itemId));
+  if (!item) throw new AppError(404, 'no_item', 'That item is not on this order');
+  const qty = payload.qty == null ? item.qty : Number(payload.qty);
+  if (!Number.isInteger(qty) || qty < 1 || qty > item.qty) throw new AppError(400, 'bad_qty', `Choose 1 to ${item.qty}`);
+  if (!can(user, 'bills.view')) return { amount: null, total_before: null, total_after: null };
+  return withoutPart(order, item, qty, await restaurantSettings(db, user.restaurantId));
+});
+
 // approval.request { type: 'discount' | 'cancel' | 'refund', orderId, itemId?, payload }
 //   discount  payload { type, value, reason }: more than the person may give alone
-//   cancel    payload { reason }: a dish the kitchen has started. If it was already served this
-//             becomes a "void", which the manager sees as its own kind of request.
+//   cancel    payload { reason, qty? }: a dish the kitchen has started; qty takes off only part of
+//             it (all of it when left out). If it was already served this becomes a "void", which
+//             the manager sees as its own kind of request.
 //   refund    payload { amount, method, reason }: money back on a paid bill
 ws.on('approval.request', async (user, payload) => {
   let type = payload.type;
@@ -153,10 +193,13 @@ ws.on('approval.request', async (user, payload) => {
       if (!['preparing', 'ready', 'delivered'].includes(item.status)) {
         throw new AppError(409, 'not_needed', 'This item can still be removed without a manager');
       }
+      // How many of the dish: all of it, unless fewer are asked for (2 of 3 Butter Naan).
+      const asked = payload.payload?.qty;
+      const qty = asked == null ? item.qty : Number(asked);
+      if (!Number.isInteger(qty) || qty < 1 || qty > item.qty) throw new AppError(400, 'bad_qty', `Choose 1 to ${item.qty}`);
       itemId = item.id;
       type = item.status === 'delivered' ? 'void' : 'cancel';
-      const without = billFor({ ...before, items: before.items.filter((i) => i.id !== item.id) }, settings);
-      details = { reason, item_status: item.status, amount: money(item.qty * item.unit_price), total_before: before.total, total_after: without.total };
+      details = { reason, item_status: item.status, qty, of: item.qty, ...withoutPart(before, item, qty, settings) };
     }
 
     const waiting = await client.query(
@@ -247,11 +290,29 @@ ws.on('approval.decide', async (user, payload) => {
       result.given = given;
     }
     if (approve && (approval.type === 'cancel' || approval.type === 'void')) {
-      await client.query(
-        `UPDATE order_items SET status = 'cancelled', updated_at = now()
-          WHERE id = $1 AND status IN ('preparing', 'ready', 'delivered')`,
-        [approval.order_item_id]
-      );
+      const item = before.items.find((i) => i.id === approval.order_item_id);
+      const part = Number(approval.payload.qty);
+      if (item && part > 0 && part < item.qty && ['preparing', 'ready', 'delivered'].includes(item.status)) {
+        // Part of the dish: the rest stays on the order as it was, and the part taken off becomes a
+        // cancelled line of its own, so the order still shows what was cancelled.
+        await client.query('UPDATE order_items SET qty = qty - $2, updated_at = now() WHERE id = $1', [item.id, part]);
+        await client.query(
+          `INSERT INTO order_items (order_id, menu_item_id, name_snapshot, veg, size, qty, unit_price, customisations, note, allergy_note,
+                                    status, tax_rate, tax_mode, addons, terminal_id, terminal_ids, kot_id, started_at, ready_at, delivered_at,
+                                    ready_by, delivered_by, created_at)
+           SELECT order_id, menu_item_id, name_snapshot, veg, size, $2, unit_price, customisations, note, allergy_note,
+                  'cancelled', tax_rate, tax_mode, addons, terminal_id, terminal_ids, kot_id, started_at, ready_at, delivered_at,
+                  ready_by, delivered_by, created_at
+             FROM order_items WHERE id = $1`,
+          [item.id, part]
+        );
+      } else {
+        await client.query(
+          `UPDATE order_items SET status = 'cancelled', updated_at = now()
+            WHERE id = $1 AND status IN ('preparing', 'ready', 'delivered')`,
+          [approval.order_item_id]
+        );
+      }
     }
     if (approve && approval.type === 'refund') {
       await insertRefund(client, user, before, approval.payload, approval.id);
