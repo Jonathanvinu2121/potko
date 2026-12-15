@@ -21,9 +21,11 @@ function Rise({ children, style }) {
 //   footer    stays fixed under the scrolling content (the sheet's main button)
 //   flush     the content reaches both edges of the sheet (rows)
 //   wide      room for two columns on a tablet
+//   divided   a line under the title (a sheet whose content scrolls under it)
+//   docked    the footer sits on a white bar with a line above it
 // When the keyboard opens the whole sheet moves up to sit on top of it, gets shorter if it has
 // to, and scrolls the field being typed in into view.
-export function BottomSheet({ visible, onClose, title, subtitle, footer, flush, wide, children }) {
+export function BottomSheet({ visible, onClose, title, subtitle, footer, flush, wide, divided, docked, children }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -64,28 +66,36 @@ export function BottomSheet({ visible, onClose, title, subtitle, footer, flush, 
             backgroundColor: t.c.card,
             borderTopLeftRadius: t.radius.sheet,
             borderTopRightRadius: t.radius.sheet,
-            paddingBottom: keyboardTop == null ? insets.bottom + 24 : 16,
+            paddingBottom: keyboardTop == null ? insets.bottom + (docked ? 18 : 24) : 16,
+            boxShadow: t.name === 'light' ? '0px -12px 40px rgba(24, 24, 27, 0.18)' : undefined,
           }}
         >
           <Surface.Provider value="card">
-              <View {...swipe.panHandlers} style={{ paddingTop: 10, paddingBottom: title ? 10 : 4, paddingHorizontal: 20, gap: 14 }}>
-                <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: t.name === 'contrast' ? t.c.ink : t.c.fill2 }} />
+              <View {...swipe.panHandlers} style={{ paddingTop: 12, paddingBottom: title ? (divided ? 12 : 22) : 8, paddingHorizontal: 20, gap: divided ? 8 : 22 }}>
+                <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: t.name === 'contrast' ? t.c.ink : t.c.chair }} />
                 {title ? (
                   <View style={{ gap: 4 }}>
                     {typeof title === 'string' ? <Title accessibilityRole="header">{title}</Title> : title}
-                    {subtitle ? <Txt color="textSecondary">{subtitle}</Txt> : null}
+                    {subtitle ? (
+                      <Txt size={13} weight={500} color="textSecondary">
+                        {subtitle}
+                      </Txt>
+                    ) : null}
                   </View>
                 ) : null}
               </View>
+              {divided && title ? <View style={{ height: 1, backgroundColor: t.c.line }} /> : null}
               <ScrollView
                 {...keepVisible}
                 keyboardShouldPersistTaps="handled"
                 style={{ flexGrow: 0 }}
-                contentContainerStyle={{ paddingHorizontal: flush ? 0 : 20, paddingBottom: 4, gap: t.d.gap }}
+                contentContainerStyle={{ paddingHorizontal: flush ? 0 : 20, paddingTop: divided ? 14 : 0, paddingBottom: docked ? 16 : 4, gap: t.d.gap }}
               >
                 {children}
               </ScrollView>
-              {footer ? <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>{footer}</View> : null}
+              {footer ? (
+              <View style={[{ paddingHorizontal: 20, paddingTop: docked ? 12 : 16 }, docked ? [{ borderTopWidth: 1, borderTopColor: t.c.line }, t.name === 'light' ? { boxShadow: '0px -6px 16px rgba(24, 24, 27, 0.05)' } : null] : null]}>{footer}</View>
+            ) : null}
           </Surface.Provider>
         </Rise>
       </KeyboardAvoidingView>

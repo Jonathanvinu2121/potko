@@ -1,0 +1,258 @@
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { useTheme } from '../theme';
+import { useAuth } from '../store/auth';
+import { send } from '../lib/ws';
+import { toast } from '../store/toast';
+import { money } from '../lib/format';
+import { BottomSheet } from './BottomSheet';
+import { Txt, Title } from './Txt';
+import { Glyph } from './Glyph';
+import { Chip } from './Chip';
+import { Button } from './Button';
+import { Tabs } from './Lists';
+import { Pick, MoneyField } from './Kit';
+import { Dash } from './Card';
+import { NoteField } from './ItemSheet';
+
+const num = (text) => Number(String(text).replace(/[^0-9.]/g, '')) || 0;
+const round2 = (n) => Math.round(n * 100) / 100;
+const pctText = (n) => `${Number(Number(n).toFixed(1))}%`;
+
+// The taxes as one line: CGST 2.5% and SGST 2.5% read as GST 5%; several rates read as GST.
+export function taxLabel(lines = []) {
+  if (lines.length === 0) return 'Tax';
+  if (!lines.every((l) => /^[CSI]?GST\b/.test(l.label))) return lines.length === 1 ? lines[0].label : 'Tax';
+  const rates = [...new Set(lines.filter((l) => !/^SGST/.test(l.label)).map((l) => (/^CGST/.test(l.label) ? l.rate * 2 : l.rate)))];
+  return rates.length === 1 ? `GST ${pctText(rates[0])}` : 'GST';
+}
+
+// One line of the sheet's sum: words at the left, the amount at the right.
+function Sum({ label, value, tone = 'textSecondary', strong }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+      <Txt size={13} weight={strong ? 600 : 500} color={tone} style={{ flexShrink: 1 }}>
+        {label}
+      </Txt>
+      <Txt size={13} weight={strong ? 600 : 500} color={tone} tabular>
+        {value}
+      </Txt>
+    </View>
+  );
+}
+
+// Whether the discount needs a manager: a peach pill with a lock, or a green one with a tick.
+function Limit({ over }) {
+  const t = useTheme();
+  const ink = over ? 'orangeInk' : 'successText';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 26, paddingHorizontal: 10, borderRadius: t.radius.pill, backgroundColor: over ? t.c.primaryTint : t.c.successTint }}>
+      <Glyph name={over ? 'lock' : 'check'} size={12} color={ink} stroke={2.4} />
+      <Txt size={12} weight={600} color={ink}>
+        {over ? 'Needs approval' : 'Within limit'}
+      </Txt>
+    </View>
+  );
+}
+
+// The discount sheet: a percentage or a fixed amount, a reason, and what the bill comes to with it
+// (worked out by the server, tax included). Within the person's own limit it is applied at once and
+// the bill goes on; above it, it goes to a manager and the bill waits for the answer.
+//   onApplied  after a discount within the limit is applied (the bill moves on to payment)
+//   next       the words on that button: Proceed to payment, or Apply discount
+export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proceed to payment' }) {
+  const t = useTheme();
+  const settings = useAuth((s) => s.restaurant?.settings);
+  const ownLimit = useAuth((s) => s.user?.discount_limit ?? 0);
+  const [type, setType] = useState('pct');
+  const [value, setValue] = useState('');
+  const [reason, setReason] = useState(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(null);
+  const [preview, setPreview] = useState(null); // the bill with this discount: { key, total, tax_lines, … }
+  const [failed, setFailed] = useState(false);
+
+  // Each time it opens: the discount already on the bill, no reason yet.
+  useEffect(() => {
+    if (!visible) return;
+    setType(order.discount_type === 'amount' && order.discount_value > 0 ? 'amount' : 'pct');
+    setValue(order.discount_value > 0 ? String(order.discount_value) : '');
+    setReason(null);
+    setNote('');
+    setBusy(null);
+    setPreview(null);
+    setFailed(false);
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const v = num(value);
+  const subtotal = Number(order?.subtotal) || 0;
+  const amount = type === 'pct' ? round2((subtotal * v) / 100) : v;
+  const pct = type === 'pct' ? v : subtotal > 0 ? round2((v / subtotal) * 100) : 0;
+  const tooMuch = type === 'pct' ? v > 100 : v > subtotal;
+  const key = `${type}:${v}`;
+
+  useEffect(() => {
+    if (!visible || !order || tooMuch) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      send('discount.preview', { orderId: order.id, type, value: v })
+        .then((p) => live && p && (setPreview({ ...p, key }), setFailed(false)))
+        .catch(() => live && setFailed(true));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [visible, key, order?.id, order?.total]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!order) return null;
+  const exact = preview && preview.key === key ? preview : null;
+  const limit = exact?.limit ?? ownLimit;
+  const over = pct > limit;
+  const why = [reason, note.trim()].filter(Boolean).join(' — ');
+  const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
+  const presets = settings?.discount_presets ?? [5, 10, 15, 20, 25];
+  const reasons = settings?.discount_reasons ?? ['Regular customer', 'Other'];
+
+  const apply = async () => {
+    setBusy('apply');
+    try {
+      if (over) {
+        await send('approval.request', { type: 'discount', orderId: order.id, payload: { type, value: v, reason: why } });
+        toast('Discount request sent to the manager', { icon: 'shield-account-outline', duration: 4000 });
+        onClose();
+      } else {
+        await send('discount.apply', { orderId: order.id, type, value: v, reason: why });
+        toast(`Discount of ${money(amount)} applied`, { tone: 'success' });
+        onClose();
+        onApplied?.();
+      }
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    setBusy('remove');
+    try {
+      await send('discount.apply', { orderId: order.id, type: 'pct', value: 0 });
+      toast('Discount removed', { tone: 'success' });
+      onClose();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const ready = v > 0 && !tooMuch && !!why;
+  return (
+    <BottomSheet
+      visible={visible}
+      divided
+      onClose={busy ? () => {} : onClose}
+      title={
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Title accessibilityRole="header">Apply discount</Title>
+            {limit >= 100 ? (
+              <Txt size={13} weight={500} color="textSecondary">
+                No approval needed
+              </Txt>
+            ) : (
+              <Txt size={13} weight={500} color="textSecondary">
+                Max without approval:{' '}
+                <Txt size={13} weight={600} tabular>
+                  {`${pctText(limit)} · ${money(round2((subtotal * limit) / 100))}`}
+                </Txt>
+              </Txt>
+            )}
+          </View>
+          <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
+            <Txt size={12} weight={500} color="textSecondary">
+              Bill amount
+            </Txt>
+            <Txt size={22} weight={600} tabular>
+              {money(order.total)}
+            </Txt>
+          </View>
+        </View>
+      }
+      footer={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Cancel" variant="secondary" disabled={!!busy} onPress={onClose} style={{ paddingHorizontal: 20 }} />
+          {over ? (
+            <Button title="Send request" icon="send" loading={busy === 'apply'} disabled={!ready || busy === 'remove'} onPress={apply} style={{ flex: 1 }} />
+          ) : (
+            <Button title={next} after={next === 'Proceed to payment' ? 'arrow-right' : undefined} loading={busy === 'apply'} disabled={!ready || busy === 'remove'} onPress={apply} style={{ flex: 1 }} />
+          )}
+        </View>
+      }
+    >
+      <Tabs
+        low
+        choice
+        options={[
+          { value: 'pct', label: 'Percentage' },
+          { value: 'amount', label: 'Fixed amount' },
+        ]}
+        value={type}
+        onChange={(kind) => {
+          setType(kind);
+          setValue('');
+        }}
+      />
+
+      {type === 'pct' ? (
+        <View accessibilityRole="radiogroup" accessibilityLabel="Discount" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {presets.map((p) => (
+            <Pick key={p} pill label={pctText(p)} selected={v === p} onPress={() => setValue(v === p ? '' : String(p))} />
+          ))}
+        </View>
+      ) : (
+        <View style={{ gap: 6 }}>
+          <MoneyField label="Discount amount" placeholder="Discount amount" value={value} onChangeText={setValue} error={tooMuch} />
+          {tooMuch ? (
+            <Txt size={12} weight={500} color="errorText">
+              The discount cannot be more than the items total ({money(subtotal)}).
+            </Txt>
+          ) : null}
+        </View>
+      )}
+
+      <View style={{ gap: 8 }}>
+        <Txt size={15} weight={600}>
+          Reason
+        </Txt>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Reason" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {reasons.map((r) => (
+            <Chip key={r} label={r} low selected={reason === r} onPress={() => setReason(reason === r ? null : r)} />
+          ))}
+        </View>
+      </View>
+
+      <NoteField icon="note" value={note} onChangeText={setNote} placeholder="Add a note (optional)" label="Note" maxLength={120} low />
+
+      <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
+        <Sum label="Items total" value={money(subtotal)} />
+        {v > 0 && !tooMuch ? <Sum label={`Discount ${pctText(pct)}`} value={`−${money(exact?.discount_amount ?? amount)}`} tone="link" strong /> : null}
+        {exact?.service_charge > 0 ? <Sum label="Service charge" value={`+${money(exact.service_charge)}`} /> : null}
+        {exact?.tax_total > 0 ? <Sum label={taxLabel(exact.tax_lines)} value={`+${money(exact.tax_total)}`} /> : null}
+        <Dash style={{ marginVertical: 4 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {v > 0 && !tooMuch ? <Limit over={over} /> : null}
+          <Txt size={13} weight={500} color="textSecondary" style={{ flex: 1, textAlign: 'right' }}>
+            {failed && !exact ? 'New items total' : 'New total'}
+          </Txt>
+          <Txt size={18} weight={600} tabular color={exact || failed ? 'text' : 'textSecondary'} accessibilityLabel={exact || failed ? undefined : 'Working out the new total'}>
+            {exact ? money(exact.total) : failed ? money(Math.max(0, subtotal - amount)) : '…'}
+          </Txt>
+        </View>
+      </View>
+
+      {order.discount_amount > 0 ? <Button title="Remove discount" variant="link" danger disabled={!!busy} loading={busy === 'remove'} onPress={remove} style={{ alignSelf: 'center' }} /> : null}
+    </BottomSheet>
+  );
+}

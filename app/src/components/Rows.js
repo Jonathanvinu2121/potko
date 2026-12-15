@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
+import { Mark } from './Glyph';
 
 // One row: something at the left, a name with one or two lines under it, something at the right.
 //   left     an icon tile, a table number, a photo
@@ -65,11 +66,16 @@ export function ListRow({ left, title, sub, sub2, right, onPress, onLongPress, c
 //   icon  a name        link  { title, onPress, label, icon }: "View All →"
 //   badge  a number beside the words        text  a line that explains it
 export function Head({ title, icon, badge, right, link, text, style }) {
+  const t = useTheme();
   return (
-    <View style={[{ paddingHorizontal: 4 }, style]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 }}>
-        {icon ? <Icon name={icon} size={22} color="accent" /> : null}
-        <Txt size={17} weight={700} accessibilityRole="header" style={badge ? { flexShrink: 1 } : { flex: 1 }}>
+    <View style={style}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30 }}>
+        {icon ? (
+          <View style={{ width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }}>
+            <Mark name={icon} size={17} color="primary" />
+          </View>
+        ) : null}
+        <Txt size={15} weight={600} accessibilityRole="header" style={badge ? { flexShrink: 1 } : { flex: 1 }}>
           {title}
         </Txt>
         {badge ? (
@@ -85,13 +91,19 @@ export function Head({ title, icon, badge, right, link, text, style }) {
             accessibilityLabel={link.label ?? link.title}
             style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginVertical: -6, marginRight: -4, paddingHorizontal: 4, opacity: pressed ? 0.6 : 1 })}
           >
-            <Txt size={15} weight={600} color="orangeInk">
+            <Txt size={14} weight={600} color="link">
               {link.title}
             </Txt>
-            {link.icon === null ? null : <Icon name={link.icon ?? 'arrow-right'} size={20} color="accent" />}
+            {link.icon === null ? null : <Mark name={link.icon ?? 'arrow-right'} size={16} color="link" />}
           </Pressable>
         ) : null}
-        {typeof right === 'string' ? <Small>{right}</Small> : right}
+        {typeof right === 'string' ? (
+          <Txt size={13} weight={500} color="textSecondary">
+            {right}
+          </Txt>
+        ) : (
+          right
+        )}
       </View>
       {text ? <Small>{text}</Small> : null}
     </View>
@@ -171,10 +183,10 @@ export function StateWord({ tone = 'neutral', children, style, icon }) {
 // How many: a round orange number ("2" beside a dish that is in the order). quiet: grey.
 export function Count({ value, quiet, small }) {
   const t = useTheme();
-  const h = small ? 24 : 30;
+  const h = small ? 20 : 26;
   return (
-    <View style={[{ minWidth: h, height: h, paddingHorizontal: small ? 6 : 8, borderRadius: h / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? t.c.fill2 : t.c.primary }, t.outline]}>
-      <Txt size={15} weight={700} color={quiet ? 'text' : 'onPrimary'} tabular allowFontScaling={false}>
+    <View style={[{ minWidth: h, height: h, paddingHorizontal: small ? 5 : 8, borderRadius: h / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: quiet ? t.c.fill2 : t.c.primary }, small ? { borderWidth: 2, borderColor: t.c.card } : null, t.outline]}>
+      <Txt size={small ? 11 : 13} weight={600} color={quiet ? 'text' : 'onPrimary'} tabular allowFontScaling={false}>
         {value}
       </Txt>
     </View>

@@ -3,12 +3,11 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts } from '@expo-google-fonts/inter/useFonts';
-import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
-import { Inter_400Regular_Italic } from '@expo-google-fonts/inter/400Regular_Italic';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { useFonts } from '@expo-google-fonts/plus-jakarta-sans/useFonts';
+import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import { PlusJakartaSans_400Regular_Italic } from '@expo-google-fonts/plus-jakarta-sans/400Regular_Italic';
+import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
 import { useTheme } from '../src/theme';
 import { palettes } from '../src/theme/tokens';
 import { useAuth } from '../src/store/auth';
@@ -44,11 +43,10 @@ export function ErrorBoundary({ error, retry }) {
 export default function RootLayout() {
   const t = useTheme();
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_400Regular_Italic,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_400Regular_Italic,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
   });
   const ready = useAuth((s) => s.ready);
 
@@ -56,7 +54,7 @@ export default function RootLayout() {
     useAuth.getState().restore();
   }, []);
 
-  // Wait for Inter and for the saved login to be checked, so no screen flashes in the wrong state.
+  // Wait for the font and for the saved login to be checked, so no screen flashes in the wrong state.
   if ((!fontsLoaded && !fontError) || !ready) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.background }}>

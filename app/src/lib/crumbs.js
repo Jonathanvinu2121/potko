@@ -28,11 +28,11 @@ const PLACES = {
   '/more/settings/preferences': ['Preferences', 'tune-variant'],
   '/more/settings/audit': ['Audit Log', 'clipboard-text-clock-outline'],
   '/new-order': ['New Order', 'home'],
-  '/new-order/tables': ['Tables', 'view-grid-outline'],
+  '/new-order/tables': ['Floor Plan', 'view-grid-outline'],
   '/new-order/menu': ['Menu Categories', 'view-grid-outline', 'Menu'],
   '/new-order/preview': [null, 'clipboard-check-outline'],
   '/new-order/details': [null, 'account-outline'],
-  '/given-orders': ['Given Orders', 'receipt-text-outline'],
+  '/given-orders': ['Orders', 'receipt-text-outline'],
   '/ready': ['Ready', 'check-circle-outline'],
   '/board': ['Kitchen', 'home'],
   '/dishes': ['My Dishes', 'silverware-fork-knife'],
@@ -44,6 +44,9 @@ const THROUGH = { split: 'call-split', merge: 'call-merge', transfer: 'swap-hori
 
 // The icon of a page about one thing (a table's order, a person, a category), by where it is.
 const ONE = { '/given-orders': 'receipt-text-outline', '/orders': 'receipt-text-outline', '/kitchen': 'pot-steam-outline', '/more/tables': 'view-grid-outline', '/more/kitchens': 'silverware-fork-knife', '/more/menu': 'shape-outline', '/more/staff': 'account-outline', '/more/reports/staff': 'account-outline' };
+
+// The first pages of a waiter's tabs: the floor plan stands before them.
+const FLOOR_FIRST = ['/new-order', '/given-orders', '/ready'];
 
 // Where a page is found when its address does not say it: [address, page]
 const UNDER = { '/dishes': '/board', '/kitchen': '/board', '/new-order/preview': '/new-order/menu' };
@@ -59,6 +62,8 @@ export function crumbsFor(pathname, title, home) {
     if (label && !trail.some((c) => c.href === path)) trail.push({ label: short ?? label, icon, href: path });
   };
   if (full === '/customise' && home) add(home);
+  // A waiter's three tabs open under the floor plan, the map of every table.
+  if (FLOOR_FIRST.includes(full)) add('/new-order/tables');
   const above = UNDER[full] ?? UNDER[`/${segments[0] ?? ''}`];
   if (above) {
     if (above.startsWith('/new-order/')) add('/new-order');

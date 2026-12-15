@@ -32,13 +32,13 @@ export function Group({ children, inset = 16, style, tone }) {
   );
 }
 
-// The dotted line on a receipt. (Android draws dots only on a border of all four sides, so a dotted
-// box is drawn and all but its top edge is hidden.)
+// The dashed line across a bill, between its dishes and its totals. (Android draws dashes only on a
+// border of all four sides, so a dashed box is drawn and all but its top edge is hidden.)
 export function Dash({ style }) {
   const t = useTheme();
   return (
-    <View style={[{ height: 2, overflow: 'hidden', marginVertical: 12 }, style]}>
-      <View style={{ height: 8, marginHorizontal: -3, borderWidth: 2, borderStyle: 'dotted', borderColor: t.name === 'contrast' ? t.c.ink : t.c.fill2 }} />
+    <View style={[{ height: 1, overflow: 'hidden', marginVertical: 12 }, style]}>
+      <View style={{ height: 6, marginHorizontal: -2, borderWidth: 1, borderStyle: 'dashed', borderColor: t.c.dashed }} />
     </View>
   );
 }

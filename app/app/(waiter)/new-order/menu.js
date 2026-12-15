@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { BackHandler, FlatList, Pressable, ScrollView, View } from 'react-native';
 import { Redirect, useIsFocused, useRouter } from 'expo-router';
 import { useTheme, breakpoints } from '../../../src/theme';
 import { useMenu } from '../../../src/store/menu';
@@ -9,29 +9,31 @@ import { useLive } from '../../../src/store/live';
 import { toast } from '../../../src/store/toast';
 import { money, orderLabel, plural, tableName } from '../../../src/lib/format';
 import { usePrices } from '../../../src/lib/prices';
-import { categoryIcon } from '../../../src/lib/categoryIcon';
+import { TYPE_LABEL } from '../../../src/lib/orders';
+import { categoryGlyph } from '../../../src/lib/categoryIcon';
 import { Screen, useDockSpace } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt, H, Label, Small } from '../../../src/components/Txt';
-import { Icon } from '../../../src/components/Icon';
-import { Chip } from '../../../src/components/Chip';
-import { ChipRow, SearchField } from '../../../src/components/Lists';
+import { Txt } from '../../../src/components/Txt';
+import { Glyph, Mark } from '../../../src/components/Glyph';
+import { SearchField } from '../../../src/components/Lists';
 import { Choices, SwitchRow } from '../../../src/components/Forms';
 import { BottomSheet } from '../../../src/components/BottomSheet';
 import { Picture } from '../../../src/components/Picture';
 import { Count, Head } from '../../../src/components/Rows';
 import { Button } from '../../../src/components/Button';
-import { DockBar } from '../../../src/components/DockBar';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Skeleton } from '../../../src/components/Skeleton';
 import { VegMark } from '../../../src/components/VegMark';
-import { ItemSheet } from '../../../src/components/ItemSheet';
+import { ArrowDot, CodeChip, Wash } from '../../../src/components/Kit';
+import { ItemSheet, lineFor, quickAddable } from '../../../src/components/ItemSheet';
 
 const ALL = { veg: 'all', ready: false }; // no filter
 const TOP = 'top'; // the page of the most ordered dishes, opened like a category
 
-// The menu opens on a grid of categories; a category opens the list of its dishes. Search by name
-// or Item ID, the filter and the most-ordered shortcuts work from either page.
+// The menu opens on a grid of categories; a category opens a grid of its dishes. Search by name or
+// Item ID, the filter and the most-ordered dishes work from either page. A dish's card opens it
+// (sizes, add-ons, a note); its + puts one in the order at once when there is nothing to choose,
+// and once it is in the order the + becomes an orange counter.
 export default function Menu() {
   const t = useTheme();
   const prices = usePrices();
@@ -44,13 +46,12 @@ export default function Menu() {
   const [filtering, setFiltering] = useState(false); // the filter's sheet is open
   const [sheetItem, setSheetItem] = useState(null);
   const [width, setWidth] = useState(0);
-  const { fontScale } = useWindowDimensions();
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // Android's back button steps out of a category first, the same as the arrow in the header.
+  // Android's back button steps out of a category first, the same as the trail in the header.
   // Only while the menu is the screen in front, so it never swallows Back on the review page.
   const focused = useIsFocused();
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function Menu() {
   }, [focused, open]);
 
   // Dine-in: if the table stops being mine (the lock ran out after 5 idle minutes),
-  // say so and go back to Tables. The dishes chosen so far are kept for when it is tapped again.
+  // say so and go back to the floor plan. The dishes chosen so far are kept for when it is tapped again.
   const userId = useAuth((s) => s.user?.id);
   const tableId = draft.table?.id;
   const liveTable = useLive((s) => s.tables.find((x) => x.id === tableId));
@@ -82,7 +83,6 @@ export default function Menu() {
     [items, filter]
   );
   const ranked = useMemo(() => shown.filter((i) => i.available).sort((a, b) => b.order_count - a.order_count), [shown]);
-  const popular = ranked.slice(0, 5);
   // "View All": every dish that has been ordered, the most ordered first.
   const ordered = useMemo(() => {
     const once = ranked.filter((i) => i.order_count > 0);
@@ -100,174 +100,247 @@ export default function Menu() {
 
   const { count, subtotal } = totals(draft.lines);
   const qtyOf = (itemId) => draft.lines.reduce((n, l) => n + (l.itemId === itemId ? l.qty : 0), 0);
+  // One more of a dish: at once when there is nothing to choose, else its sheet opens.
+  const addOne = (item) => {
+    if (!quickAddable(item) || item.sizes?.length > 0) return setSheetItem(item);
+    useDraft.getState().addLine(lineFor(item));
+  };
+  // One fewer: from the dish's last line in the order.
+  const removeOne = (item) => {
+    const state = useDraft.getState();
+    const line = [...state.lines].reverse().find((l) => l.itemId === item.id);
+    if (!line) return;
+    if (line.qty > 1) state.updateLine(line.key, { qty: line.qty - 1 });
+    else state.removeLine(line.key);
+  };
 
-  // Categories stand two across on a phone, more on a tablet; dishes are a list, in two columns on a tablet.
+  // Two across on a phone, more on a tablet.
   const wide = width >= breakpoints.tablet - 140;
   const columns = wide ? Math.max(3, Math.floor(width / 220)) : 2;
-
   const searching = query.trim().length > 0;
   const category = categories.find((c) => c.id === open);
   const filters = (filter.veg === 'all' ? 0 : 1) + (filter.ready ? 1 : 0);
-
-  // "Table 5 · 2 guests": who the order is for, under the title.
-  const who = draft.addTo?.replacesName ? `Replace ${draft.addTo.replacesName}` : draft.addTo ? `Add to ${orderLabel(draft)}` : orderLabel(draft);
-  const guests = draft.addTo ? addedTo?.guests : draft.guests;
-  const about = [who, draft.addTo?.replacesName ? orderLabel(draft) : null, draft.addTo && addedTo ? `Order #${addedTo.number}` : null, guests ? plural(guests, 'guest') : null].filter(Boolean).join(' · ');
-
   const place = open === TOP ? 'Most Ordered' : category?.name;
-  const start = draft.addTo
-    ? { label: orderLabel(draft), icon: 'receipt-text-outline', onPress: () => router.back() }
-    : { label: 'New Order', icon: 'home', href: '/new-order' };
-  const crumbs = [
-    start,
-    { label: place ? 'Menu' : 'Menu Categories', icon: 'view-grid-outline', onPress: () => setOpen(null) },
-    place ? { label: place, icon: open === TOP ? 'fire' : category.image_id ? null : categoryIcon(place) } : null,
-  ].filter(Boolean);
+  const popular = (open === null || open === TOP ? ranked : ranked.filter((i) => i.category_id === open)).slice(0, 5);
 
-  // The names stand beside their tiles; where a long word would not fit there, below them.
-  const card = width ? (width - 8 * (columns - 1)) / columns : 0;
-  const longest = Math.max(0, ...categories.flatMap((c) => String(c.name).split(/\s+/)).map((word) => word.length));
-  const tight = card < 172; // a narrow phone: everything in the card moves closer
-  const beside = card - (tight ? 76 : 92) >= longest * t.text(15).fontSize * 0.56 * Math.min(fontScale, 1.6);
+  // The trail: how the order started, who it is for, and where in the menu this is. Inside a
+  // category the order's own step leads back to the categories (Dine-in › T5 › Breads).
+  const backToStart = () => (draft.type === 'dine_in' ? router.dismissTo('/new-order/tables') : router.back());
+  const crumbs = [
+    draft.addTo ? { label: 'Orders', href: '/given-orders' } : { label: TYPE_LABEL[draft.type] ?? 'New Order', href: '/new-order' },
+    { label: draft.table?.label ?? orderLabel(draft), onPress: place ? () => setOpen(null) : draft.addTo ? () => router.back() : backToStart },
+    { label: place ?? 'Menu' },
+  ];
+  const title = place ?? (draft.addTo?.replacesName ? `Replace ${draft.addTo.replacesName}` : draft.addTo ? 'Add Items' : 'New Order');
+  const about = draft.addTo && !place ? [addedTo ? `Order #${addedTo.number}` : null, orderLabel(draft), addedTo?.guests ? plural(addedTo.guests, 'guest') : null].filter(Boolean).join(' · ') : null;
 
   // The menu's first page: one card per category, exactly as the manager or admin set them up.
   const grid = filters ? categories.filter((c) => shown.some((i) => i.category_id === c.id)) : categories;
   const categoryCard = ({ item: c }) => {
     const dishes = shown.filter((i) => i.category_id === c.id);
     const inOrder = draft.lines.reduce((n, l) => n + (items.some((i) => i.id === l.itemId && i.category_id === c.id) ? l.qty : 0), 0);
-    const tile = (
-      <View>
-        <Picture imageId={c.image_id} icon={categoryIcon(c.name)} tone="primary" size={tight ? 38 : 40} radius={t.radius.small} />
-        {inOrder > 0 ? <View style={{ position: 'absolute', right: -9, top: -9 }}><Count value={inOrder} small /></View> : null}
-      </View>
-    );
-    const end = <Icon name="chevron-right" size={tight ? 18 : 20} color="textSecondary" />;
-    const words = (
-      <>
-        <Txt size={15} weight={700}>
-          {c.name}
-        </Txt>
-        <Small tabular>{plural(dishes.length, 'dish', 'dishes')}</Small>
-      </>
-    );
     return (
       <Pressable
         onPress={() => setOpen(c.id)}
         accessibilityRole="button"
         accessibilityLabel={`${c.name}, ${plural(dishes.length, 'dish', 'dishes')}${inOrder > 0 ? `, ${inOrder} in order` : ''}`}
         style={({ pressed }) => [
-          { flex: 1, maxWidth: card || `${100 / columns}%`, minHeight: 78, paddingVertical: 12, paddingLeft: beside ? (tight ? 8 : 10) : 12, paddingRight: beside ? (tight ? 6 : 8) : 12, borderRadius: t.radius.card, backgroundColor: pressed ? t.c.fill : t.c.card, transform: [{ scale: pressed ? 0.98 : 1 }] },
-          beside ? { flexDirection: 'row', alignItems: 'center', gap: tight ? 8 : 10 } : { gap: 10 },
-          t.lift,
+          { flex: 1, maxWidth: `${100 / columns}%`, minHeight: 100, justifyContent: 'space-between', gap: 2, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: t.c.card },
+          t.edge,
           t.outline,
+          pressed ? { transform: [{ scale: 0.98 }] } : null,
         ]}
       >
-        {beside ? (
-          <>
-            {tile}
-            <View style={{ flex: 1, minWidth: 0 }}>{words}</View>
-            <View style={{ marginLeft: -8, marginRight: -2 }}>{end}</View>
-          </>
-        ) : (
-          <>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              {tile}
-              {end}
-            </View>
-            <View>{words}</View>
-          </>
-        )}
+        <Wash />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View>
+            {c.image_id ? (
+              <Picture imageId={c.image_id} icon="silverware-fork-knife" tone="primary" size={36} radius={10} />
+            ) : (
+              <View style={{ width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary }}>
+                <Mark name={categoryGlyph(c.name)} size={20} color="onPrimary" />
+              </View>
+            )}
+            {inOrder > 0 ? (
+              <View style={{ position: 'absolute', right: -7, top: -7 }}>
+                <Count value={inOrder} small />
+              </View>
+            ) : null}
+          </View>
+          <ArrowDot size={32} />
+        </View>
+        <View style={{ gap: 3 }}>
+          <Txt size={14} weight={600} numberOfLines={2}>
+            {c.name}
+          </Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Txt size={13} weight={500} color="textMid" tabular>
+              {plural(dishes.length, 'dish', 'dishes')}
+            </Txt>
+            <CodeChip code={c.code ?? c.prefix} tone="peach" />
+          </View>
+        </View>
       </Pressable>
     );
   };
 
-  // One dish: a row of a white block. The whole row opens the dish.
-  const dishRow = ({ item, index }) => {
+  // The + of a dish, or once it is in the order an orange counter.
+  const adder = (item, inOrder) =>
+    inOrder > 0 ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: 12, backgroundColor: t.c.primary }}>
+        <Pressable onPress={() => removeOne(item)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`Remove one ${item.name}`} style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Glyph name="minus" size={16} color="onPrimary" stroke={2.4} />
+        </Pressable>
+        <Txt size={14} weight={600} color="onPrimary" tabular center allowFontScaling={false} style={{ minWidth: 16 }} accessibilityLabel={`${inOrder} in order`}>
+          {inOrder}
+        </Txt>
+        <Pressable onPress={() => addOne(item)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`Add one ${item.name}`} style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Glyph name="plus" size={16} color="onPrimary" stroke={2.4} />
+        </Pressable>
+      </View>
+    ) : (
+      <Pressable
+        onPress={() => addOne(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`Add one ${item.name}`}
+        style={({ pressed }) => [
+          { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : t.c.card },
+          t.edge,
+          t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.06)' } : null,
+          t.outline,
+        ]}
+      >
+        <Glyph name="plus" size={16} color="primary" />
+      </Pressable>
+    );
+
+  // One dish: its card opens it, its + adds one.
+  const dishCard = ({ item }) => {
     const inOrder = qtyOf(item.id);
-    const r = t.radius.card;
-    const first = wide || index === 0;
-    const last = wide || index === visible.length - 1;
+    const price = prices.show && !(item.open_price && !(item.price > 0));
     return (
-      <View style={wide ? { flex: 1, maxWidth: '50%' } : null}>
-        {first ? null : (
-          <View style={{ backgroundColor: t.c.card }}>
-            <View style={{ height: t.hair, marginLeft: 46, marginRight: 16, backgroundColor: t.c.line }} />
-          </View>
-        )}
+      <View style={[{ flex: 1, maxWidth: `${100 / columns}%`, minHeight: 106, paddingTop: 12, paddingBottom: 12, paddingLeft: 13, paddingRight: 12, borderRadius: 20, overflow: 'hidden' }, t.edge, inOrder > 0 ? { borderColor: t.c.primaryRing } : null, t.outline]}>
         <Pressable
           onPress={() => setSheetItem(item)}
           disabled={!item.available}
           accessibilityRole="button"
-          accessibilityLabel={`${item.name}, ${item.code}${prices.show ? `, ${money(item.price)}` : ''}${item.available ? '' : ', unavailable'}${inOrder > 0 ? `, ${inOrder} in order` : ''}`}
+          accessibilityLabel={`${item.name}, ${item.code}${price ? `, ${money(item.price)}` : ''}${item.available ? '' : ', unavailable'}${inOrder > 0 ? `, ${inOrder} in order` : ''}`}
+          accessibilityHint={item.available ? 'Opens the dish' : undefined}
           accessibilityState={{ disabled: !item.available }}
           aria-disabled={!item.available}
-          style={({ pressed }) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 14,
-            minHeight: t.d.row,
-            paddingVertical: 12,
-            paddingHorizontal: 16,
-            backgroundColor: pressed ? t.c.fill : t.c.card,
-            borderTopLeftRadius: first ? r : 0,
-            borderTopRightRadius: first ? r : 0,
-            borderBottomLeftRadius: last ? r : 0,
-            borderBottomRightRadius: last ? r : 0,
-            ...(wide ? t.outline : null),
-          })}
-        >
-          <VegMark veg={item.veg} style={item.available ? null : { opacity: 0.45 }} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <H color={item.available ? 'text' : 'hint'}>{item.name}</H>
-            {item.available ? <Small tabular>{item.code}</Small> : <Small color="error">Unavailable</Small>}
-          </View>
-          {prices.show && !(item.open_price && !(item.price > 0)) ? (
-            <H tabular color={item.available ? 'text' : 'hint'}>
+          style={({ pressed }) => ({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: pressed ? t.c.fill : inOrder > 0 ? t.c.primaryWash : t.c.card })}
+        />
+        <View style={{ pointerEvents: 'none', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, opacity: item.available ? 1 : 0.5 }}>
+          <VegMark veg={item.veg} size={18} />
+          <CodeChip code={item.code} />
+        </View>
+        <Txt size={14} weight={600} color={item.available ? 'text' : 'hint'} numberOfLines={2} style={{ marginTop: 2, pointerEvents: 'none' }}>
+          {item.name}
+        </Txt>
+        <View style={{ flex: 1, minHeight: 4, pointerEvents: 'none' }} />
+        <View style={{ pointerEvents: 'box-none', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 44 }}>
+          {!item.available ? (
+            <Txt size={13} weight={600} color="errorText" style={{ pointerEvents: 'none' }}>
+              Unavailable
+            </Txt>
+          ) : price ? (
+            <Txt size={16} weight={600} tabular style={{ pointerEvents: 'none' }}>
               {money(item.price)}
-            </H>
-          ) : null}
-          {!item.available ? null : inOrder > 0 ? (
-            <View style={{ width: 36, alignItems: 'center' }}>
-              <Count value={inOrder} />
-            </View>
+            </Txt>
           ) : (
-            <View style={[{ width: 36, height: 36, borderRadius: 18, backgroundColor: t.c.primaryTint, alignItems: 'center', justifyContent: 'center' }, t.outline]}>
-              <Icon name="plus" size={20} color="accent" />
-            </View>
+            <View />
           )}
-        </Pressable>
+          {item.available ? adder(item, inOrder) : null}
+        </View>
       </View>
     );
   };
 
-  const shortcuts = (
-    <ChipRow>
-      {popular.map((item, index) => (
-        <Chip key={item.id} label={item.name} tone={index === 0 ? 'primary' : undefined} onPress={() => setSheetItem(item)} />
+  // The most ordered dishes, as white pills that run off the side: the pill opens the dish, its + adds one.
+  const pills = (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+      {popular.map((item) => (
+        <View key={item.id} style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 14, paddingRight: 6, borderRadius: 999, overflow: 'hidden' }, t.edge, t.outline]}>
+          <Pressable
+            onPress={() => setSheetItem(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name}${prices.show ? `, ${money(item.price)}` : ''}`}
+            style={({ pressed }) => ({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: pressed ? t.c.fill : t.c.card })}
+          />
+          <View style={{ pointerEvents: 'none' }}>
+            <Txt size={13} weight={600} numberOfLines={1}>
+              {item.name}
+            </Txt>
+            {prices.show && !item.open_price ? (
+              <Txt size={12} weight={500} color="textSecondary" tabular>
+                {money(item.price)}
+              </Txt>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => addOne(item)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Add one ${item.name}`}
+            style={({ pressed }) => ({ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.primarySoft : t.c.primaryTint })}
+          >
+            <Glyph name="plus" size={14} color="primary" />
+          </Pressable>
+        </View>
       ))}
-    </ChipRow>
+    </ScrollView>
   );
 
-  // What stands above the list and scrolls away with it.
-  const top =
-    open === null && !searching ? (
-      <View style={{ gap: 10, paddingBottom: 8 }}>
-        {popular.length > 0 ? (
-          <>
-            <Head title="Most Ordered" icon="fire" link={{ title: 'View All', label: 'View all of the most ordered dishes', onPress: () => setOpen(TOP) }} style={{ paddingTop: 8 }} />
-            {shortcuts}
-          </>
-        ) : null}
-        {grid.length > 0 ? <Head title="Menu Categories" icon="layers-triple-outline" style={{ paddingTop: 12 }} /> : null}
-      </View>
-    ) : searching ? (
-      <Label tabular style={{ paddingHorizontal: 4, paddingTop: 10, paddingBottom: 8 }}>
-        {visible.length} {visible.length === 1 ? 'match' : 'matches'}
-        {filters ? ' with the filter' : ''}
-      </Label>
-    ) : (
-      <View style={{ paddingTop: 4, paddingBottom: 10 }}>{open === TOP ? null : shortcuts}</View>
-    );
+  // What stands above the cards and scrolls away with them.
+  const dishes = open === TOP ? ordered : open === null ? [] : shown.filter((i) => i.category_id === open);
+  const top = (
+    <View style={{ paddingBottom: open === null && !searching ? 4 : 2 }}>
+      <Txt size={24} weight={600} accessibilityRole="header">
+        {title}
+      </Txt>
+      {place ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+          <Txt size={13} weight={500} color="textSecondary" tabular>
+            {plural(dishes.length, 'dish', 'dishes')}
+          </Txt>
+          {category ? <CodeChip code={category.code ?? category.prefix} tone="peach" /> : null}
+        </View>
+      ) : about ? (
+        <Txt size={13} weight={500} color="textSecondary" style={{ marginTop: 2 }}>
+          {about}
+        </Txt>
+      ) : null}
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        placeholder={category ? `Search in ${category.name}` : 'Search dish name or Item ID'}
+        short={category ? 'Search' : 'Search dish or Item ID'}
+        label="Search menu"
+        filter={{ on: filters, onPress: () => setFiltering(true) }}
+        style={{ marginTop: 14 }}
+      />
+      {searching ? (
+        <Txt size={13} weight={600} color="textSecondary" tabular style={{ marginTop: 14 }}>
+          {visible.length} {visible.length === 1 ? 'match' : 'matches'}
+          {filters ? ' with the filter' : ''}
+        </Txt>
+      ) : (
+        <>
+          {open !== TOP && popular.length > 0 ? (
+            <View style={{ marginTop: 14, gap: 8 }}>
+              <Head
+                title={open === null ? 'Most Ordered' : 'Most ordered'}
+                icon="flame"
+                link={open === null ? { title: 'View All', label: 'View all of the most ordered dishes', onPress: () => setOpen(TOP) } : undefined}
+              />
+              {pills}
+            </View>
+          ) : null}
+          {open === null && grid.length > 0 ? <Head title="Menu Categories" icon="grid" right={plural(grid.length, 'category', 'categories')} style={{ marginTop: 13 }} /> : null}
+        </>
+      )}
+    </View>
+  );
 
   const nothing = filters ? (
     <EmptyState art="find" title="Nothing matches the filter" text={searching ? 'Try another name, or clear the filter.' : 'No dish here fits the filter.'}>
@@ -280,27 +353,42 @@ export default function Menu() {
   return (
     <Screen
       scroll={false}
-      header={<AppHeader title={(!searching && place) || 'New Order'} subtitle={about || undefined} back onBack={open !== null ? () => setOpen(null) : undefined} crumbs={crumbs} />}
+      header={<AppHeader crumbs={crumbs} />}
       footer={
-        count === 0 ? (
-          <DockBar title="No items yet" quiet>
-            <Button title="Review Order" disabled />
-          </DockBar>
-        ) : (
-          <DockBar title={plural(count, 'item')} sub={prices.show ? money(subtotal) : undefined}>
-            <Button title="Review Order" onPress={() => router.push('/new-order/preview')} />
-          </DockBar>
-        )
+        count > 0 ? (
+          <Pressable
+            onPress={() => router.push('/new-order/preview')}
+            accessibilityRole="button"
+            accessibilityLabel={`${plural(count, 'item')}${prices.show ? `, ${money(subtotal)}` : ''}. Review Order`}
+            style={({ pressed }) => [
+              { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, height: 56, paddingHorizontal: 18, borderRadius: 16, backgroundColor: pressed ? t.c.primaryPressed : t.c.primary },
+              t.name === 'light' ? { boxShadow: '0px 8px 20px rgba(24, 24, 27, 0.16)' } : null,
+              t.outline,
+            ]}
+          >
+            <Txt size={15} weight={600} color="onPrimary" tabular numberOfLines={1} style={{ flexShrink: 1 }}>
+              {prices.show ? `${plural(count, 'item')} · ${money(subtotal)}` : plural(count, 'item')}
+            </Txt>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Txt size={16} weight={600} color="onPrimary">
+                Review Order
+              </Txt>
+              <Glyph name="arrow-right" size={18} color="onPrimary" stroke={2.2} />
+            </View>
+          </Pressable>
+        ) : null
       }
     >
-      <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={{ paddingBottom: 8 }}>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search dish name or Item ID" short="Search dish or Item ID" label="Search the menu" filter={{ on: filters, onPress: () => setFiltering(true) }} />
-      </View>
-
+      <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} />
       {status === 'loading' ? (
-        <View style={{ gap: 12, paddingTop: 8 }}>
-          {[0, 1, 2, 3, 4].map((n) => (
-            <Skeleton key={n} height={76} radius={t.radius.card} />
+        <View style={{ gap: 12 }}>
+          <Skeleton height={29} width={180} radius={8} />
+          <Skeleton height={54} radius={18} />
+          {[0, 1, 2].map((n) => (
+            <View key={n} style={{ flexDirection: 'row', gap: 10 }}>
+              <Skeleton height={100} radius={20} style={{ flex: 1 }} />
+              <Skeleton height={100} radius={20} style={{ flex: 1 }} />
+            </View>
           ))}
         </View>
       ) : status === 'error' ? (
@@ -314,9 +402,10 @@ export default function Menu() {
           renderItem={categoryCard}
           key={`categories-${columns}`}
           numColumns={columns}
-          columnWrapperStyle={{ gap: 8 }}
-          gap={8}
-          extraData={[draft.lines, shown, beside]}
+          columnWrapperStyle={{ gap: 10 }}
+          gap={10}
+          extraData={[draft.lines, shown]}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={top}
           ListEmptyComponent={categories.length ? nothing : <EmptyState art="plate" title="The menu is empty" text="Ask your manager to add categories and dishes." />}
         />
@@ -324,12 +413,12 @@ export default function Menu() {
         <List
           data={visible}
           keyExtractor={(item) => String(item.id)}
-          renderItem={dishRow}
-          key={`dishes-${wide}`}
-          numColumns={wide ? 2 : 1}
-          columnWrapperStyle={wide ? { gap: 10 } : undefined}
-          gap={wide ? 10 : 0}
-          extraData={draft.lines}
+          renderItem={dishCard}
+          key={`dishes-${columns}`}
+          numColumns={columns}
+          columnWrapperStyle={{ gap: 12 }}
+          gap={12}
+          extraData={[draft.lines, prices.show]}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={top}
           ListEmptyComponent={nothing}
@@ -364,6 +453,6 @@ export default function Menu() {
 // A list that leaves room for the bar over its end.
 function List({ gap, ...props }) {
   const dock = useDockSpace();
-  // It reaches both edges of the screen, so the row of chips above it can run off the side.
+  // It reaches both edges of the screen, so the row of pills above it can run off the side.
   return <FlatList {...props} style={{ marginHorizontal: -16 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, gap, paddingHorizontal: 16, paddingBottom: dock + 12 }} />;
 }

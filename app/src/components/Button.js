@@ -1,32 +1,37 @@
 import { ActivityIndicator, Pressable, View } from 'react-native';
-import { useTheme, useSurface } from '../theme';
+import { useTheme } from '../theme';
 import { Txt, inkOf } from './Txt';
-import { Icon } from './Icon';
+import { Mark } from './Glyph';
 
-// variant: 'primary' (the one main action on a screen: orange with dark words), 'secondary',
-// 'success', 'destructive' or 'link' (words only).
+// variant: 'primary' (the one main action on a screen: saffron with white words), 'secondary' (white
+// with a fine grey edge), 'tint' (peach with orange words: Apply discount), 'success', 'destructive'
+// (solid red), 'danger' (red words on white with a red edge: Decline) or 'link' (orange words only).
 //   label    spoken name for an icon-only button (title left empty)
-//   amount   a second, lighter piece of the label: Confirm Payment  ₹861
+//   amount   what it comes to, after a dot: Send to Kitchen · ₹740
 //   spread   words at the right end, with `title` and `amount` at the left: 3 items · ₹660   Review Order →
 //   after    an icon after the words
-//   small    a lower button beside other things (Edit, Print Bill)
+//   small    a lower button beside other things (48 high: Cancel, Mark served)
+//   fine     14 px words (two buttons side by side in a page: Edit order, Apply discount)
 //   quiet    a link in grey
 //   danger   a link in red
-export function Button({ title, label, onPress, variant = 'primary', icon, after, amount, spread, small, quiet, danger, disabled, loading, style }) {
+export function Button({ title, label, onPress, variant = 'primary', icon, iconSize = 18, after, amount, spread, small, fine, quiet, danger, disabled, loading, style }) {
   const t = useTheme();
-  const surface = useSurface();
   const blocked = disabled || loading;
   const link = variant === 'link';
 
-  const looks = {
-    primary: { bg: t.c.primary, pressedBg: t.c.primaryPressed, fg: 'onPrimary' },
-    secondary: { bg: surface === 'card' ? t.c.fill : t.c.card, pressedBg: t.c.fill2, fg: 'text' },
-    success: { bg: t.c.success, pressedBg: t.c.successPressed, fg: 'onSolid' },
-    destructive: { bg: t.c.error, pressedBg: t.c.errorPressed, fg: 'onError' },
-    link: { bg: 'transparent', pressedBg: t.c.fill, fg: danger ? 'error' : quiet ? 'textSecondary' : 'text' },
-  }[variant];
+  const looks =
+    {
+      primary: { bg: t.c.primary, pressedBg: t.c.primaryPressed, fg: 'onPrimary' },
+      secondary: { bg: t.c.card, pressedBg: t.c.fill, fg: 'text', edge: t.c.cardLine },
+      tint: { bg: t.c.primaryTint, pressedBg: t.c.primaryLine, fg: 'orangeInk', edge: t.c.primaryLine },
+      success: { bg: t.c.success, pressedBg: t.c.successPressed, fg: 'onSolid' },
+      destructive: { bg: t.c.error, pressedBg: t.c.errorPressed, fg: 'onError' },
+      danger: { bg: t.c.card, pressedBg: t.c.errorTint, fg: 'errorText', edge: t.c.errorLine },
+      link: { bg: 'transparent', pressedBg: t.c.fill, fg: danger ? 'errorText' : quiet ? 'textSecondary' : 'orangeInk' },
+    }[variant] ?? { bg: t.c.primary, pressedBg: t.c.primaryPressed, fg: 'onPrimary' };
   const fg = disabled ? 'hint' : looks.fg;
-  const size = link || small ? 15 : 17;
+  const size = link || fine ? 14 : 16;
+  const words = amount ? `${title} · ${amount}` : title;
 
   return (
     <Pressable
@@ -40,15 +45,16 @@ export function Button({ title, label, onPress, variant = 'primary', icon, after
       style={({ pressed }) => [
         {
           minHeight: link ? 44 : small ? 48 : t.d.button,
-          borderRadius: link ? t.radius.small : small ? t.radius.control : t.radius.button,
+          borderRadius: link ? t.radius.small : small ? 14 : t.radius.button,
           backgroundColor: disabled && !link ? t.c.fill : pressed ? looks.pressedBg : looks.bg,
-          paddingHorizontal: link ? 8 : small ? 16 : 20,
+          borderWidth: looks.edge && !disabled ? 1 : 0,
+          borderColor: looks.edge,
+          paddingHorizontal: link ? 8 : 16,
           paddingVertical: link ? 4 : 8,
           alignItems: 'center',
           justifyContent: 'center',
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
-        variant === 'secondary' && surface !== 'card' && !disabled ? t.lift : null,
         link ? null : t.outline,
         style,
       ]}
@@ -56,17 +62,11 @@ export function Button({ title, label, onPress, variant = 'primary', icon, after
       {loading ? (
         <ActivityIndicator color={t.c[inkOf(fg)]} />
       ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: spread ? 'space-between' : 'center', gap: 10, ...(spread ? { alignSelf: 'stretch' } : null) }}>
-          {icon ? <Icon name={icon} size={20} color={fg} /> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: spread ? 'space-between' : 'center', gap: iconSize > 18 ? 12 : 10, ...(spread ? { alignSelf: 'stretch' } : null) }}>
+          {icon ? <Mark name={icon} size={iconSize} color={fg} /> : null}
           {title ? (
-            <Txt size={size} weight={600} color={fg} center={!spread} style={{ flexShrink: 1 }}>
-              {title}
-              {amount ? (
-                <Txt size={size} weight={500} color={fg} tabular>
-                  {spread ? ' ' : '  '}
-                  {amount}
-                </Txt>
-              ) : null}
+            <Txt size={size} weight={600} color={fg} center={!spread} tabular={!!amount} style={{ flexShrink: 1 }}>
+              {words}
             </Txt>
           ) : null}
           {spread ? (
@@ -74,10 +74,10 @@ export function Button({ title, label, onPress, variant = 'primary', icon, after
               <Txt size={size} weight={600} color={fg}>
                 {spread}
               </Txt>
-              {after ? <Icon name={after} size={20} color={fg} /> : null}
+              {after ? <Mark name={after} size={18} color={fg} /> : null}
             </View>
           ) : after ? (
-            <Icon name={after} size={20} color={fg} />
+            <Mark name={after} size={18} color={fg} />
           ) : null}
         </View>
       )}

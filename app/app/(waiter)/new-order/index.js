@@ -1,111 +1,129 @@
-import { useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../../src/theme';
 import { useDraft, totals } from '../../../src/store/draft';
 import { orderLabel, plural } from '../../../src/lib/format';
-import { fitSize } from '../../../src/lib/fit';
-import { TYPE_ICON } from '../../../src/lib/orders';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt, Big, Small } from '../../../src/components/Txt';
-import { Icon } from '../../../src/components/Icon';
-import { Group } from '../../../src/components/Card';
-import { ListRow, Tile } from '../../../src/components/Rows';
-import { TablePlate, BagArt, CarArt } from '../../../src/components/OrderArt';
+import { Txt } from '../../../src/components/Txt';
+import { Glyph } from '../../../src/components/Glyph';
+import { ArrowDot, IconTile, Rule } from '../../../src/components/Kit';
 
-// How will they order? One large card for a table, and two for orders that leave the house.
+const TYPE_GLYPH = { delivery: ['scooter', 'rose', 'roseTint'], takeaway: ['bag-heart', 'amber', 'warningTint'] };
+
+// How will they order? A peach card for a table, two white cards for orders that leave the house,
+// and the order that was started and not sent yet.
 export default function OrderType() {
   const t = useTheme();
   const router = useRouter();
   const draft = useDraft();
   const { count } = totals(draft.lines);
-  const [width, setWidth] = useState(0);
-  const row = width >= 640; // a tablet: the three cards stand in one row
-  const { fontScale } = useWindowDimensions();
-  const size = row || !width ? 22 : fitSize('Takeaway', (width - 12) / 2 - 40, [22, 17], (s) => t.text(s).fontSize * fontScale);
 
-  // Dine-in starts its order on the Tables screen, once a table is locked.
+  // Dine-in starts its order on the floor plan, once a table is chosen.
   const choose = (type) => {
     if (type === 'dine_in') return router.push('/new-order/tables');
     draft.start(type);
     router.push({ pathname: '/new-order/details', params: { type } });
   };
+  const press = (pressed, tint) => (pressed ? { transform: [{ scale: 0.98 }], backgroundColor: tint } : null);
 
-  const press = ({ pressed }) => ({ transform: [{ scale: pressed ? 0.98 : 1 }] });
-  const small = (type, title, text, art) => (
-    <Pressable
-      onPress={() => choose(type)}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${text}`}
-      style={(state) => [
-        { flex: 1, minHeight: 178, justifyContent: 'space-between', gap: 16, padding: 20, borderRadius: t.radius.hero, backgroundColor: state.pressed ? t.c.fill : t.c.card },
-        t.lift,
-        t.outline,
-        press(state),
-      ]}
-    >
-      {art}
-      <View>
-        <Txt size={size} weight={700}>
-          {title}
-        </Txt>
-        <Small>{text}</Small>
-      </View>
-    </Pressable>
-  );
+  const away = (type, title, text) => {
+    const [glyph, color, tone] = TYPE_GLYPH[type];
+    return (
+      <Pressable
+        onPress={() => choose(type)}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${text}`}
+        style={({ pressed }) => [
+          { flex: 1, minHeight: 136, justifyContent: 'space-between', gap: 12, padding: 16, borderRadius: 24, backgroundColor: t.c.card },
+          t.lift,
+          t.outline,
+          press(pressed, t.c.fill),
+        ]}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <IconTile glyph={glyph} glyphSize={type === 'delivery' ? 28 : 26} color={color} tone={tone} />
+          <ArrowDot />
+        </View>
+        <View style={{ gap: 3 }}>
+          <Txt size={16} weight={600}>
+            {title}
+          </Txt>
+          <Txt size={13} weight={500} color="textSecondary">
+            {text}
+          </Txt>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
-    <Screen header={<AppHeader />}>
-      <Big color="ink" style={{ paddingHorizontal: 4, paddingBottom: 20 }}>
+    <Screen narrow header={<AppHeader />} gap={15}>
+      <Txt size={24} weight={600} accessibilityRole="header" style={{ marginBottom: 6 }}>
         How will they order?
-      </Big>
+      </Txt>
 
-      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: row ? 'row' : 'column', gap: 12 }}>
-        <Pressable
-          onPress={() => choose('dine_in')}
-          accessibilityRole="button"
-          accessibilityLabel="Dine-in. Choose a table"
-          style={(state) => [
-            { minHeight: 232, justifyContent: 'flex-end', padding: 22, borderRadius: t.radius.hero, overflow: 'hidden', backgroundColor: state.pressed ? t.c.primaryPressed : t.c.primary },
-            row ? { flex: 1.4 } : null,
-            t.outline,
-            press(state),
-          ]}
-        >
-          <TablePlate style={{ position: 'absolute', right: -14, top: -14 }} />
-          <Txt size={30} weight={700} color="onPrimary">
+      <Pressable
+        onPress={() => choose('dine_in')}
+        accessibilityRole="button"
+        accessibilityLabel="Dine-in. Choose a table"
+        style={({ pressed }) => [
+          { minHeight: 120, flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 20, paddingRight: 16, paddingVertical: 12, borderRadius: 24, borderWidth: 1, borderColor: t.c.primaryLine, backgroundColor: t.c.primaryTint },
+          t.outline,
+          press(pressed, t.c.primarySoft),
+        ]}
+      >
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt size={20} weight={600}>
             Dine-in
           </Txt>
-          <Txt weight={500} color="onPrimary">
+          <Txt size={13} weight={500} color="textSecondary">
             Choose a table
           </Txt>
-        </Pressable>
-        <View style={[{ flexDirection: 'row', gap: 12 }, row ? { flex: 1.6 } : null]}>
-          {small('delivery', 'Delivery', 'Customer details', <BagArt />)}
-          {small('takeaway', 'Takeaway', 'In-car', <CarArt />)}
         </View>
+        <View style={{ width: 80, height: 80, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primarySoft }}>
+          <Glyph name="dine-in" size={48} color="primary" />
+        </View>
+        <ArrowDot />
+      </Pressable>
+
+      <View style={{ flexDirection: 'row', gap: 13 }}>
+        {away('delivery', 'Delivery', 'Customer details')}
+        {away('takeaway', 'Takeaway', 'In-car')}
       </View>
 
-      {/* An order that was started but not sent can be picked up again. */}
+      {/* An order that was started but not sent can be picked up again, at its review. */}
       {count > 0 ? (
-        <Group style={{ marginTop: 16 }}>
-          <ListRow
-            left={<Tile text={draft.table?.label} icon={draft.table ? undefined : TYPE_ICON[draft.type]} tone="primary" size={44} />}
-            title="Not sent yet"
-            sub={`${draft.addTo ? 'Adding to ' : ''}${orderLabel(draft)} · ${plural(count, 'item')}`}
-            right={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Txt weight={600} color="primary">
-                  Continue
-                </Txt>
-                <Icon name="chevron-right" size={18} color="primary" />
-              </View>
-            }
-            label={`Not sent yet. ${draft.addTo ? 'Adding to ' : ''}${orderLabel(draft)}, ${plural(count, 'item')}. Continue`}
-            onPress={() => router.push('/new-order/menu')}
-          />
-        </Group>
+        <Pressable
+          onPress={() => router.push('/new-order/preview')}
+          accessibilityRole="button"
+          accessibilityLabel={`Not sent yet. ${draft.addTo ? 'Adding to ' : ''}${orderLabel(draft)}, ${plural(count, 'item')}. Continue`}
+          style={({ pressed }) => [
+            { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 18, paddingVertical: 12, borderRadius: 22, backgroundColor: t.c.card },
+            t.lift,
+            t.outline,
+            press(pressed, t.c.fill),
+          ]}
+        >
+          {draft.table ? (
+            <IconTile text={draft.table.label} size={52} />
+          ) : (
+            <IconTile glyph={TYPE_GLYPH[draft.type]?.[0] ?? 'receipt'} color={TYPE_GLYPH[draft.type]?.[1] ?? 'primary'} tone={TYPE_GLYPH[draft.type]?.[2] ?? 'primaryTint'} size={52} />
+          )}
+          <Rule />
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Txt size={14} weight={600}>
+              Not sent yet
+            </Txt>
+            <Txt size={13} weight={500} color="textSecondary" numberOfLines={2}>
+              {`${draft.addTo ? 'Adding to ' : ''}${orderLabel(draft)} · ${plural(count, 'item')}`}
+            </Txt>
+          </View>
+          <Txt size={14} weight={600} color="orangeInk">
+            Continue
+          </Txt>
+          <ArrowDot />
+        </Pressable>
       ) : null}
     </Screen>
   );

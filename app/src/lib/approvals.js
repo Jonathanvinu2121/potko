@@ -10,7 +10,7 @@ export function approvalText(a) {
     return { line: `${what} on the bill${p.total_before ? ` (${money(p.total_before)})` : ''}`, amount: p.amount ?? null };
   }
   if (a.type === 'refund') return { line: `Refund of ${money(p.amount)} on a paid bill`, amount: p.amount };
-  return { line: `Item: ${a.item_qty ?? ''} × ${a.item_name ?? 'dish'}${a.item_size ? ` (${a.item_size})` : ''}`, amount: p.amount ?? a.item_amount };
+  return { line: `Item: ${p.qty ?? a.item_qty ?? ''}${p.of && p.qty < p.of ? ` of ${p.of}` : ''} × ${a.item_name ?? 'dish'}${a.item_size ? ` (${a.item_size})` : ''}`, amount: p.amount ?? a.item_amount };
 }
 
 // The same, as one short sentence for a toast: "20% discount", "Cancel 1 × Paneer Tikka".

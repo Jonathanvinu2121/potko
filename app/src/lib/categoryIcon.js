@@ -27,3 +27,19 @@ const ICONS = [
 ].map(([words, icon]) => [new RegExp(`\\b(?:${words})`, 'i'), icon]);
 
 export const categoryIcon = (name) => ICONS.find(([words]) => words.test(String(name ?? '')))?.[1] ?? 'silverware-fork-knife';
+
+// The design's own drawing for a category, where it has one; else the icon above.
+const GLYPH = {
+  'star-outline': 'cat-star',
+  'pot-steam-outline': 'cat-bowl',
+  'bowl-mix-outline': 'bowl',
+  'bread-slice-outline': 'cat-roti',
+  'sprout-outline': 'cat-leaf',
+  'cup-outline': 'cat-drink',
+  'coffee-outline': 'cat-drink',
+  'bottle-soda-outline': 'cat-drink',
+  'glass-cocktail': 'cat-drink',
+  'room-service-outline': 'cloche',
+  'silverware-fork-knife': 'cutlery',
+};
+export const categoryGlyph = (name) => GLYPH[categoryIcon(name)] ?? categoryIcon(name);

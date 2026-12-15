@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useTheme, breakpoints } from '../../../src/theme';
 import { useAuth } from '../../../src/store/auth';
 import { useLive } from '../../../src/store/live';
 import { useDraft } from '../../../src/store/draft';
@@ -14,33 +13,33 @@ import { seatAt } from '../../../src/lib/seating';
 import { TABLES_PATHS } from '../../../src/lib/paths';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Small } from '../../../src/components/Txt';
+import { Txt, Small } from '../../../src/components/Txt';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Skeleton } from '../../../src/components/Skeleton';
-import { Tabs } from '../../../src/components/Lists';
-import { TableCard, TableGroupCard } from '../../../src/components/TableCard';
+import { Segments } from '../../../src/components/Kit';
+import { FloorPlan } from '../../../src/components/FloorPlan';
+import { TableGroupCard } from '../../../src/components/TableCard';
 import { TableSheet } from '../../../src/components/TableSheet';
 import { AreaPicker, useAreaChoice } from '../../../src/components/AreaPicker';
 import { BottomSheet } from '../../../src/components/BottomSheet';
 import { Stepper } from '../../../src/components/Stepper';
 
 const FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'free', label: 'Free' },
-  { key: 'occupied', label: 'Occupied' },
-  { key: 'ready', label: 'Ready' },
+  { key: 'all', label: 'All', line: 'headMuted' },
+  { key: 'free', label: 'Free', line: 'amber' },
+  { key: 'occupied', label: 'Occupied', line: 'primary' },
+  { key: 'ready', label: 'Ready', line: 'success' },
 ];
 const occupied = (table) => table.status !== 'free';
 
-// The tables this waiter serves, live, one dining area at a time, each drawn as a table with its
-// chairs. Only the waiter's own tables reach this screen (the server sends no others).
+// The floor plan: the tables this waiter serves, live, where they stand in each dining area.
+// Only the waiter's own tables reach this screen (the server sends no others).
 //   Tap a table    a free table asks how many guests, becomes yours and its order starts; one of
-//                  your tables with an order opens that order.
+//                  your tables with an order opens that order; a split table shows its parts.
 //   Hold a table   Split Table, Merge Table, Transfer Table.
-// A table that is split shows its parts side by side; each part is tapped and held like a table.
+// The filters fade the tables they leave out, so every table stays where it is in the room.
 export default function Tables() {
-  const t = useTheme();
   const router = useRouter();
   const userId = useAuth((s) => s.user?.id);
   const access = useAuth((s) => s.user?.access);
@@ -50,12 +49,11 @@ export default function Tables() {
   const now = useNow();
   const [filter, setFilter] = useState('all');
   const [busyId, setBusyId] = useState(null); // the table being taken right now
-  const [shakes, setShakes] = useState({}); // table id -> counter, bumped to shake that table
   const [sheetId, setSheetId] = useState(null); // the table whose actions are open
-  const [width, setWidth] = useState(0);
+  const [splitId, setSplitId] = useState(null); // the split table whose parts are open
   const draftTable = useDraft((s) => (s.addTo ? null : s.table?.id ?? null));
   const draftGuests = useDraft((s) => s.guests);
-  const [seating, setSeating] = useState(null); // { table, guests } while "How many guests?" is open
+  const [seating, setSeating] = useState(null); // { table, guests } while "Seat guests" is open
 
   // Coming back here with an empty order means the waiter changed their mind: give the table back.
   useFocusEffect(
@@ -75,9 +73,14 @@ export default function Tables() {
   const units = floorUnits(allTables).filter((u) => tableAllowed(access, u.table));
   const here = units.filter((u) => !area || u.table.area_id === area.id);
   const tablesHere = here.flatMap(unitTables);
+  const unitOf = new Map(here.flatMap((u) => unitTables(u).map((x) => [x.id, u])));
+  // The plan gets every table of the area, with the parts of split tables; the table this waiter is
+  // seating shows its guests before the order exists.
+  const onPlan = allTables
+    .filter((x) => unitOf.has(x.id) || unitOf.has(x.parent_table_id))
+    .map((x) => (x.id === draftTable && !x.order_guests ? { ...x, order_guests: draftGuests } : x));
 
   // Mine: I hold the table, or its order is mine.
-  const isMine = (table) => table.locked_by === userId || (!!table.order_id && table.order_waiter_id === userId);
   const isTaken = (table) => (table.order_id ? table.order_waiter_id !== userId : !!table.locked_by && table.locked_by !== userId);
   const counts = {
     all: tablesHere.length,
@@ -86,14 +89,13 @@ export default function Tables() {
     ready: tablesHere.filter((x) => x.status === 'ready').length,
   };
   const shows = (table) => (filter === 'free' ? table.status === 'free' : filter === 'occupied' ? occupied(table) : filter === 'ready' ? table.status === 'ready' : true);
-  const visible = here.filter((u) => unitTables(u).some(shows));
+  const dim = (table) => filter !== 'all' && !(unitOf.has(table.id) ? unitTables(unitOf.get(table.id)) : [table]).some(shows);
   const sheetTable = sheetId ? allTables.find((x) => x.id === sheetId) : null;
+  const splitUnit = splitId ? units.find((u) => u.kind === 'split' && u.table.id === splitId) : null;
   const freeIn = (list) => list.flatMap(unitTables).filter((x) => x.status === 'free').length;
+  const leadOf = (table) => (table.joined_to_id && allTables.find((x) => x.id === table.joined_to_id)) || table;
 
-  const refuse = (table, message) => {
-    setShakes((s) => ({ ...s, [table.id]: (s[table.id] || 0) + 1 }));
-    toast(message, { icon: 'lock-outline', tone: 'error' });
-  };
+  const refuse = (message) => toast(message, { icon: 'lock-outline', tone: 'error' });
 
   // A free table first asks how many guests sit down.
   const askGuests = (table) => setSeating({ table, guests: Math.min(2, table.seats || 2) });
@@ -102,7 +104,7 @@ export default function Tables() {
     try {
       await seatAt(table, router, guests);
     } catch (err) {
-      if (err.code === 'taken') refuse(table, err.message); // someone else got there first
+      if (err.code === 'taken') refuse(err.message); // someone else got there first
       else toast(err.message, { icon: 'alert-circle-outline', tone: 'error' });
     } finally {
       setBusyId(null);
@@ -116,109 +118,90 @@ export default function Tables() {
   };
 
   // A tap opens what is at the table: a free table asks how many guests sit down, a busy table
-  // opens its order (where more items are added).
-  const tap = (table) => {
+  // opens its order (where more items are added), a split table shows its parts. A table joined
+  // to another stands for its whole group.
+  const tap = (picked) => {
+    if (picked.status === 'split') return setSplitId(picked.id);
+    setSplitId(null);
+    const table = leadOf(picked);
     const why = blocked(table);
-    if (why) return refuse(table, why);
+    if (why) return refuse(why);
     if (!table.order_id) return askGuests(table);
     return router.push(TABLES_PATHS.order(table.order_id));
   };
   // A long press opens what can be done with the table: split, merge, transfer.
-  const hold = (table) => {
+  const hold = (picked) => {
+    setSplitId(null);
+    const table = leadOf(picked);
     const why = blocked(table);
-    if (why) return refuse(table, why);
+    if (why) return refuse(why);
     return setSheetId(table.id);
   };
 
-  // Columns follow the layout density on a phone and grow with the screen on tablets and desktops.
-  const gapX = 8;
-  const columns = width >= breakpoints.tablet - 140 ? Math.max(t.d.columns, Math.floor(width / 150)) : t.d.columns;
-  const cell = width ? Math.floor((width - gapX * (columns - 1)) / columns) : 0;
-  const groupWidth = width >= 560 ? Math.floor((width - 12) / 2) : width;
-  const singles = visible.filter((u) => u.kind === 'single');
-  const groups = visible.filter((u) => u.kind !== 'single');
-
   return (
-    <Screen header={<AppHeader title="Tables" back subtitle={choice.picker.floors.length <= 1 && areas.length === 1 ? area?.name : undefined} />}>
-      <View style={{ gap: 10 }}>
-        <AreaPicker {...choice.picker} count={(a) => `${freeIn(units.filter((u) => u.table.area_id === a.id))} free`} />
-        <Tabs options={FILTERS.map((f) => ({ value: f.key, label: `${f.label} ${counts[f.key]}` }))} value={filter} onChange={setFilter} />
+    <Screen header={<AppHeader />} gap={0}>
+      <Txt size={24} weight={600} accessibilityRole="header" style={{ marginBottom: 8 }}>
+        Floor Plan
+      </Txt>
+      <AreaPicker {...choice.picker} count={(a) => `${freeIn(units.filter((u) => u.table.area_id === a.id))} free`} />
+      <View style={{ height: 12 }} />
+      <Segments
+        options={FILTERS.map((f) => ({ value: f.key, label: `${f.label} ${counts[f.key]}`, said: `${f.label}, ${counts[f.key]}`, line: f.line }))}
+        value={filter}
+        onChange={setFilter}
+      />
+      <View style={{ height: 12 }} />
 
-        <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} style={{ gap: 14, paddingTop: 4 }}>
-          {!synced ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gapX, rowGap: 12 }}>
-              {[0, 1, 2, 3, 4, 5].map((n) => (
-                <Skeleton key={n} height={104} width={cell || '30%'} radius={t.radius.card} />
-              ))}
-            </View>
-          ) : (
-            <>
-              {groups.length > 0 ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  {groups.map((unit) => (
-                    <View key={unit.key} style={{ width: groupWidth || '100%' }}>
-                      <TableGroupCard
-                        unit={unit}
-                        now={now}
-                        isMine={isMine}
-                        isTaken={isTaken}
-                        busyId={busyId}
-                        shakes={shakes}
-                        onPressTable={tap}
-                        onLongPressTable={hold}
-                        onChange={unit.kind !== 'split' ? undefined : () => router.push(TABLES_PATHS.split(unit.table.id))}
-                      />
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gapX, rowGap: 6 }}>
-                {cell
-                  ? singles.map((unit) => (
-                      <View key={unit.key} style={{ width: cell }}>
-                        <TableCard
-                          table={unit.table.id === draftTable && !unit.table.order_guests ? { ...unit.table, order_guests: draftGuests } : unit.table}
-                          width={cell}
-                          mine={isMine(unit.table)}
-                          taken={isTaken(unit.table)}
-                          busy={busyId === unit.table.id}
-                          now={now}
-                          shakeKey={shakes[unit.table.id]}
-                          onPress={() => tap(unit.table)}
-                          onLongPress={() => hold(unit.table)}
-                        />
-                      </View>
-                    ))
-                  : null}
-              </View>
-            </>
-          )}
-        </View>
-
-        {synced && visible.length > 0 ? (
-          <Small center style={{ paddingTop: 8 }}>
-            Hold a table to split, merge or transfer it
+      {!synced ? (
+        <Skeleton height={456} radius={24} />
+      ) : here.length === 0 ? (
+        <EmptyState art="table" title={areas.length === 0 ? 'No tables assigned to you' : 'No tables in this area'} text="Ask your manager to assign you tables." />
+      ) : (
+        <>
+          <FloorPlan tables={onPlan} now={now} onPress={tap} onLongPress={hold} isTaken={isTaken} busyId={busyId} dim={dim} showAmount={false} />
+          <Small center style={{ paddingTop: 12 }}>
+            {filter !== 'all' && tablesHere.filter(shows).length === 0
+              ? `No ${FILTERS.find((f) => f.key === filter).label.toLowerCase()} tables here right now.`
+              : 'Hold a table to split, merge or transfer it'}
           </Small>
-        ) : null}
-      </View>
-
-      {synced && visible.length === 0 ? (
-        <EmptyState
-          art="table"
-          title={filter !== 'all' ? `No ${FILTERS.find((f) => f.key === filter).label.toLowerCase()} tables here` : areas.length === 0 ? 'No tables assigned to you' : 'No tables in this area'}
-          text={filter === 'all' ? 'Ask your manager to assign you tables.' : 'Choose another filter to see the rest.'}
-        />
-      ) : null}
+        </>
+      )}
 
       <TableSheet table={sheetTable} onClose={() => setSheetId(null)} paths={TABLES_PATHS} />
+      <BottomSheet visible={!!splitUnit} onClose={() => setSplitId(null)} title={splitUnit ? tableName(splitUnit.table.label) : ''} subtitle="Split into parts. Tap a part to open it, hold it for more.">
+        {splitUnit ? (
+          <TableGroupCard
+            unit={splitUnit}
+            now={now}
+            isMine={(x) => !isTaken(x)}
+            isTaken={isTaken}
+            busyId={busyId}
+            shakes={{}}
+            onPressTable={(part) => {
+              setSplitId(null);
+              tap(part);
+            }}
+            onLongPressTable={(part) => {
+              setSplitId(null);
+              hold(part);
+            }}
+            onChange={() => {
+              setSplitId(null);
+              router.push(TABLES_PATHS.split(splitUnit.table.id));
+            }}
+          />
+        ) : null}
+      </BottomSheet>
       <BottomSheet
         visible={!!seating}
         onClose={() => setSeating(null)}
         title={seating ? `Seat guests at ${tableName(seating.table.label)}` : ''}
-        subtitle={seating ? `How many guests are sitting down? ${plural(seating.table.seats, 'seat')}.` : undefined}
+        subtitle={seating ? [allAreas.find((a) => a.id === seating.table.area_id)?.name, plural(seating.table.seats, 'seat')].filter(Boolean).join(' · ') : undefined}
         footer={
           <Button
-            title={seating ? `Seat ${plural(seating.guests, 'Guest')}` : 'Seat'}
+            icon="users"
+            iconSize={22}
+            title={seating ? `Seat ${plural(seating.guests, 'guest')}` : 'Seat'}
             onPress={() => {
               const { table, guests } = seating;
               setSeating(null);
@@ -227,11 +210,7 @@ export default function Tables() {
           />
         }
       >
-        {seating ? (
-          <View style={{ alignItems: 'center', paddingVertical: 16 }}>
-            <Stepper large name="guests" value={seating.guests} min={1} max={99} onChange={(guests) => setSeating((s) => ({ ...s, guests }))} />
-          </View>
-        ) : null}
+        {seating ? <Stepper large name={seating.guests === 1 ? 'guest' : 'guests'} value={seating.guests} min={1} max={99} onChange={(guests) => setSeating((s) => ({ ...s, guests }))} /> : null}
       </BottomSheet>
     </Screen>
   );

@@ -25,14 +25,14 @@ export const count = (n) => group(String(Math.round(Number(n) || 0)));
 // "T5" reads as "Table 5"; any other label is shown as it is.
 export const tableName = (label = '') => (/^T\d+(\.\d+)?$/i.test(label) ? `Table ${label.slice(1)}` : label);
 
-// How an order is named everywhere: Table 5 / Delivery – Rahul / Car – PB10AB1234.
+// How an order is named everywhere: Table 5 / Delivery · Rahul / Takeaway · PB10AB1234.
 // Works for a saved order (snake_case from the server) and for the draft being built.
 export function orderLabel(order) {
   const name = order.customer_name ?? order.customerName;
   const car = order.car_number ?? order.carNumber;
   if (order.type === 'dine_in') return tableName(order.table_label ?? order.table?.label);
-  if (order.type === 'delivery') return `Delivery – ${name}`;
-  return `Car – ${car || name}`;
+  if (order.type === 'delivery') return `Delivery · ${name}`;
+  return `Takeaway · ${car || name}`;
 }
 
 // 8 -> "8 min", 75 -> "1 h 15 min"
@@ -58,6 +58,14 @@ export const elapsed = (minutes) => {
   if (m < 100) return `${m} min`;
   if (m < 60 * 48) return `${Math.floor(m / 60)}h${m % 60 && m < 600 ? ` ${m % 60}m` : ''}`;
   return `${Math.floor(m / 1440)} days`;
+};
+
+// The same, short, for a small pill: 8m, 2h 5m, 3d.
+export const elapsedShort = (minutes) => {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m}m`;
+  if (m < 60 * 48) return `${Math.floor(m / 60)}h${m % 60 && m < 600 ? ` ${m % 60}m` : ''}`;
+  return `${Math.floor(m / 1440)}d`;
 };
 
 // "9:05 PM". Built by hand: what toLocaleTimeString gives depends on the phone or browser

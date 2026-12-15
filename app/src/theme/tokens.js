@@ -1,172 +1,266 @@
 // POTKO design tokens.
 // Screens never hardcode a colour, radius or font: they read everything from useTheme().
 //
-// The look: an espresso bar at the top and at the bottom of every page, white blocks on a warm white
-// page between them, one orange button with dark words, and colour used for meaning only. Green is
-// ready or done, amber is the kitchen or waiting, red is trouble, espresso is what is chosen.
+// The look, "Saffron × Graphite" (the POTKO Restaurant POS design, December 2026): a graphite bar at
+// the top and at the bottom of every page, white cards with a fine grey edge on a cool white page
+// between them, saffron for the one main action with white words on it, and colour used for meaning
+// only. Green is ready or done, blue is sent to the kitchen, amber is free or waiting, red is trouble,
+// graphite is what is chosen.
 
 const light = {
-  // the brand
-  primary: '#F47C48',
-  primaryPressed: '#E66B35',
-  primaryTint: '#FFEBE2',
-  orangeInk: '#B9430C', // orange words: dark enough to read on white and on peach
-  accent: '#E2570F', // orange line icons
-  onPrimary: '#231711', // words on orange
+  // the brand: saffron
+  primary: '#F4661B',
+  primaryPressed: '#DC5714',
+  primaryTint: '#FFEDE2', // peach: a chosen card, a table's tile, "Not sent yet"
+  primaryLine: '#FFD3BA', // the edge of a peach card
+  primarySoft: '#FFD8C2', // a tile on a peach card
+  primaryWash: '#FFF8F3', // a dish that is already in the order
+  primaryEdge: '#FFC29F', // the ring of a code chip
+  primaryRing: '#FF8A4C', // the edge of a dish that is in the order
+  dashed: '#D4D4DA', // a dashed edge: Add more items, +3 more
+  orangeInk: '#C94E0D', // orange words: dark enough to read on white and on peach
+  accent: '#F4661B', // orange line icons
+  onPrimary: '#FFFFFF', // words on orange
   // meaning
-  success: '#19794A',
-  successPressed: '#126239',
-  successTint: '#E2F2E9',
-  successText: '#19794A',
-  online: '#2FA768',
-  warning: '#E0A020',
-  warningTint: '#FBE6B4',
-  warningSoft: '#FDF4DE',
-  warningText: '#835400',
-  error: '#BD2F28',
-  errorPressed: '#9E241E',
-  errorTint: '#FCE9E7',
-  errorText: '#BD2F28',
+  success: '#1F9D55',
+  successPressed: '#198748',
+  successTint: '#E7F6EC',
+  successWash: '#F3FAF5', // a ticked row (a dish to be served)
+  successLine: '#A8DDB9',
+  successText: '#157F3D',
+  online: '#34B36A',
+  info: '#2B6CB0', // sent to the kitchen
+  infoTint: '#E4EEF9',
+  warning: '#EBC25A',
+  warningTint: '#FDF3DC',
+  warningLine: '#F3DFA8',
+  warningSoft: '#FFF9EB',
+  warningText: '#8A6100',
+  error: '#D64541',
+  errorPressed: '#BE3733',
+  errorTint: '#FDECEA',
+  errorLine: '#F3C7C3',
+  errorText: '#B42318',
   onSolid: '#FFFFFF', // words on green, red and ink
   onError: '#FFFFFF',
   // text
-  text: '#231711',
-  textSecondary: '#665A52',
-  hint: '#70645C',
-  off: '#BBB1A9',
+  text: '#18181B',
+  textMid: '#3B3B42', // the words of a choice that is not chosen
+  textSecondary: '#62626B',
+  hint: '#71717A',
+  off: '#C4C4CC',
   // surfaces
-  background: '#FBF8F6',
+  background: '#F7F7F8',
   card: '#FFFFFF',
-  fill: '#F4EFEB',
-  fill2: '#E9E2DC',
-  line: '#EFE9E4',
-  ink: '#38251C',
+  cardLine: '#E6E6EA', // the fine edge of every card, field and sheet
+  fill: '#F1F1F3',
+  fill2: '#E6E6EA',
+  track: '#EDEDF0', // the grey groove behind a segmented choice
+  line: '#EEEEF1', // between rows
+  ink: '#18181B',
   onInk: '#FFFFFF',
-  chair: '#DBD2CA',
-  bar: '#E0622C',
+  note: '#F5EEE9', // what the guest asked for: Extra Butter, Less spicy
+  onNote: '#5C4A41',
+  rule: '#DEDEE3', // a short upright line between two parts of a row
+  rose: '#D93B3B', // delivery
+  roseTint: '#FDEAEA',
+  amber: '#E09A0B', // takeaway
+  amberInk: '#B07D00', // the word Free on a table
+  cardWash: '#FFF4EC', // the warm corner of a menu category's card
+  link: '#D4520E', // words that open something: Continue, View all
+  seatOpen: '#FFC9AA', // a chair nobody sits on at a busy table
+  floor: '#EFEFF2', // the floor under a plan of tables
+  floorLine: '#E4E4E8',
+  floorDot: '#CFCFD5',
+  successHalo: 'rgba(29,122,74,0.12)', // the glow round a table whose food is ready
+  chair: '#DCDCE1',
+  bar: '#F4661B',
   knob: '#FFFFFF',
-  scrim: 'rgba(29, 20, 14, 0.46)',
-  toast: '#38251C',
+  scrim: 'rgba(24, 24, 27, 0.48)',
+  toast: '#18181B',
   onToast: '#FFFFFF',
-  toastAction: '#FFB08C',
-  toastError: '#FFA79E',
-  toastSuccess: '#7FD8A8',
-  shadow: 'rgba(45, 30, 18, 0.16)',
-  shadowNear: 'rgba(45, 30, 18, 0.10)',
-  lift: 'rgba(56, 37, 28, 0.06)',
-  liftNear: 'rgba(56, 37, 28, 0.06)',
-  // the bar at the top of every page and the tabs at the bottom: espresso brown
-  head: '#38251C',
+  toastAction: '#FFA26B',
+  toastError: '#FF8F85',
+  toastSuccess: '#6FD69B',
+  shadow: 'rgba(24, 24, 27, 0.16)',
+  shadowNear: 'rgba(24, 24, 27, 0.08)',
+  lift: 'rgba(24, 24, 27, 0.04)',
+  liftNear: 'rgba(24, 24, 27, 0)',
+  // the bar at the top of every page and the tabs at the bottom: graphite
+  head: '#18181B',
   headText: '#FFFFFF',
-  headSoft: '#DCCFC7', // quiet words on it
-  headPill: '#4B362B', // the breadcrumbs
-  headLine: '#6E594D', // the fine line beside the logo
-  headAccent: '#FF9A63', // a link
-  headPeach: '#FFDCCB',
-  headOn: '#7E3D1D', // the open tab
-  headOnLine: '#A4532C',
-  headOnline: '#3CC97E',
-  tabGreen: '#1C7F4C',
-  tabRed: '#D2382F',
-  dockShadow: 'rgba(56, 37, 28, 0.10)',
+  headSoft: '#A1A1AA', // quiet words on it
+  headPill: '#27272C', // the breadcrumbs
+  headLine: '#34343A', // the fine line beside the logo
+  headAccent: '#FFA26B', // a link
+  headPeach: '#FFD3BA',
+  headMuted: '#8B8B94', // the arrows between the steps of the trail
+  onAvatar: '#18181B', // the initials on the round saffron badge of who is signed in
+  headOn: '#F4661B', // the open tab
+  headOnLine: '#F4661B',
+  headOnline: '#34B36A',
+  tabGreen: '#1F9D55',
+  tabRed: '#D64541',
+  dockShadow: 'rgba(24, 24, 27, 0.10)',
   headOffline: '#FF8A80',
   // the same roles under the names older code uses
-  border: '#EFE9E4',
-  pressed: '#F4EFEB',
-  disabled: '#BBB1A9',
+  border: '#E6E6EA',
+  pressed: '#F1F1F3',
+  disabled: '#C4C4CC',
 };
 
+// The design's own dark theme: near-black page, graphite cards with a fine edge, the same saffron.
 const dark = {
   ...light,
-  primary: '#FF8A57',
-  primaryPressed: '#F27A45',
-  primaryTint: '#3A2418',
-  orangeInk: '#FFA27A',
-  accent: '#FF8A57',
-  success: '#1F8152',
-  successPressed: '#186843',
-  successTint: '#17322A',
-  successText: '#4DB884',
-  online: '#4DB884',
-  warning: '#E8B23A',
-  warningTint: '#4A3A14',
-  warningSoft: '#2E2611',
-  warningText: '#F0C469',
-  error: '#F08078',
-  errorPressed: '#DB6A62',
-  errorTint: '#3B1D1B',
-  errorText: '#F08078',
-  onError: '#2A0E0C',
-  text: '#F6F0EB',
-  textSecondary: '#B8ABA2',
-  hint: '#A79A91',
-  off: '#5F554E',
-  background: '#15100E',
-  card: '#211A16',
-  fill: '#2D2520',
-  fill2: '#3A302A',
-  line: '#302823',
-  ink: '#F6F0EB',
-  onInk: '#211A16',
-  chair: '#40362F',
-  bar: '#FF8A57',
+  primary: '#F4661B',
+  primaryPressed: '#FF7A35',
+  primaryTint: '#3A2216',
+  primaryLine: '#7A3A1A',
+  primarySoft: '#4A2A1A',
+  primaryWash: '#2A1C15',
+  primaryEdge: '#7A3A1A',
+  primaryRing: '#C2541A',
+  dashed: '#45454D',
+  orangeInk: '#FF9A5C',
+  accent: '#FF8A4C',
+  success: '#2DA866',
+  successPressed: '#24915A',
+  successTint: '#11291C',
+  successWash: '#0F1F16',
+  successLine: '#1E5A3A',
+  successText: '#34C77B',
+  online: '#34C77B',
+  info: '#6AA6F0',
+  infoTint: '#142339',
+  warning: '#F0B259',
+  warningTint: '#2E2312',
+  warningLine: '#5A4520',
+  warningSoft: '#241C0F',
+  warningText: '#F0B259',
+  error: '#E5534B',
+  errorPressed: '#CC4740',
+  errorTint: '#3A1716',
+  errorLine: '#6A2A26',
+  errorText: '#FF6B5E',
+  text: '#F4F4F5',
+  textMid: '#D4D4D8',
+  textSecondary: '#A1A1AA',
+  hint: '#8B8B94',
+  off: '#52525B',
+  background: '#0E0E10',
+  card: '#1C1C21',
+  cardLine: '#2A2A31',
+  fill: '#26262C',
+  fill2: '#34343A',
+  track: '#26262C',
+  line: '#2A2A31',
+  ink: '#F4F4F5',
+  onInk: '#18181B',
+  note: '#2E2520',
+  onNote: '#E2CFC4',
+  rule: '#34343A',
+  rose: '#FF6B5E',
+  roseTint: '#3A1716',
+  amber: '#F0B259',
+  amberInk: '#F0B259',
+  cardWash: '#241812',
+  link: '#FF9A5C',
+  seatOpen: '#5A3220',
+  floor: '#141417',
+  floorLine: '#2A2A31',
+  floorDot: '#34343A',
+  successHalo: 'rgba(31,157,85,0.22)',
+  chair: '#3A3A42',
   scrim: 'rgba(0, 0, 0, 0.62)',
-  toast: '#3A302A',
+  toast: '#26262C',
   shadow: 'rgba(0, 0, 0, 0.5)',
   shadowNear: 'rgba(0, 0, 0, 0.3)',
-  head: '#2E1E16',
-  headPill: '#422E24',
-  headLine: '#624D41',
-  headOn: '#7A3B1D',
+  lift: 'rgba(0, 0, 0, 0)',
+  head: '#1A1A1E',
+  headPill: '#26262C',
+  headLine: '#34343A',
+  headAccent: '#FF9A5C',
   dockShadow: 'rgba(0, 0, 0, 0.5)',
-  border: '#302823',
-  pressed: '#2D2520',
-  disabled: '#5F554E',
+  border: '#2A2A31',
+  pressed: '#26262C',
+  disabled: '#52525B',
 };
 
-// Same roles, pushed to strong contrast: black words, black outlines, darker meaning colours.
+// Same roles, pushed to strong contrast: black words, black outlines, darker meaning colours, and
+// black words on the saffron (6.8 : 1).
 const contrast = {
   ...light,
   primaryTint: '#FFE4D6',
+  primaryLine: '#000000',
+  primaryEdge: '#000000',
+  primaryRing: '#000000',
+  dashed: '#000000',
+  primaryWash: '#FFF1E8',
   orangeInk: '#8F3209',
   accent: '#8F3209',
   onPrimary: '#000000',
   success: '#0B6B3A',
   successPressed: '#084F2B',
   successTint: '#DDF5E8',
+  successWash: '#EEFAF3',
+  successLine: '#0B6B3A',
   successText: '#0B6B3A',
   online: '#0B6B3A',
+  info: '#0B4A8F',
+  infoTint: '#E0ECFA',
   warning: '#B27A00',
   warningTint: '#FFE39A',
+  warningLine: '#5E3B00',
   warningSoft: '#FFEFC7',
   warningText: '#5E3B00',
   error: '#A31212',
   errorPressed: '#7F0C0C',
   errorTint: '#FFE0E0',
+  errorLine: '#A31212',
   errorText: '#A31212',
   text: '#000000',
+  textMid: '#000000',
   textSecondary: '#1F2933',
   hint: '#333333',
   off: '#000000',
   background: '#FFFFFF',
   card: '#FFFFFF',
+  cardLine: '#000000',
   fill: '#F0F0F0',
   fill2: '#D0D0D0',
+  track: '#E4E4E4',
   line: '#6B6B6B',
   ink: '#000000',
+  note: '#F0F0F0',
+  onNote: '#000000',
+  rule: '#000000',
+  rose: '#A31212',
+  roseTint: '#FFE0E0',
+  amber: '#8A5A00',
+  amberInk: '#6B4700',
+  cardWash: '#FFFFFF',
+  link: '#8F3209',
+  seatOpen: '#BDBDBD',
+  floor: '#FFFFFF',
+  floorLine: '#000000',
+  floorDot: '#9A9A9A',
+  successHalo: 'rgba(0,0,0,0)',
   chair: '#8A8A8A',
   bar: '#8F3209',
   scrim: 'rgba(0, 0, 0, 0.7)',
   toast: '#000000',
   shadow: 'rgba(0, 0, 0, 0)',
   shadowNear: 'rgba(0, 0, 0, 0)',
+  lift: 'rgba(0, 0, 0, 0)',
   head: '#000000',
   headSoft: '#FFFFFF',
   headPill: '#2B2B2B',
   headLine: '#FFFFFF',
   headAccent: '#FFB48F',
   headPeach: '#FFFFFF',
-  headOn: '#8F3209',
+  headMuted: '#FFFFFF',
+  onAvatar: '#000000',
+  headOn: '#F4661B',
   headOnLine: '#FFFFFF',
   border: '#000000',
   pressed: '#F0F0F0',
@@ -176,30 +270,40 @@ const contrast = {
 export const palettes = { light, dark, contrast };
 
 // The colours of the little drawings (a laid table, a bag, a car). The same in every theme.
-export const art = { plate: '#FFF4E6', rim: '#F3DCC4', bowl: '#FFFFFF', curry: '#C9662B', leaf: '#5D9F57', yolk: '#F6B73C', peach: '#FFB08C', ink: '#231711' };
+export const art = { plate: '#FFF4EC', rim: '#FFD8C2', bowl: '#FFFFFF', curry: '#E0621C', leaf: '#4E9F5A', yolk: '#F2B33D', peach: '#FFA26B', ink: '#18181B' };
 
-// Inter is loaded one file per weight, so weight is chosen by family name.
+// Plus Jakarta Sans is loaded one file per weight, so weight is chosen by family name. The design
+// has three weights, regular, medium and semibold: bold is drawn semibold.
 export const fonts = {
-  400: 'Inter_400Regular',
-  500: 'Inter_500Medium',
-  600: 'Inter_600SemiBold',
-  700: 'Inter_700Bold',
-  italic: 'Inter_400Regular_Italic',
+  400: 'PlusJakartaSans_400Regular',
+  500: 'PlusJakartaSans_500Medium',
+  600: 'PlusJakartaSans_600SemiBold',
+  700: 'PlusJakartaSans_600SemiBold',
+  italic: 'PlusJakartaSans_400Regular_Italic',
 };
 
 export const fontScales = { S: 0.9, M: 1, L: 1.15 };
 
-// The six text sizes of the app, at font size M: [size, line height, letter spacing in em].
+// The text sizes of the design, at font size M: [size, line height, letter spacing in em].
+// Line heights are the font's own (1.26 × size) rounded up, so nothing is clipped on Android.
 // Anything else asked for is drawn in the nearest of these.
 export const TYPE = [
-  [13, 18, 0],
-  [15, 22, 0],
-  [17, 24, -0.011],
-  [22, 28, -0.02],
-  [30, 36, -0.025],
-  [46, 52, -0.035],
+  [10.5, 14, 0.057], // codes in capitals: IMC-011
+  [11, 14, 0],
+  [12, 16, 0],
+  [13, 17, 0],
+  [14, 18, 0],
+  [15, 19, 0],
+  [16, 21, 0],
+  [17, 22, -0.012],
+  [18, 23, 0],
+  [20, 26, -0.015],
+  [22, 28, -0.014],
+  [24, 30, -0.017], // a page's title
+  [32, 40, -0.025],
+  [40, 48, -0.025], // the amount to collect
 ];
-export const typeScale = { display: 30, title: 22, item: 17, body: 15, label: 13, small: 13 };
+export const typeScale = { display: 24, title: 22, item: 16, body: 14, label: 13, small: 12 };
 
 // Layout density: padding, gaps, the height of fields, buttons and rows, and grid columns on a phone.
 // Nothing that can be touched goes below the 44 px floor.
@@ -209,6 +313,6 @@ export const densities = {
   large: { pad: 20, gap: 16, control: 60, button: 64, row: 72, columns: 2 },
 };
 
-export const radius = { card: 16, control: 14, button: 14, small: 12, tile: 12, big: 20, hero: 24, sheet: 24, pill: 999 };
+export const radius = { card: 20, control: 16, button: 16, small: 12, tile: 14, big: 22, hero: 24, sheet: 28, pill: 999 };
 export const space = { screen: 16, text: 20 };
 export const breakpoints = { tablet: 768, desktop: 1024 };

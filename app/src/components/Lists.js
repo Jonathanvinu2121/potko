@@ -5,10 +5,12 @@ import { Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions }
 import { useTheme, useSurface, fonts } from '../theme';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
+import { Glyph } from './Glyph';
 import { IconTile } from './Picture';
 import { Count } from './Rows';
 
-//   filter  { on, onPress }: a button at its end that opens the filters; `on` says how many are set
+//   filter  { on, onPress }: a button at its end that opens the filters; `on` says how many are set.
+//           Without one the field is a little lower (52) and less round.
 //   short   a shorter hint for when the whole one would not fit
 export function SearchField({ value, onChangeText, placeholder = 'Search', short, style, autoFocus, label, filter }) {
   const t = useTheme();
@@ -16,24 +18,25 @@ export function SearchField({ value, onChangeText, placeholder = 'Search', short
   const { width, fontScale } = useWindowDimensions();
   const narrow = width < 380; // a little less space around the words on a narrow phone
   const [room, setRoom] = useState(0); // how wide the words may be
-  // 17 when the hint fits, else 15, else the shorter hint: it is never cut.
-  const fits = (words, size) => !room || words.length * t.text(size).fontSize * fontScale * 0.5 <= room;
-  const [hint, size] = fits(placeholder, 17) ? [placeholder, 17] : fits(placeholder, 15) || !short ? [placeholder, 15] : [short, 15];
+  // The hint, or the shorter one where it would not fit: it is never cut.
+  const fits = (words) => !room || words.length * t.text(14).fontSize * fontScale * 0.52 <= room;
+  const hint = fits(placeholder) || !short ? placeholder : short;
+  const size = 15;
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: narrow ? 10 : 12, minHeight: t.d.control, paddingLeft: narrow ? 14 : 16, paddingRight: 6, borderRadius: t.radius.control, backgroundColor: onCard ? t.c.fill : t.c.card }, onCard ? null : t.lift, t.outline, style]}>
-      <Icon name="magnify" size={22} color="textSecondary" />
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: filter ? 54 : 52, paddingLeft: narrow ? 14 : 16, paddingRight: filter ? 6 : 16, paddingVertical: 6, borderRadius: filter ? 18 : 16, backgroundColor: onCard ? t.c.fill : t.c.card }, onCard ? null : [t.edge, t.name === 'light' ? { boxShadow: '0px 6px 16px rgba(24, 24, 27, 0.04)' } : null], t.outline, style]}>
+      <Glyph name="search" size={20} color="text" />
       <TextInput
         value={value}
         onChangeText={onChangeText}
         placeholder={hint}
-        placeholderTextColor={t.c.hint}
+        placeholderTextColor={t.c.textSecondary}
         accessibilityLabel={label ?? placeholder}
         onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
         autoCapitalize="none"
         autoCorrect={false}
         autoFocus={autoFocus}
         returnKeyType="search"
-        style={{ flex: 1, minWidth: 0, minHeight: t.d.control, fontFamily: fonts[400], fontSize: t.text(size).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }}
+        style={{ flex: 1, minWidth: 0, minHeight: 42, fontFamily: fonts[500], fontSize: t.text(value ? size : 14).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }}
       />
       {value ? (
         <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -42,15 +45,16 @@ export function SearchField({ value, onChangeText, placeholder = 'Search', short
       ) : null}
       {filter ? (
         <>
-          <View style={{ width: 1, height: 24, marginHorizontal: -4, backgroundColor: t.c.fill2 }} />
+          <View style={{ width: 1, height: 28, backgroundColor: t.c.rule }} />
           <Pressable
             onPress={filter.onPress}
             accessibilityRole="button"
             accessibilityLabel={filter.on ? `Filter, ${filter.on} on` : 'Filter'}
-            style={({ pressed }) => ({ width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+            hitSlop={4}
+            style={({ pressed }) => ({ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <View style={[{ width: 44, height: 38, borderRadius: t.radius.small, alignItems: 'center', justifyContent: 'center', backgroundColor: filter.on ? t.c.ink : t.c.primaryTint }, t.outline]}>
-              <Icon name="filter-outline" size={22} color={filter.on ? 'onInk' : 'text'} />
+            <View style={[{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: filter.on ? t.c.ink : t.c.primaryTint }, t.outline]}>
+              <Glyph name="filter" size={20} color={filter.on ? 'onInk' : 'primary'} />
             </View>
             {filter.on ? (
               <View style={{ position: 'absolute', right: -2, top: -3, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary, borderWidth: 1.5, borderColor: onCard ? t.c.fill : t.c.card }}>
@@ -128,13 +132,14 @@ export function Check({ label, sub, checked, onChange, disabled, left, right }) 
 
 export function Box({ checked, round, disabled }) {
   const t = useTheme();
+  const edge = t.name === 'contrast' ? t.c.ink : t.c.headSoft;
+  const fill = disabled ? t.c.off : t.c.primary;
   if (round) {
-    return <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: checked ? 8 : 2, borderColor: checked ? t.c.ink : t.c.off, backgroundColor: checked ? t.c.card : 'transparent' }} />;
+    return <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: checked ? 7 : 1, borderColor: checked ? fill : edge, backgroundColor: t.c.card }} />;
   }
-  const fill = disabled ? t.c.off : t.c.success;
   return (
-    <View style={{ width: 26, height: 26, borderRadius: 9, borderWidth: 2, borderColor: checked ? fill : t.c.off, backgroundColor: checked ? fill : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-      {checked ? <Icon name="check-bold" size={16} color="onSolid" /> : null}
+    <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: checked ? 0 : 1, borderColor: edge, backgroundColor: checked ? fill : t.c.card, alignItems: 'center', justifyContent: 'center' }}>
+      {checked ? <Glyph name="check" size={14} color="onPrimary" stroke={3} /> : null}
     </View>
   );
 }
@@ -172,7 +177,20 @@ export function RadioCard({ title, text, icon, selected, onPress, disabled, chil
 }
 
 // "Label ............ value" as on a bill. `strong` is the total line, `huge` the total of a receipt.
-export function Line({ label, value, strong, huge, tone = 'text', muted }) {
+//   soft  both sides in quiet 14 px words, 30 apart (the lines above a bill's total)
+export function Line({ label, value, strong, huge, tone = 'text', muted, soft }) {
+  if (soft) {
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, paddingVertical: 6 }}>
+        <Txt size={14} weight={500} color={tone === 'text' ? 'textSecondary' : tone} style={{ flex: 1 }}>
+          {label}
+        </Txt>
+        <Txt size={14} weight={500} color={tone === 'text' ? 'textSecondary' : tone} tabular numberOfLines={1}>
+          {value}
+        </Txt>
+      </View>
+    );
+  }
   return (
     <View style={{ flexDirection: 'row', alignItems: huge ? 'flex-end' : 'baseline', justifyContent: 'space-between', gap: 12, paddingVertical: strong || huge ? 2 : 4 }}>
       <Txt size={strong || huge ? 17 : 15} weight={strong || huge ? 600 : 400} color={strong || huge ? 'text' : 'textSecondary'} style={{ flex: 1, ...(huge ? { paddingBottom: 6 } : null) }}>
@@ -189,7 +207,8 @@ export function Line({ label, value, strong, huge, tone = 'text', muted }) {
 // options: [{ value, label, short?, icon?, badge? }]   short: the word used when the whole ones do not fit
 //   underline  words with an orange line under the open one; the row scrolls when it is long
 //   choice     it picks a setting rather than a page (screen readers hear radio buttons)
-export function Tabs({ options, value, onChange, underline, choice, style }) {
+//   low        36 high choices in a 44 high groove, 14 px words (in a sheet: Percentage | Fixed amount)
+export function Tabs({ options, value, onChange, underline, choice, low, style }) {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
@@ -198,25 +217,26 @@ export function Tabs({ options, value, onChange, underline, choice, style }) {
   const narrow = room > 0 && need > room; // the whole words would not fit
   if (underline) return <WordTabs options={options} value={value} onChange={onChange} style={style} />;
   return (
-    <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)} accessibilityRole={choice ? 'radiogroup' : 'tablist'} style={[{ flexDirection: 'row', padding: 4, borderRadius: t.radius.control, backgroundColor: t.c.fill }, t.outline, style]}>
+    <View onLayout={(e) => setRoom(e.nativeEvent.layout.width)} accessibilityRole={choice ? 'radiogroup' : 'tablist'} style={[{ flexDirection: 'row', padding: 4, borderRadius: low ? t.radius.tile : t.radius.control, backgroundColor: t.c.fill }, t.outline, style]}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
           <Pressable
             key={String(option.value)}
             onPress={() => onChange(option.value)}
+            hitSlop={low ? { top: 4, bottom: 4 } : undefined}
             accessibilityRole={choice ? 'radio' : 'tab'}
             accessibilityLabel={`${option.label}${option.badge ? `, ${option.badge}` : ''}`}
             accessibilityState={choice ? { checked: selected } : { selected }}
             aria-selected={choice ? undefined : selected}
             aria-checked={choice ? selected : undefined}
             style={({ pressed }) => [
-              { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 44, minHeight: Math.max(44, t.d.control - 8), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: narrow ? 4 : 6, paddingHorizontal: narrow ? 4 : 6, borderRadius: t.radius.control - 4, opacity: pressed ? 0.75 : 1 },
+              { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 44, minHeight: low ? 36 : Math.max(44, t.d.control - 8), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: narrow ? 4 : 6, paddingHorizontal: narrow ? 4 : 6, borderRadius: low ? 10 : t.radius.control - 4, opacity: pressed ? 0.75 : 1 },
               selected ? { backgroundColor: t.c.card, ...(t.name === 'contrast' ? { borderWidth: 2, borderColor: t.c.ink } : { boxShadow: `0px 1px 3px ${t.c.shadow}` }) } : null,
             ]}
           >
             {option.icon ? <Icon name={option.icon} size={18} color={selected ? 'text' : 'textSecondary'} /> : null}
-            <Txt size={15} weight={600} color={selected ? 'text' : 'textSecondary'} numberOfLines={1} allowFontScaling={false} style={{ flexShrink: 1 }}>
+            <Txt size={low ? 14 : 15} weight={600} color={selected ? 'text' : 'textSecondary'} numberOfLines={1} allowFontScaling={false} style={{ flexShrink: 1 }}>
               {(narrow && option.short) || option.label}
             </Txt>
             {option.badge ? <Count value={option.badge} small quiet={!selected && !option.alert} /> : null}
@@ -244,7 +264,7 @@ export function WordTabs({ options, value, onChange, style, edge = 16 }) {
       showsHorizontalScrollIndicator={false}
       accessibilityRole="tablist"
       style={[{ flexGrow: 0, marginHorizontal: -edge }, style]}
-      contentContainerStyle={{ paddingHorizontal: edge - 7 }}
+      contentContainerStyle={{ paddingHorizontal: edge, gap: 24 }}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -262,12 +282,13 @@ export function WordTabs({ options, value, onChange, style, edge = 16 }) {
             accessibilityLabel={option.label}
             accessibilityState={{ selected, disabled: !!option.disabled }}
             aria-selected={selected}
-            style={({ pressed }) => ({ minHeight: 44, minWidth: 44, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+            hitSlop={{ top: 4, bottom: 4, left: 12, right: 12 }}
+            style={({ pressed }) => ({ height: 36, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <Txt size={15} weight={600} color={selected ? 'text' : option.disabled ? 'hint' : 'textSecondary'} numberOfLines={1} allowFontScaling={false}>
+            <Txt size={16} weight={600} color={selected ? 'text' : option.disabled ? 'hint' : 'textSecondary'} numberOfLines={1} allowFontScaling={false}>
               {option.label}
             </Txt>
-            <View style={{ position: 'absolute', left: 11, right: 11, bottom: 4, height: 3, borderRadius: 2, backgroundColor: selected ? t.c.primary : 'transparent' }} />
+            <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: selected ? t.c.primary : 'transparent' }} />
           </Pressable>
         );
       })}

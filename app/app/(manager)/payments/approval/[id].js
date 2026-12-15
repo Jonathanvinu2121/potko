@@ -70,7 +70,7 @@ export default function ApprovalDetail() {
   const isDiscount = a.type === 'discount';
   const isDish = a.type === 'cancel' || a.type === 'void';
   const item = order.items.find((i) => i.id === a.order_item_id);
-  const dish = `${a.item_qty} × ${a.item_name}${a.item_size ? ` (${a.item_size})` : ''}`;
+  const dish = `${p.qty ?? a.item_qty}${p.of && p.qty < p.of ? ` of ${p.of}` : ''} × ${a.item_name}${a.item_size ? ` (${a.item_size})` : ''}`;
   const off = round2((p.total_before ?? 0) - (p.total_after ?? 0)) || p.amount || 0; // what a dish takes off the bill
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
@@ -179,7 +179,7 @@ export default function ApprovalDetail() {
           <Section title={a.type === 'void' ? 'Item to void (already served)' : 'Item to cancel'} icon={meta.icon} style={{ paddingTop: 8 }}>
             <Group>
               <View>
-                <OrderLine qty={a.item_qty} veg={item?.veg} name={a.item_name} details={[item ? money(item.unit_price) : null, a.item_size].filter(Boolean).join(' · ')} price={money(p.amount ?? a.item_amount)} style={{ paddingBottom: 10 }} />
+                <OrderLine qty={p.qty ?? a.item_qty} veg={item?.veg} name={a.item_name} details={[item ? money(item.unit_price) : null, a.item_size, p.of && p.qty < p.of ? `${p.qty} of ${p.of}` : null].filter(Boolean).join(' · ')} price={money(p.amount ?? a.item_amount)} style={{ paddingBottom: 10 }} />
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 14 }}>
                   <Chip label={`Kitchen: ${ITEM_STATUS[p.item_status ?? a.item_status]?.label ?? a.item_status}`} tone={ITEM_STATUS[p.item_status ?? a.item_status]?.tone ?? 'neutral'} />
                   {item?.kot_number ? <Chip label={`KOT #${item.kot_number}`} /> : null}
@@ -206,7 +206,7 @@ export default function ApprovalDetail() {
         <Section title={isDiscount && waiting ? 'Bill Details (Before Discount)' : 'Bill Details'} icon="receipt-text-outline" style={{ paddingTop: 8 }}>
           <Group inset={LINE_INSET}>{orderRows({ order: { ...order, items: liveItems(order) } })}</Group>
           <Card>
-            <BillSummary bill={order} totalLabel={isDiscount && waiting ? 'Total Amount (Before Discount)' : 'Total Amount'} />
+            <BillSummary bill={order} totalLabel={isDiscount && waiting ? 'Total amount (before discount)' : 'Total amount'} />
           </Card>
         </Section>
 

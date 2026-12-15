@@ -1,8 +1,9 @@
 import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { minutesSince } from '../lib/useNow';
-import { elapsed } from '../lib/format';
-import { Txt, Small } from './Txt';
+import { elapsed, elapsedShort } from '../lib/format';
+import { Txt } from './Txt';
+import { Glyph } from './Glyph';
 
 // How long an order has been waiting: grey under 15 min, amber 15–25 min, red over 25 min.
 // The minutes are always written out, so the colour is never the only signal.
@@ -27,11 +28,27 @@ export function TimerChip({ since, now }) {
   );
 }
 
-// The same at the right of a row in a list: quiet words while the wait is short, the coloured label
+// The same on an order's card: a grey pill with a clock while the wait is short, amber and then red
 // when it is long.
 //   plain  never coloured (nobody is waiting any more)
-export function Age({ since, now, plain }) {
+const PILL = { neutral: ['line', 'textSecondary'], warning: ['primaryTint', 'orangeInk'], error: ['error', 'onError'] };
+
+//   warnAt the minutes from which it turns orange (15 when left out)
+export function Age({ since, now, plain, warnAt }) {
+  const t = useTheme();
   const minutes = minutesSince(since, now);
-  if (!plain && timerTone(minutes) !== 'neutral') return <TimerChip since={since} now={now} />;
-  return <Small tabular>{elapsed(minutes)}</Small>;
+  const tone = plain ? 'neutral' : minutes > 25 ? 'error' : minutes >= (warnAt ?? 15) ? 'warning' : 'neutral';
+  const [bg, fg] = PILL[tone];
+  return (
+    <View
+      accessible
+      accessibilityLabel={`Waiting ${elapsed(minutes)}`}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 10, borderRadius: 999, backgroundColor: t.c[bg] }, t.outline]}
+    >
+      <Glyph name="clock" size={13} color={fg} stroke={2.2} />
+      <Txt size={12} weight={600} color={fg} tabular>
+        {elapsedShort(minutes)}
+      </Txt>
+    </View>
+  );
 }

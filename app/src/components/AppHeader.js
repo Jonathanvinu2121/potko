@@ -1,10 +1,11 @@
-import { useContext, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { BackHandler, Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useIsFocused, usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { useAuth } from '../store/auth';
 import { useLive } from '../store/live';
+import { useHeader } from '../store/header';
 import { useConnection } from '../lib/ws';
 import { toast } from '../store/toast';
 import { crumbsFor } from '../lib/crumbs';
@@ -14,11 +15,12 @@ import { BesideRail } from '../lib/tabBar';
 import { OFFICE_ROLES, ROLE_LABEL, homeFor } from '../lib/roles';
 import { Txt, Big, Title, Small } from './Txt';
 import { Icon } from './Icon';
+import { Logo } from './Logo';
+import { Glyph } from './Glyph';
 import { BottomSheet } from './BottomSheet';
 import { Avatar, pictureSource } from './Picture';
 import { ListRow, Dot } from './Rows';
 
-const LOGO = require('../../assets/logo.png');
 const syncTime = (ms) => clock(ms, { seconds: true });
 
 // A small button beside a page's title. 44px to the finger. On a narrow phone (under 360 dp) the icon
@@ -32,13 +34,13 @@ export function HeaderButton({ title, icon, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={title}
       style={({ pressed }) => [
-        { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: narrow ? 12 : 16, borderRadius: 22, backgroundColor: pressed ? t.c.fill2 : t.c.card },
+        { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: narrow ? 12 : 16, borderRadius: 22, backgroundColor: pressed ? t.c.fill : t.c.card },
         t.lift,
         t.outline,
       ]}
     >
       {icon && !narrow ? <Icon name={icon} size={18} /> : null}
-      <Txt size={15} weight={600} numberOfLines={1} allowFontScaling={false}>
+      <Txt size={14} weight={600} numberOfLines={1} allowFontScaling={false}>
         {title}
       </Txt>
     </Pressable>
@@ -63,9 +65,10 @@ function usePlace() {
   return [ROLE_LABEL[user?.role], user?.name].filter(Boolean).join(' · ');
 }
 
-// The round button at the top right of every screen: who is signed in. It opens the account: the
+// The round saffron badge at the right of the header: who is signed in. It opens the account: the
 // restaurant, the connection, Settings, Sign Out.
-export function AccountButton() {
+//   ring  a dark ring that parts it from the trail beside it (the compact header)
+export function AccountButton({ ring }) {
   const t = useTheme();
   const router = useRouter();
   const user = useAuth((s) => s.user);
@@ -78,6 +81,7 @@ export function AccountButton() {
     setOpen(false);
     fn();
   };
+  const round = { width: 44, height: 44, borderRadius: 22, borderWidth: ring ? 2 : 0, borderColor: t.c.headPill };
 
   return (
     <>
@@ -85,13 +89,13 @@ export function AccountButton() {
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel={`${user?.name ?? 'Account'}, ${online ? 'connected' : 'not connected'}. Account`}
-        style={({ pressed }) => ({ width: 44, height: 44, marginRight: -3, borderRadius: 22, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}
+        style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, opacity: pressed ? 0.75 : 1 })}
       >
         {user?.image_id ? (
-          <Image source={pictureSource(user.image_id)} accessibilityIgnoresInvertColors style={{ width: 38, height: 38, borderRadius: 19, borderWidth: 2, borderColor: t.c.primary, backgroundColor: t.c.headPill }} />
+          <Image source={pictureSource(user.image_id)} accessibilityIgnoresInvertColors style={[round, { backgroundColor: t.c.headPill }]} />
         ) : (
-          <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary }}>
-            <Txt size={15} weight={700} color="onPrimary" allowFontScaling={false}>
+          <View style={[round, { alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary }]}>
+            <Txt size={13} weight={600} color="onAvatar" allowFontScaling={false}>
               {initials(user?.name ?? '')}
             </Txt>
           </View>
@@ -137,146 +141,191 @@ export function AccountButton() {
   );
 }
 
-// A line across the page while the connection is being made again.
-export function Reconnecting() {
-  const t = useTheme();
+// Under the trail while the connection is being made again: the page can still be read, but what is
+// on it may be old.
+function Reconnecting() {
   const status = useConnection((s) => s.status);
   if (status === 'online') return null;
   return (
-    <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 40, paddingVertical: 8, backgroundColor: t.c.error }}>
-      <Icon name="wifi-off" size={18} color="onError" />
-      <Txt size={15} weight={600} color="onError">
+    <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 24 }}>
+      <Icon name="wifi-off" size={16} color="headOffline" />
+      <Txt size={13} weight={600} color="headOffline">
         Reconnecting…
       </Txt>
     </View>
   );
 }
 
-// The trail in its pill, each step before the last a link back, with a round back button before it.
-// A long trail gives up the icon of its last step, then the word of its first one (the house stays),
-// then the steps in the middle (one "…"), and only then scrolls.
-//   trail  [{ label, icon?, href?, onPress? }]
-//   still  nothing can be tapped now
-export function Crumbs({ trail: full, onBack, still, goTo }) {
+// The trail in its dark box: every step before the last a link back, small arrows between them. A
+// trail too long for the box gives up its middle steps (one "…" that still goes back a step), and only
+// then scrolls. Whether it fits is measured: the whole trail is drawn first, and its width kept.
+//   trail   [{ label, href?, onPress? }]
+//   still   nothing can be tapped now (an order is being sent)
+//   fill    the box takes the whole row and centres the trail (the compact header)
+//   onBack  a step of a form goes back to the one before: an arrow at the start of the box
+export function Crumbs({ trail: full, still, goTo, fill, onBack }) {
   const t = useTheme();
   const row = useRef(null);
-  const [edges, setEdges] = useState({ box: 0, content: 0 });
-  const px = t.text(13).fontSize;
-  const widthOf = (steps) =>
-    steps.reduce((w, c, i) => {
-      const last = i === steps.length - 1;
-      const words = 6 + String(c.label).length * px * 0.58 + (c.icon && (i === 0 || last) ? 24 : 0);
-      return w + (c.bare ? 26 : last ? words : Math.max(44, words)) + (i ? 22 : 0);
-    }, 24);
-  const fits = (steps) => !edges.box || widthOf(steps) <= edges.box;
-  const plain = full.map((c, i) => (i && i === full.length - 1 ? { ...c, icon: null } : c));
-  const bare = plain.map((c, i) => (i === 0 && full.length > 1 && c.icon ? { ...c, bare: true } : c));
+  const [room, setRoom] = useState(0);
+  const [content, setContent] = useState(0);
+  const px = t.text(14).fontSize;
+  const [measured, setMeasured] = useState({ sig: '', width: 0 }); // the whole trail's width, once drawn
+  const sig = `${full.map((c) => c.label).join('›')}|${Math.round(room)}`; // measured again when the box changes
+  const whole = measured.sig === sig ? measured.width : 0;
+  // Before it is measured, a trail that cannot fit even in narrow letters is shortened at once.
+  const least = full.reduce((w, c, i) => w + String(c.label).length * px * 0.5 + (i ? 24 : 0), 24 + (onBack ? 40 : 0));
   const above = full[full.length - 2];
-  const short = full.length > 2 ? [bare[0], { ...above, label: '…', spoken: above.label }, bare[bare.length - 1]] : bare;
-  const trail = [full, plain, bare].find(fits) ?? short;
+  const short = full.length > 2 ? [{ ...above, label: '…', spoken: above.label }, full[full.length - 1]] : full;
+  const trail = !room ? full : whole ? (whole <= room + 1 ? full : short) : least > room ? short : full;
+  const width = fill ? room : content ? Math.min(room, content) : room;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}>
-      {onBack ? (
-        <Pressable
-          onPress={onBack}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={({ pressed }) => ({ width: 44, height: 44, marginLeft: -5, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+    <View style={{ flex: 1, minWidth: 0, height: 44 }} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <View style={{ width: width || '100%', height: 44, borderRadius: 12, backgroundColor: t.c.headPill, overflow: 'hidden' }}>
+        <ScrollView
+          ref={row}
+          horizontal
+          scrollEnabled={content > room + 1}
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel="You are here"
+          onContentSizeChange={(w) => {
+            setContent(w);
+            if (trail === full && measured.sig !== sig) setMeasured({ sig, width: w });
+            row.current?.scrollToEnd({ animated: false });
+          }}
+          contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: fill ? 'center' : 'flex-start', gap: 6, paddingLeft: onBack ? 0 : 12, paddingRight: 12, height: 44 }}
         >
-          <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.headPill }}>
-            <Icon name="chevron-left" size={24} color="headText" />
-          </View>
-        </Pressable>
-      ) : null}
-      <View style={{ flex: 1, height: 44, justifyContent: 'center' }} onLayout={(e) => setEdges((x) => ({ ...x, box: e.nativeEvent.layout.width }))}>
-        {/* The pill is 34 high; the steps in it are 44 to the finger. A long trail scrolls inside it. */}
-        <View style={{ position: 'absolute', left: 0, top: 5, height: 34, width: edges.content ? Math.min(edges.box, edges.content) : 0, borderRadius: 17, backgroundColor: t.c.headPill }} />
-        <View style={{ width: edges.content ? Math.min(edges.box, edges.content) : '100%', borderRadius: 17, overflow: 'hidden' }}>
-          <ScrollView
-            ref={row}
-            horizontal
-            scrollEnabled={edges.content > edges.box}
-            showsHorizontalScrollIndicator={false}
-            accessibilityLabel="You are here"
-            onContentSizeChange={(w) => {
-              setEdges((x) => ({ ...x, content: w }));
-              row.current?.scrollToEnd({ animated: false });
-            }}
-            contentContainerStyle={{ alignItems: 'center', gap: 2, paddingHorizontal: 12, height: 44 }}
-          >
-            {trail.map((crumb, index) => {
-              const last = index === trail.length - 1;
-              const link = !last && !still && (crumb.href || crumb.onPress);
-              const icon = crumb.icon && (index === 0 || last) ? <Icon name={crumb.icon} size={17} color={last ? 'headText' : 'headPeach'} /> : null;
-              const words = crumb.bare ? null : (
-                <Txt size={13} weight={600} color={last ? 'headText' : link ? 'headAccent' : 'headSoft'} numberOfLines={1} allowFontScaling={false}>
-                  {crumb.label}
-                </Txt>
-              );
-              return (
-                <View key={`${crumb.label}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                  {link ? (
-                    <Pressable
-                      onPress={crumb.onPress ?? (() => goTo(crumb.href))}
-                      accessibilityRole="link"
-                      accessibilityLabel={`Back to ${crumb.spoken ?? crumb.label}`}
-                      // The house alone, and the "…", take less room than the 44 px they give the finger.
-                      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, minHeight: 44, minWidth: 44, paddingHorizontal: 3, marginLeft: crumb.bare ? -12 : crumb.spoken ? -9 : 0, marginRight: crumb.bare ? -6 : crumb.spoken ? -9 : 0, opacity: pressed ? 0.6 : 1 })}
-                    >
-                      {icon}
-                      {words}
-                    </Pressable>
-                  ) : (
-                    <View accessible accessibilityLabel={last ? `${crumb.label}, this page` : crumb.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 3 }}>
-                      {icon}
-                      {words}
-                    </View>
-                  )}
-                  {last ? null : <Icon name="chevron-right" size={18} color="headSoft" />}
-                </View>
-              );
-            })}
-          </ScrollView>
-        </View>
+          {onBack ? (
+            <Pressable
+              onPress={onBack}
+              disabled={still}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              style={({ pressed }) => ({ width: 40, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+            >
+              <Glyph name="chevron-right" size={18} color="headText" stroke={2.4} style={{ transform: [{ rotate: '180deg' }] }} />
+            </Pressable>
+          ) : null}
+          {trail.map((crumb, index) => {
+            const last = index === trail.length - 1;
+            const link = !last && !still && (crumb.href || crumb.onPress);
+            const words = (
+              <Txt size={14} weight={600} color={last ? 'headText' : link ? 'headAccent' : 'headSoft'} numberOfLines={1} allowFontScaling={false}>
+                {crumb.label}
+              </Txt>
+            );
+            return (
+              <View key={`${crumb.label}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                {link ? (
+                  <Pressable
+                    onPress={crumb.onPress ?? (() => goTo(crumb.href))}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Back to ${crumb.spoken ?? crumb.label}`}
+                    hitSlop={{ top: 0, bottom: 0, left: 6, right: 6 }}
+                    style={({ pressed }) => ({ minHeight: 44, minWidth: crumb.spoken ? 32 : undefined, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+                  >
+                    {words}
+                  </Pressable>
+                ) : (
+                  <View accessible accessibilityLabel={last ? `${crumb.label}, this page` : crumb.label} style={{ minHeight: 44, justifyContent: 'center' }}>
+                    {words}
+                  </View>
+                )}
+                {last ? null : <Glyph name="chevron-right" size={12} color="headMuted" />}
+              </View>
+            );
+          })}
+        </ScrollView>
       </View>
     </View>
   );
 }
 
-// The dark bar at the top: the logo, a name with a line under it, something at the right, and the
-// breadcrumbs. The same bar on every page of the app, signed in or not.
-export function BrandBar({ name, place, dot, right, crumbs, label }) {
+// The dark bar at the top of every page. Compact, it is one row: the logo (back to the start), the
+// trail, and who is signed in. Open, a row above names the restaurant, where this person works and
+// the connection, and the trail moves under it. The small tab that turns it hangs under the bar and is
+// drawn by the page (see HeaderTab), where Android lets it be touched.
+//   name, place, dot, label   the restaurant (or POTKO before anybody signs in)
+//   home     where the logo goes; none: the logo is only a picture
+//   right    the round badge of who is signed in
+//   trail    the breadcrumbs; open: the header is open
+function Bar({ name, place, dot, label, home, right, trail, open }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const beside = useContext(BesideRail);
+  const logo = (small) =>
+    beside ? null : home ? (
+      <Pressable onPress={home} accessibilityRole="link" accessibilityLabel={`${name ?? 'POTKO'} home`} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+        <Logo size={44} glyph={small ? 20 : 24} label="" />
+      </Pressable>
+    ) : (
+      <Logo size={44} glyph={small ? 20 : 24} />
+    );
   return (
-    <View style={{ backgroundColor: t.c.head, paddingTop: insets.top }}>
-      <View style={{ width: '100%', maxWidth: 1200, alignSelf: 'center', paddingTop: 8, paddingBottom: 6, paddingHorizontal: t.space.screen }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 14 }}>
-          {beside ? null : (
-            <>
-              <Image source={LOGO} accessibilityRole="image" accessibilityLabel="POTKO" style={{ width: 40, height: 40, borderRadius: 12 }} />
-              <View style={{ width: 1, height: 34, backgroundColor: t.c.headLine }} />
-            </>
-          )}
-          <View accessible accessibilityLabel={label} style={{ flex: 1, minWidth: 0 }}>
-            <Txt size={String(name ?? '').length > 22 ? 15 : 17} weight={700} color="headText" numberOfLines={2} maxFontSizeMultiplier={1.3}>
-              {name}
-            </Txt>
-            {place ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-                {dot ? <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: t.c[dot] }} /> : null}
-                <Txt size={13} weight={500} color="headSoft" numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
-                  {place}
-                </Txt>
-              </View>
-            ) : null}
+    <View
+      style={[
+        { zIndex: 2, backgroundColor: t.c.head, paddingTop: insets.top + 10, paddingBottom: 12, paddingHorizontal: 12, borderBottomLeftRadius: 22, borderBottomRightRadius: 22 },
+        t.name === 'contrast' ? null : { boxShadow: `0px 8px 20px ${t.c.shadow}` },
+      ]}
+    >
+      <View style={{ width: '100%', maxWidth: 1200, alignSelf: 'center', gap: 12 }}>
+        {open ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 4, paddingHorizontal: 4 }}>
+            {logo(false)}
+            {beside ? null : <View style={{ width: 1, height: 32, backgroundColor: t.c.headLine }} />}
+            <View accessible accessibilityLabel={label} style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Txt size={15} weight={600} color="headText" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                {name}
+              </Txt>
+              {place ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.c[dot] }} /> : null}
+                  <Txt size={12} weight={500} color="headSoft" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
+                    {place}
+                  </Txt>
+                </View>
+              ) : null}
+            </View>
+            {right}
           </View>
-          {right}
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {open ? null : logo(true)}
+          {trail}
+          {open ? null : right ? <View>{right}</View> : null}
         </View>
-        {crumbs}
+        <Reconnecting />
       </View>
     </View>
+  );
+}
+
+// The small dark tab under the header that opens it and closes it again. The page draws it at its own
+// top edge, right under the bar (see Screen).
+export function HeaderTab() {
+  const t = useTheme();
+  const open = useHeader((s) => s.open);
+  const toggle = useHeader((s) => s.toggle);
+  return (
+    <Pressable
+      onPress={toggle}
+      accessibilityRole="button"
+      accessibilityLabel={open ? 'Collapse header' : 'Expand header'}
+      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
+      hitSlop={{ top: 4, bottom: 8, left: 10, right: 10 }}
+      style={{ position: 'absolute', top: 0, left: '50%', marginLeft: -32, width: 64, height: 30, zIndex: 3, alignItems: 'center' }}
+    >
+      {({ pressed }) => (
+        <View
+          style={[
+            { width: 44, height: 20, borderBottomLeftRadius: 12, borderBottomRightRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.head, opacity: pressed ? 0.8 : 1 },
+            t.name === 'contrast' ? null : { boxShadow: `0px 4px 8px ${t.c.shadow}` },
+          ]}
+        >
+          <Glyph name="chevron-down" size={14} color="headAccent" style={open ? { transform: [{ rotate: '180deg' }] } : null} />
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -284,68 +333,90 @@ export function BrandBar({ name, place, dot, right, crumbs, label }) {
 // PageTitle, which Screen draws from these same props).
 //   title     the page's title
 //   subtitle  a second line under the title
-//   back      an inner page: a round back button before the breadcrumbs
-//   onBack    what Back does, when it is not simply going back (a step of a form)
+//   back      an inner page (the trail leads back; the title is the same size)
+//   onBack    a step of a form: what going back does (the arrow in the trail, and Android's back)
+//   quietBack  onBack is for Android's back only: the trail draws no arrow (the bill's steps)
 //   right     buttons for this screen, beside the title
-//   crumb     the last step of the trail, when it is not the page's own name; crumbIcon its icon
-//   above     more steps before the last one [{ label, icon?, href?, onPress? }]
-//   crumbs    the whole trail [{ label, icon?, href?, onPress? }], when the screen knows better than its address
+//   crumb     the last step of the trail, when it is not the page's own name
+//   above     more steps before the last one [{ label, href?, onPress? }]
+//   crumbs    the whole trail [{ label, href?, onPress? }], when the screen knows better than its address
 //   still     nothing in the trail can be tapped now (an order is being sent)
-export function AppHeader({ title, back, onBack, crumb, crumbIcon, above, crumbs, still }) {
+export function AppHeader({ title, onBack, quietBack, crumb, crumbIcon, above, crumbs, still }) {
   const router = useRouter();
   const pathname = usePathname();
   const role = useAuth((s) => s.user?.role);
   const restaurant = useAuth((s) => s.restaurant);
   const status = useConnection((s) => s.status);
+  const open = useHeader((s) => s.open);
   const place = usePlace();
+  const focused = useIsFocused();
   const online = status === 'online';
-  const auto = crumbs ?? crumbsFor(pathname, crumb ?? title, homeFor(role));
+  const home = homeFor(role);
+  const auto = crumbs ?? crumbsFor(pathname, crumb ?? title, home);
   const last = auto[auto.length - 1];
   const trail = crumbs ?? [...auto.slice(0, -1), ...(above ?? []), { ...last, label: crumb ?? last.label, icon: crumbIcon ?? last.icon }];
-  // Back to a screen that is already open underneath, rather than opening it a second time.
-  const goTo = (href) => (router.dismissTo ? router.dismissTo(href) : router.navigate(href));
+  // Back to a screen already open underneath in this tab, rather than opening it a second time; a page
+  // of another tab is opened in that tab.
+  const goTo = (href) => {
+    const sameTab = String(href).split('/')[1] === String(pathname).split('/')[1];
+    if (sameTab && router.dismissTo) router.dismissTo(href);
+    else router.navigate(href);
+  };
+  // Android's back button goes back a step of a form, as the arrow does.
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
+  const stepped = !!onBack;
+  useEffect(() => {
+    if (!focused || !stepped) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!backRef.current || still) return still;
+      backRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [focused, stepped, still]);
   const where = online ? place : status === 'connecting' ? 'Connecting…' : 'Not connected';
   return (
-    <View>
-      <BrandBar
-        name={restaurant?.name}
-        place={where}
-        dot={online ? 'headOnline' : 'headOffline'}
-        label={`${restaurant?.name ?? ''}, ${where}${online ? ', connected' : ''}`}
-        right={<AccountButton />}
-        crumbs={<Crumbs trail={trail} still={still} goTo={goTo} onBack={back ? onBack ?? (() => router.back()) : undefined} />}
-      />
-      <Reconnecting />
-    </View>
+    <Bar
+      name={restaurant?.name}
+      place={where}
+      dot={online ? 'headOnline' : 'headOffline'}
+      label={`${restaurant?.name ?? ''}, ${where}${online ? ', connected' : ''}`}
+      home={home && pathname !== home ? () => goTo(home) : home ? () => {} : undefined}
+      right={<AccountButton ring={!open} />}
+      open={open}
+      trail={<Crumbs trail={trail} still={still} goTo={goTo} fill={!open} onBack={quietBack ? undefined : onBack} />}
+    />
   );
 }
 
-// The same bar on the pages before anybody is signed in.
-//   trail  [{ label, icon?, href?, onPress? }]; back, onBack, title, subtitle, right as above
-export function GuestHeader({ trail, back, onBack }) {
+// The same bar on the pages before anybody is signed in: always open, with POTKO for the name.
+//   trail  [{ label, href?, onPress? }]; onBack as above
+export function GuestHeader({ trail, onBack }) {
   const router = useRouter();
-  return <BrandBar name="POTKO" place="Restaurant workspace" label="POTKO, restaurant workspace" crumbs={<Crumbs trail={trail} goTo={(href) => router.navigate(href)} onBack={back ? onBack ?? (() => router.back()) : undefined} />} />;
+  return (
+    <Bar
+      name="POTKO"
+      place="Restaurant POS"
+      label="POTKO, restaurant point of sale"
+      open
+      trail={<Crumbs trail={trail} goTo={(href) => router.navigate(href)} onBack={onBack} />}
+    />
+  );
 }
 
-// The title at the top of a page, with a line under it and buttons beside it.
-//   back  an inner page: the title is one size smaller than that of a section's first page
-export function PageTitle({ title, subtitle, right, back }) {
+// The title at the top of a page, with what it is about under it and a note or a button beside it.
+export function PageTitle({ title, subtitle, right }) {
   if (!title && !right) return null;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 4, paddingTop: 14, paddingBottom: 10 }}>
-      <View style={{ flex: 1, minWidth: 0 }}>
+    <View style={{ flexDirection: 'row', alignItems: subtitle ? 'flex-end' : 'center', gap: 12, minHeight: 30, paddingBottom: 12 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         {title ? (
-          back ? (
-            <Title color="ink" numberOfLines={3} accessibilityRole="header">
-              {title}
-            </Title>
-          ) : (
-            <Big color="ink" numberOfLines={3}>
-              {title}
-            </Big>
-          )
+          <Big color="text" numberOfLines={3}>
+            {title}
+          </Big>
         ) : null}
-        {subtitle ? <Small>{subtitle}</Small> : null}
+        {subtitle ? <Txt size={13} weight={500} color="textSecondary">{subtitle}</Txt> : null}
       </View>
       {right}
     </View>

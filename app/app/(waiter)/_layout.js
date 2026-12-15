@@ -46,13 +46,13 @@ export default function WaiterLayout() {
     <AboveTabBar.Provider value={!wide}>
       <BesideRail.Provider value={wide}>
       <Tabs tabBar={(props) => <NavBar {...props} wide={wide} />} screenOptions={{ headerShown: false, tabBarPosition: wide ? 'left' : 'bottom', sceneStyle: { backgroundColor: t.c.background } }}>
-        <Tabs.Screen name="new-order" options={{ title: 'New Order', tabBarIcon: 'plus-circle-outline' }} />
+        <Tabs.Screen name="new-order" options={{ title: 'New Order', tabBarIcon: 'plus-circle' }} />
         {/* Red: an order with a dish the kitchen can't make is waiting for the waiter. */}
-        <Tabs.Screen name="given-orders" options={{ title: 'Given Orders', tabBarIcon: 'receipt-text-outline', tabBarBadge: alerts > 0 ? alerts : undefined }} />
+        <Tabs.Screen name="given-orders" options={{ title: 'Orders', tabBarIcon: 'receipt', tabBarBadge: alerts > 0 ? alerts : undefined }} />
         {/* Green: dishes ready to deliver. Hidden at 0, "9+" above 9. */}
         <Tabs.Screen
           name="ready"
-          options={{ title: 'Ready', tabBarIcon: 'check-circle-outline', tabBarBadge: readyCount > 9 ? '9+' : readyCount > 0 ? readyCount : undefined, badgeTone: 'success' }}
+          options={{ title: 'Ready', tabBarIcon: 'check-circle', tabBarBadge: readyCount > 9 ? '9+' : readyCount > 0 ? readyCount : undefined, badgeTone: 'success' }}
         />
       </Tabs>
       </BesideRail.Provider>

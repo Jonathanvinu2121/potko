@@ -1,115 +1,155 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTheme } from '../../../src/theme';
 import { useLive } from '../../../src/store/live';
 import { useNow } from '../../../src/lib/useNow';
 import { orderLabel, plural } from '../../../src/lib/format';
-import { isOpen, onFloor, itemCount, itemsWith, orderTile, readyItems, unavailableItems, TYPE_ICON } from '../../../src/lib/orders';
-import { areaAllowed } from '../../../src/lib/access';
-import { useAuth } from '../../../src/store/auth';
+import { isOpen, onFloor, itemCount, itemsWith, readyItems, unavailableItems, TYPE_LABEL } from '../../../src/lib/orders';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
-import { Tabs } from '../../../src/components/Lists';
-import { Group } from '../../../src/components/Card';
-import { Head, ListRow, Tile } from '../../../src/components/Rows';
+import { Glyph } from '../../../src/components/Glyph';
+import { SearchField } from '../../../src/components/Lists';
+import { ArrowDot, Segments } from '../../../src/components/Kit';
 import { ListState } from '../../../src/components/Feedback';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Age } from '../../../src/components/TimerChip';
 import { OrderTags } from '../../../src/components/OrderTags';
-import { AreaPicker, useAreaChoice } from '../../../src/components/AreaPicker';
 
-const FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'dine_in', label: 'Dine-in' },
-  { key: 'delivery', label: 'Delivery' },
-  { key: 'takeaway', label: 'Takeaway' },
+// Where an order is, each in one place: in the kitchen (accepted, preparing), ready to serve, its
+// bill asked for, or paid and done. An order whose dishes are all served is under All only.
+const STAGES = [
+  { key: 'all', label: 'All', line: 'text' },
+  { key: 'accepted', label: 'Accepted', line: 'textSecondary' },
+  { key: 'preparing', label: 'Preparing', line: 'primary' },
+  { key: 'ready', label: 'Ready', line: 'success' },
+  { key: 'bill', label: 'Bill requested', line: 'orangeInk' },
+  { key: 'done', label: 'Done', line: 'headSoft' },
 ];
-
-// Where an order stands for the waiter. Orders that need the waiter come first (something
-// unavailable, something ready), then paid tables to close, then the rest.
-const GROUPS = [
-  { key: 'needs', title: 'Needs you', icon: 'bell-outline' },
-  { key: 'paid', title: 'Paid', icon: 'cash-check' },
-  { key: 'kitchen', title: 'In the kitchen', icon: 'pot-steam-outline' },
-  { key: 'served', title: 'Served', icon: 'room-service-outline' },
-];
-const groupOf = (order) => {
-  if (!isOpen(order)) return 'paid';
-  if (unavailableItems(order).length || readyItems(order).length) return 'needs';
-  return itemsWith(order, 'sent', 'accepted', 'preparing').length ? 'kitchen' : 'served';
+const stageOf = (o) => {
+  if (!isOpen(o)) return 'done';
+  if (readyItems(o).length) return 'ready';
+  if (o.bill_requested_at || o.paid_total > 0) return 'bill';
+  if (itemsWith(o, 'preparing').length) return 'preparing';
+  if (itemsWith(o, 'sent', 'accepted').length) return 'accepted';
+  return null;
 };
 
-// Every order this waiter has open, and paid tables not yet closed, each with its state. The list
-// can be narrowed to a floor and a dining area. Tap one to see and change it.
+// Orders that need the waiter come first (something unavailable, something ready), then those in
+// the kitchen, then served ones, then paid tables to close; the oldest first within each.
+const rankOf = (o) => (!isOpen(o) ? 4 : unavailableItems(o).length ? 0 : readyItems(o).length ? 1 : itemsWith(o, 'sent', 'accepted', 'preparing').length ? 2 : 3);
+
+// The drawing on an order's card: a dine-in table, a delivery, a takeaway.
+const TILE = { dine_in: ['cutlery', 'primary', 'primaryTint'], delivery: ['scooter', 'rose', 'roseTint'], takeaway: ['bag-heart', 'amber', 'warningTint'] };
+
+// Every order this waiter has open, and paid tables not yet closed. Search by table, dish, order
+// number, area or kind of order; the bar below narrows them to one stage. Tap one to open it.
 export default function GivenOrders() {
+  const t = useTheme();
   const router = useRouter();
   const orders = useLive((s) => s.orders);
   const synced = useLive((s) => s.synced);
   const now = useNow();
-  const [filter, setFilter] = useState('all');
-  const access = useAuth((s) => s.user?.access);
-  const allAreas = useLive((s) => s.areas);
-  const areas = allAreas.filter((a) => a.active && areaAllowed(access, a.id));
-  const place = useAreaChoice(areas, { allowAll: true });
-  const narrowed = !!place.floor || !!place.area;
+  const [stage, setStage] = useState('all');
+  const [query, setQuery] = useState('');
 
-  const urgency = (o) => (unavailableItems(o).length ? 0 : 1);
-  const open = orders.filter(onFloor).sort((a, b) => urgency(a) - urgency(b) || new Date(a.created_at) - new Date(b.created_at));
-  // Takeaway and delivery have no table, so they show only while every floor is in view.
-  const inPlace = (o) => (o.type === 'dine_in' ? !narrowed || place.areaIds.includes(o.area_id) : !narrowed);
-  const visible = open.filter((o) => (filter === 'all' || o.type === filter) && inPlace(o));
+  const open = orders.filter(onFloor).sort((a, b) => rankOf(a) - rankOf(b) || new Date(a.created_at) - new Date(b.created_at));
+  const q = query.trim().toLowerCase();
+  const words = (o) =>
+    [orderLabel(o), o.table_label, `#${o.number}`, o.area_name, o.floor_name, TYPE_LABEL[o.type], o.customer_name, o.car_number, ...o.items.map((i) => i.name_snapshot)]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+  const found = q ? open.filter((o) => words(o).includes(q)) : open;
+  const count = (key) => (key === 'all' ? found.length : found.filter((o) => stageOf(o) === key).length);
+  const visible = stage === 'all' ? found : found.filter((o) => stageOf(o) === stage);
 
-  const row = (order) => {
+  const card = (order) => {
     const paid = !isOpen(order);
+    const ready = !paid && readyItems(order).length > 0;
+    const [glyph, color, tone] = paid ? [TILE[order.type]?.[0] ?? 'cutlery', 'textSecondary', 'line'] : TILE[order.type] ?? TILE.dine_in;
     return (
-      <ListRow
+      <Pressable
         key={order.id}
-        top
-        left={<Tile text={order.type === 'dine_in' ? order.table_label : undefined} icon={order.type === 'dine_in' ? undefined : TYPE_ICON[order.type]} tone={orderTile(order)} />}
-        title={orderLabel(order)}
-        sub={`#${order.number} · ${plural(itemCount(order), 'item')}${order.type === 'dine_in' && order.area_name ? ` · ${order.area_name}` : ''}`}
-        right={<Age since={order.created_at} now={now} plain={paid} />}
-        label={`${orderLabel(order)}, order ${order.number}`}
         onPress={() => router.push(`/given-orders/${order.id}`)}
+        accessibilityRole="button"
+        accessibilityLabel={`${orderLabel(order)}, order ${order.number}, ${plural(itemCount(order), 'item')}`}
+        style={({ pressed }) => [
+          { gap: 12, padding: 16, borderRadius: 20, backgroundColor: pressed ? t.c.fill : t.c.card },
+          ready ? { borderWidth: 2, borderColor: t.c.success, padding: 15 } : t.edge,
+          t.name === 'light' ? { boxShadow: ready ? '0px 6px 18px rgba(31, 157, 85, 0.12)' : '0px 4px 12px rgba(24, 24, 27, 0.04)' } : null,
+          t.outline,
+        ]}
       >
-        <OrderTags order={order} style={{ marginTop: 4 }} />
-        {paid ? (
-          <Txt size={13} weight={600} color="success" style={{ paddingTop: 4 }}>
-            {order.type === 'dine_in' ? 'Close the table when the guests leave.' : 'Complete the order.'}
-          </Txt>
-        ) : null}
-      </ListRow>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c[tone] }}>
+            <Glyph name={glyph} size={glyph === 'scooter' ? 26 : 22} color={color} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 }}>
+              <Txt size={16} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
+                {orderLabel(order)}
+              </Txt>
+              <Txt size={13} weight={600} color="textSecondary" tabular>
+                Order #{order.number}
+              </Txt>
+            </View>
+            <Txt size={13} weight={500} color="textSecondary" numberOfLines={1} style={{ marginTop: 2 }}>
+              {[plural(itemCount(order), 'item'), order.type === 'dine_in' ? order.area_name : TYPE_LABEL[order.type]].filter(Boolean).join(' · ')}
+            </Txt>
+          </View>
+          <Age since={order.created_at} now={now} plain={paid} />
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+            <OrderTags order={order} pills max={3} />
+            {paid ? (
+              <Txt size={13} weight={600} color="successText">
+                {order.type === 'dine_in' ? 'Close the table when the guests leave.' : 'Complete the order.'}
+              </Txt>
+            ) : null}
+          </View>
+          <ArrowDot size={32} />
+        </View>
+      </Pressable>
     );
   };
 
   return (
-    <Screen header={<AppHeader title="Given Orders" />}>
-      <View style={{ gap: 10 }}>
-        <AreaPicker {...place.picker} />
-        <Tabs options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={filter} onChange={setFilter} />
+    <Screen header={<AppHeader crumb="Orders" />}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+        <Txt size={24} weight={600} accessibilityRole="header">
+          Orders
+        </Txt>
+        {synced ? (
+          <Txt size={12} weight={500} color="textSecondary" tabular>
+            {open.length} active
+          </Txt>
+        ) : null}
       </View>
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search item name or table name" short="Search table or dish" label="Search orders" style={{ marginTop: 12 }} />
+      <View style={{ height: 12 }} />
+      <Segments
+        scroll
+        ink="textMid"
+        options={STAGES.map((s) => ({ value: s.key, label: `${s.label} ${count(s.key)}`, said: `${s.label}, ${count(s.key)}`, line: s.line }))}
+        value={stage}
+        onChange={setStage}
+      />
 
       {!synced ? (
-        <View style={{ paddingTop: 20 }}>
-          <ListState loading rows={3} rowHeight={84} />
+        <View style={{ paddingTop: 14 }}>
+          <ListState loading rows={3} rowHeight={122} />
         </View>
       ) : visible.length === 0 ? (
         <EmptyState
           art="slip"
-          title={open.length === 0 ? 'No open orders' : 'None of this type'}
-          text={open.length === 0 ? 'Orders you send to the kitchen are listed here until the table is closed.' : 'Choose another filter to see the rest.'}
+          title={open.length === 0 ? 'No open orders' : q ? 'No order matches' : 'Nothing here right now'}
+          text={open.length === 0 ? 'Orders you send to the kitchen are listed here until the table is closed.' : q ? 'Try a table, a dish or an order number.' : 'Choose another stage to see the rest.'}
         />
       ) : (
-        GROUPS.map((g) => {
-          const mine = visible.filter((o) => groupOf(o) === g.key);
-          return mine.length === 0 ? null : (
-            <View key={g.key}>
-              <Head title={g.title} icon={g.icon} style={{ paddingTop: 18, paddingBottom: 8 }} />
-              <Group inset={78}>{mine.map(row)}</Group>
-            </View>
-          );
-        })
+        <View style={{ gap: 10, paddingTop: 14 }}>{visible.map(card)}</View>
       )}
     </Screen>
   );

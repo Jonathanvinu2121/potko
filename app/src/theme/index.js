@@ -4,7 +4,7 @@ import { palettes, fontScales, TYPE, typeScale, densities, radius, space, fonts,
 
 export { fonts, breakpoints };
 
-// The nearest of the six text sizes; a tie goes to the larger one (14 is drawn as 15).
+// The nearest of the design's text sizes; a tie goes to the larger one (19 is drawn as 20).
 export const snap = (px) => TYPE.reduce((best, row) => (Math.abs(row[0] - px) <= Math.abs(best[0] - px) ? row : best));
 
 // Builds the theme for one combination of font size, colour theme and density. The colours
@@ -25,16 +25,19 @@ export function makeTheme({ fontSize, theme, density }) {
     outline: strong ? { borderWidth: 1.5, borderColor: c.ink } : null,
     hair: strong ? 1.5 : 1, // dividers between rows
     size: (px) => Math.round(px * scale),
-    // Size, line height and letter spacing of one of the six text sizes.
+    // Size, line height and letter spacing of one of the design's text sizes.
     text: (px) => {
       const [size, line, track] = snap(px);
-      const fontSizePx = Math.round(size * scale);
+      const fontSizePx = Math.round(size * scale * 2) / 2;
       return { fontSize: fontSizePx, lineHeight: Math.round(line * scale), letterSpacing: Math.round(fontSizePx * track * 100) / 100 };
     },
     type: Object.fromEntries(Object.entries(typeScale).map(([k, px]) => [k, Math.round(px * scale)])),
     shadow: null,
-    // White blocks stand a hair above the page.
-    lift: strong || name === 'dark' ? null : { boxShadow: `0px 1px 2px ${c.liftNear}, 0px 4px 14px ${c.lift}` },
+    // White blocks on the page: a fine grey edge and a soft shadow under it (the edge alone in the
+    // dark; the black outline of the contrast theme instead).
+    lift: strong ? null : name === 'dark' ? { borderWidth: 1, borderColor: c.cardLine } : { borderWidth: 1, borderColor: c.cardLine, boxShadow: `0px 4px 12px ${c.lift}` },
+    // The same edge without the shadow: fields, and blocks inside a card or a sheet.
+    edge: strong ? { borderWidth: 1.5, borderColor: c.ink } : { borderWidth: 1, borderColor: c.cardLine },
     // Things that float over the page: the main button, a toast, a table being dragged.
     float: strong ? { borderWidth: 1.5, borderColor: c.ink } : { boxShadow: `0px 10px 30px ${c.shadow}, 0px 2px 6px ${c.shadowNear}` },
   };

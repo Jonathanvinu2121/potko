@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { useTheme } from '../theme';
+import { money } from '../lib/format';
+import { usePrices } from '../lib/prices';
+import { send } from '../lib/ws';
+import { BottomSheet } from './BottomSheet';
+import { Txt, Title } from './Txt';
+import { Glyph } from './Glyph';
+import { Chip } from './Chip';
+import { Button } from './Button';
+import { Stepper } from './Stepper';
+import { VegMark } from './VegMark';
+import { NoteField } from './ItemSheet';
+import { Dash } from './Card';
+import { dishName, extrasOf } from './OrderLines';
+
+const REASONS = ['Guest changed mind', 'Wrong item ordered', 'Taking too long', 'Quality issue', 'Other'];
+// Where the dish is, in the pill beside it: words, background, words' colour, dot.
+const STATE = {
+  preparing: ['Cooking · Preparing', 'primaryTint', 'link', 'primary'],
+  ready: ['Cooked · Ready', 'successTint', 'successText', 'success'],
+  delivered: ['Served', 'fill', 'textSecondary', 'headSoft'],
+};
+
+// Asking a manager to take off a dish the kitchen has started (a cancel) or that was already served
+// (a void): how many of it, why, and what the bill comes to without it.
+//   item     the order's dish (null keeps the sheet closed)
+//   order    its order, for the totals
+//   onSend   ({ qty, reason }) sends the request
+export function CancelSheet({ item, order, busy, onClose, onSend }) {
+  const t = useTheme();
+  const prices = usePrices();
+  const [qty, setQty] = useState(1);
+  const [reason, setReason] = useState(null);
+  const [note, setNote] = useState('');
+  // The bill after the cancel, worked out by the server (tax, service charge and discount included).
+  const [preview, setPreview] = useState(null); // { qty, amount, total_before, total_after }
+  const [failed, setFailed] = useState(false);
+
+  // Each time it opens: all of the dish, no reason yet.
+  useEffect(() => {
+    if (!item) return;
+    setQty(item.qty);
+    setReason(null);
+    setNote('');
+    setPreview(null);
+    setFailed(false);
+  }, [item]);
+
+  useEffect(() => {
+    if (!item || !order || !prices.show) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      send('approval.preview', { orderId: order.id, itemId: item.id, qty })
+        .then((p) => live && p && setPreview({ ...p, qty }))
+        .catch(() => live && setFailed(true));
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [item, order?.id, order?.total, qty, prices.show]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!item || !order) return null;
+  const voiding = item.status === 'delivered';
+  const amount = Math.round(qty * (Number(item.unit_price) || 0) * 100) / 100;
+  // The new total comes from the server. Without it (no connection) the items total is shown
+  // instead, which is exact without tax and service charge.
+  const exact = preview && preview.qty === qty && preview.total_after != null ? preview : null;
+  const before = failed ? Number(order.subtotal) : exact ? exact.total_before : Number(order.total);
+  const [stateLabel, stateBg, stateFg, stateDot] = STATE[item.status] ?? STATE.preparing;
+  const said = reason === 'Other' ? note.trim() || 'Other' : note.trim() ? `${reason}: ${note.trim()}` : reason;
+
+  return (
+    <BottomSheet
+      visible
+      divided
+      onClose={onClose}
+      title={
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+            <Title accessibilityRole="header">{voiding ? 'Request void' : 'Request cancel'}</Title>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c.primaryTint }}>
+              <Glyph name="lock" size={12} color="orangeInk" stroke={2.2} />
+              <Txt size={12} weight={600} color="orangeInk">
+                Needs manager approval
+              </Txt>
+            </View>
+          </View>
+          {prices.show ? (
+            <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
+              <Txt size={12} weight={500} color="textSecondary">
+                Order total
+              </Txt>
+              <Txt size={22} weight={600} tabular>
+                {money(order.total)}
+              </Txt>
+            </View>
+          ) : null}
+        </View>
+      }
+      footer={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Keep item" variant="secondary" disabled={busy} onPress={onClose} style={{ paddingHorizontal: 18 }} />
+          <Button title="Send request" icon="send" loading={busy} disabled={!reason} onPress={() => onSend({ qty, reason: said })} style={{ flex: 1 }} />
+        </View>
+      }
+    >
+      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 }, t.edge, t.outline]}>
+        <VegMark veg={item.veg} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt size={14} weight={600}>
+            {dishName(item)}
+          </Txt>
+          <Txt size={12} weight={500} color="textSecondary">
+            {[extrasOf(item), prices.show ? `${money(item.unit_price)} each` : null].filter(Boolean).join(' · ') || 'No customisation'}
+          </Txt>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c[stateBg] }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[stateDot] }} />
+          <Txt size={12} weight={600} color={stateFg}>
+            {stateLabel}
+          </Txt>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Txt size={15} weight={600} style={{ flexShrink: 1 }}>
+          {voiding ? 'Quantity to void' : 'Quantity to cancel'}
+        </Txt>
+        <Stepper compact name={voiding ? 'to void' : 'to cancel'} value={qty} of={item.qty} min={1} max={item.qty} onChange={setQty} />
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <Txt size={15} weight={600}>
+          Reason
+        </Txt>
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {REASONS.map((r) => (
+            <Chip key={r} label={r} low selected={reason === r} onPress={() => setReason(r)} />
+          ))}
+        </View>
+      </View>
+
+      <NoteField icon="note" value={note} onChangeText={setNote} placeholder={reason === 'Other' ? 'Say what happened' : 'Add a note (optional)'} label="Note" maxLength={150} low />
+
+      {prices.show ? (
+        <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <Txt size={13} weight={500} color="textSecondary">
+              {failed ? 'Items total' : 'Order total'}
+            </Txt>
+            <Txt size={13} weight={500} color="textSecondary" tabular>
+              {money(before)}
+            </Txt>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+            <Txt size={13} weight={600} color="errorText" style={{ flexShrink: 1 }}>
+              {item.name_snapshot} × {qty}
+            </Txt>
+            <Txt size={13} weight={600} color="errorText" tabular>
+              −{money(amount)}
+            </Txt>
+          </View>
+          <Dash style={{ marginVertical: 4 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Txt size={13} weight={500} color="textSecondary">
+              {failed ? 'New items total' : 'New total'}
+            </Txt>
+            <Txt size={18} weight={600} tabular color={exact || failed ? 'text' : 'textSecondary'} accessibilityLabel={exact || failed ? undefined : 'Working out the new total'}>
+              {failed ? money(Math.max(0, before - amount)) : exact ? money(exact.total_after) : '…'}
+            </Txt>
+          </View>
+        </View>
+      ) : null}
+    </BottomSheet>
+  );
+}

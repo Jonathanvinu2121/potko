@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { useTheme } from '../theme';
+import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useTheme, fonts } from '../theme';
 import { usePrices } from '../lib/prices';
 import { useMenu, defaultSize, priceFor } from '../store/menu';
 import { useDraft } from '../store/draft';
 import { money } from '../lib/format';
 import { BottomSheet } from './BottomSheet';
-import { Txt, H, Title, Small, Label } from './Txt';
+import { Txt, Title } from './Txt';
 import { Chip } from './Chip';
 import { Button } from './Button';
 import { Stepper } from './Stepper';
 import { TextField } from './TextField';
 import { VegMark } from './VegMark';
-import { Box, ChipRow } from './Lists';
+import { Glyph } from './Glyph';
+import { CodeChip } from './Kit';
+import { Box } from './Lists';
 import { Notice } from './Feedback';
 
 // What a new order line looks like for a menu item. `addons` are the paid extras picked from the
@@ -129,18 +131,22 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
     <BottomSheet
       visible
       onClose={onClose}
+      divided
+      docked
       title={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <VegMark veg={item.veg} />
+          <VegMark veg={item.veg} size={18} />
           <Title accessibilityRole="header" style={{ flex: 1 }}>
             {item.name}
           </Title>
-          <Small tabular>{prices.show && !item.open_price && !sizes ? `${item.code} · ${money(base)}` : item.code}</Small>
+          <CodeChip code={item.code} />
         </View>
       }
       footer={
-        <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}>
-          <Stepper tall value={qty} onChange={setQty} name="servings" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 100 }}>
+            <Stepper tall value={qty} onChange={setQty} name="servings" />
+          </View>
           <Button
             title={needsPrice ? 'Enter the Price' : missing ? `Choose ${missing.name}` : line ? 'Update' : 'Add to Order'}
             amount={blocked || !prices.show ? undefined : money(unitPrice * qty)}
@@ -165,9 +171,9 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       ) : null}
 
       {sizes ? (
-        <View style={{ gap: 8 }}>
-          <Label>Size</Label>
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ gap: 10 }}>
+          <Part title="Size" hint="Pick one" />
+          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {item.sizes.map((s) => (
               <Size key={s.label} label={s.label} price={prices.show ? money(s.price) : null} selected={s.label === size} onPress={() => setSize(s.label)} />
             ))}
@@ -182,18 +188,14 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         const short = mine.length < min;
         return (
           <View key={group.name}>
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, paddingBottom: 2 }}>
-              <Label style={{ flex: 1 }}>
-                {group.name}
-                {min > 0 ? ' *' : ''}
-              </Label>
-              <Txt size={13} weight={short ? 600 : 500} color={short ? 'error' : 'textSecondary'}>
-                {min > 0 && max === 1 ? 'Choose one' : min > 0 ? `Choose ${min === max ? min : `${min} to ${max}`}` : max === 1 ? 'Optional, one' : `Optional, up to ${max}`}
-              </Txt>
-            </View>
+            <Part
+              title={`${group.name}${min > 0 ? ' *' : ''}`}
+              hint={min > 0 && max === 1 ? 'Choose one' : min > 0 ? `Choose ${min === max ? min : `${min} to ${max}`}` : max === 1 ? 'Optional, one' : `Optional, up to ${max}`}
+              short={short}
+            />
             {(group.options || []).map((option, index) => (
               <View key={option.name}>
-                {index > 0 ? <View style={{ height: t.hair, marginLeft: 40, backgroundColor: t.c.line }} /> : null}
+                {index > 0 ? <View style={{ height: 1, backgroundColor: t.c.line }} /> : null}
                 <Option
                   label={option.name}
                   price={Number(option.price) > 0 && prices.show ? `+${money(option.price)}` : null}
@@ -210,48 +212,85 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         <Notice text={`Add-ons sent with this dish: ${line.addons.map((a) => a.name).join(', ')}. To change them, remove the dish and add it again.`} />
       ) : null}
 
-      <View style={{ gap: 8 }}>
-        <Label>Customisation</Label>
+      <View style={{ gap: 10 }}>
+        <Part title="Customisation" />
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {chips.map((c) => (
-            <Chip key={c} label={c} icon={c === 'Parcel' ? 'package-variant-closed' : undefined} selected={customisations.includes(c)} onPress={() => toggle(c)} />
+            <Chip key={c} label={c} icon={c === 'Parcel' ? 'bag' : undefined} selected={customisations.includes(c)} onPress={() => toggle(c)} />
           ))}
         </View>
       </View>
 
       <View style={{ gap: 8 }}>
-        <TextField icon="note-text-outline" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" autoCapitalize="sentences" maxLength={200} />
-        <TextField icon="alert-outline" value={allergyNote} onChangeText={setAllergyNote} placeholder="Allergy, if any" autoCapitalize="sentences" maxLength={120} />
+        <NoteField icon="note" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" label="Note for the kitchen" maxLength={200} />
+        <NoteField icon="alert" value={allergyNote} onChangeText={setAllergyNote} placeholder="Allergy, if any" label="Allergy" maxLength={120} />
       </View>
 
       {addons.length > 0 ? (
-        <View style={{ gap: 8 }}>
-          <Label>Goes well with</Label>
-          <ChipRow edge={20}>
+        <View style={{ gap: 10 }}>
+          <Part title="Goes well with" />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
             {addons.map((addon) => {
               const added = addedAddons.includes(addon.id);
               return (
-                <Chip
-                  key={addon.id}
-                  label={addon.name}
-                  note={added ? 'Added' : prices.show ? money(addon.price) : undefined}
-                  after={added ? 'check' : 'plus'}
-                  disabled={added}
-                  onPress={() => {
-                    useDraft.getState().addLine(lineFor(addon));
-                    setAddedAddons((ids) => [...ids, addon.id]);
-                  }}
-                />
+                <View key={addon.id} style={[{ width: 128, gap: 8, padding: 10, borderRadius: 18, backgroundColor: t.c.background }, t.edge, t.outline]}>
+                  <View>
+                    <Txt size={14} weight={600} numberOfLines={1}>
+                      {addon.name}
+                    </Txt>
+                    {prices.show ? (
+                      <Txt size={12} weight={500} color="textSecondary" tabular>
+                        {money(addon.price)}
+                      </Txt>
+                    ) : null}
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      useDraft.getState().addLine(lineFor(addon));
+                      setAddedAddons((ids) => [...ids, addon.id]);
+                    }}
+                    disabled={added}
+                    accessibilityRole="button"
+                    accessibilityLabel={added ? `${addon.name} added` : `Add ${addon.name}`}
+                    accessibilityState={{ disabled: added }}
+                    style={({ pressed }) => [
+                      { height: 40, borderRadius: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: added ? t.c.successTint : pressed ? t.c.fill : t.c.card },
+                      added ? null : t.edge,
+                      t.outline,
+                    ]}
+                  >
+                    {added ? <Glyph name="check" size={14} color="successText" /> : null}
+                    <Txt size={13} weight={600} color={added ? 'successText' : 'link'}>
+                      {added ? 'Added' : '+ Add'}
+                    </Txt>
+                  </Pressable>
+                </View>
               );
             })}
-          </ChipRow>
+          </ScrollView>
         </View>
       ) : null}
     </BottomSheet>
   );
 }
 
-// One portion of the dish: Half ₹220.
+// The name of a part of the sheet, with what it asks for on the right: Size … Pick one.
+function Part({ title, hint, short }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+      <Txt size={15} weight={600} style={{ flex: 1 }}>
+        {title}
+      </Txt>
+      {hint ? (
+        <Txt size={12} weight={short ? 600 : 500} color={short ? 'errorText' : 'textSecondary'}>
+          {hint}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+// One portion of the dish: Half ₹220. The chosen one is peach with an orange edge.
 function Size({ label, price, selected, onPress }) {
   const t = useTheme();
   return (
@@ -261,21 +300,30 @@ function Size({ label, price, selected, onPress }) {
       accessibilityLabel={price ? `${label}, ${price}` : label}
       accessibilityState={{ checked: selected }}
       aria-checked={selected}
-      style={({ pressed }) => ({
-        flexGrow: 1,
-        flexBasis: 120,
-        minHeight: 64,
-        justifyContent: 'center',
-        paddingVertical: 10,
-        paddingHorizontal: 16,
-        borderRadius: t.radius.button,
-        borderWidth: 2.5,
-        borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
-        backgroundColor: selected ? t.c.card : pressed ? t.c.fill2 : t.c.fill,
-      })}
+      style={({ pressed }) => [
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          minHeight: 48,
+          paddingHorizontal: 14,
+          borderRadius: 14,
+          borderWidth: selected ? 2 : 1,
+          borderColor: selected ? t.c.primary : t.c.cardLine,
+          backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.fill : t.c.card,
+        },
+        t.outline,
+      ]}
     >
-      <H>{label}</H>
-      {price ? <Small tabular>{price}</Small> : null}
+      <Txt size={14} weight={600}>
+        {label}
+      </Txt>
+      {price ? (
+        <Txt size={13} weight={selected ? 600 : 500} color={selected ? 'orangeInk' : 'textSecondary'} tabular>
+          {price}
+        </Txt>
+      ) : null}
     </Pressable>
   );
 }
@@ -289,17 +337,37 @@ function Option({ label, price, one, selected, onPress }) {
       accessibilityLabel={price ? `${label}, ${price}` : label}
       accessibilityState={{ checked: selected }}
       aria-checked={selected}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
     >
       <Box checked={selected} round={one} />
-      <Txt size={17} weight={500} style={{ flex: 1 }}>
+      <Txt size={14} weight={500} style={{ flex: 1 }}>
         {label}
       </Txt>
       {price ? (
-        <Txt color="textSecondary" tabular>
+        <Txt size={13} weight={500} color="textSecondary" tabular>
           {price}
         </Txt>
       ) : null}
     </Pressable>
+  );
+}
+
+// A grey line to write in, with its drawing: a note for the kitchen, an allergy.
+export function NoteField({ icon, value, onChangeText, placeholder, label, maxLength, low }) {
+  const t = useTheme();
+  return (
+    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: low ? 44 : 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: t.c.fill }, t.outline]}>
+      <Glyph name={icon} size={18} color="textSecondary" />
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={t.c.textSecondary}
+        accessibilityLabel={label}
+        autoCapitalize="sentences"
+        maxLength={maxLength}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, fontFamily: fonts[500], fontSize: t.text(14).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }}
+      />
+    </View>
   );
 }

@@ -9,54 +9,72 @@ import { useConnection, send } from '../../../src/lib/ws';
 import { useCan } from '../../../src/store/auth';
 import { toast } from '../../../src/store/toast';
 import { money, orderLabel, plural } from '../../../src/lib/format';
-import { TYPE_ICON, TYPE_LABEL, allSettled, cancelRequested, isOpen, itemsWith, onFloor } from '../../../src/lib/orders';
+import { TYPE_LABEL, allSettled, cancelRequested, isOpen, itemsWith, onFloor } from '../../../src/lib/orders';
 import { usePrices, useSeesBills } from '../../../src/lib/prices';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
-import { Txt, H, Small } from '../../../src/components/Txt';
-import { Icon } from '../../../src/components/Icon';
-import { Group } from '../../../src/components/Card';
-import { Dot, StateWord, WORD } from '../../../src/components/Rows';
+import { Txt } from '../../../src/components/Txt';
+import { Glyph } from '../../../src/components/Glyph';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListState, Why } from '../../../src/components/Feedback';
-import { OrderLine, detailsOf, LINE_INSET } from '../../../src/components/OrderLines';
+import { OrderLine, dishName, extrasOf } from '../../../src/components/OrderLines';
 import { ItemSheet } from '../../../src/components/ItemSheet';
 import { ConfirmSheet } from '../../../src/components/ConfirmSheet';
-import { ReasonSheet } from '../../../src/components/ReasonSheet';
+import { CancelSheet } from '../../../src/components/CancelSheet';
 
-const CANCEL_REASONS = ['Customer changed mind', 'Wrong item ordered', 'Waited too long', 'Customer left'];
+// The look of each kitchen state's heading: the dot and the words.
+const LOOK = {
+  unavailable: ['error', 'errorText'],
+  ready: ['success', 'successText'],
+  preparing: ['primary', 'link'],
+  sent: ['headSoft', 'text'],
+};
 
-// A small button of words under a dish: Edit, Remove, Request Cancel. 44 px high to the finger.
-function Act({ title, onPress, disabled, quiet, loading }) {
+// A small button under a dish: Edit, Remove, Request cancel, Replace item. 32 high, 44 to the finger.
+function Act({ title, glyph, onPress, disabled, loading, solid }) {
+  const t = useTheme();
+  const ink = solid ? 'onPrimary' : 'textSecondary';
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       aria-disabled={!!disabled}
-      style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', paddingRight: 18, opacity: pressed || loading ? 0.5 : 1 })}
+      style={({ pressed }) => [
+        { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingLeft: glyph ? 8 : 10, paddingRight: 10, borderRadius: 10, opacity: disabled || loading ? 0.5 : 1 },
+        solid ? { backgroundColor: pressed ? t.c.primaryPressed : t.c.primary } : [{ backgroundColor: pressed ? t.c.fill : t.c.card }, t.edge],
+        t.outline,
+      ]}
     >
-      <Txt weight={600} color={disabled ? 'hint' : quiet ? 'textSecondary' : 'text'}>
+      {glyph ? <Glyph name={glyph} size={14} color={ink} /> : null}
+      <Txt size={12} weight={600} color={ink}>
         {title}
       </Txt>
     </Pressable>
   );
 }
 
-// A coloured block with one thing to know about the whole order.
-function Banner({ icon, tone = 'success', title, text }) {
+// A tinted block with one thing to know about the whole order.
+function Banner({ glyph, tone = 'success', title, text }) {
+  const t = useTheme();
+  const [bg, fg] = tone === 'success' ? ['successTint', 'successText'] : ['warningTint', 'warningText'];
   return (
-    <Group tone={tone === 'success' ? 'successTint' : 'warningSoft'} style={{ marginBottom: 16 }}>
-      <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 14, paddingHorizontal: 16 }}>
-        <Icon name={icon} color={tone} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <H color={tone}>{title}</H>
-          {text ? <Txt color={tone}>{text}</Txt> : null}
-        </View>
+    <View accessibilityRole="alert" style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 16, backgroundColor: t.c[bg] }, t.outline]}>
+      <Glyph name={glyph} size={20} color={fg} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Txt size={14} weight={600} color={fg}>
+          {title}
+        </Txt>
+        {text ? (
+          <Txt size={13} weight={500} color={fg}>
+            {text}
+          </Txt>
+        ) : null}
       </View>
-    </Group>
+    </View>
   );
 }
 
@@ -79,12 +97,12 @@ export default function OrderStatus() {
   const synced = useLive((s) => s.synced);
   const menuItems = useMenu((s) => s.items);
   const online = useConnection((s) => s.status) === 'online';
-  const [busy, setBusy] = useState(null); // 'deliver' | 'close' | 'remove' | item id
+  const [busy, setBusy] = useState(null); // 'deliver' | 'close' | 'remove' | 'cancel' | item id
   const [editing, setEditing] = useState(null); // dish open in the item sheet
   const [removing, setRemoving] = useState(null); // dish waiting for "are you sure?"
-  const [cancelling, setCancelling] = useState(null); // dish whose cancel reason is being asked
+  const [cancelling, setCancelling] = useState(null); // dish whose cancel is being asked for
   const [closing, setClosing] = useState(false);
-  const [handing, setHanding] = useState(false); // "Close Table?" for a waiter who does not take payment
+  const [handing, setHanding] = useState(false); // "Close table?" for a waiter who does not take payment
   const [showDelivered, setShowDelivered] = useState(null); // null: open when nothing else is left to show
 
   // Editing a dish needs the menu (its sizes and chips).
@@ -95,7 +113,7 @@ export default function OrderStatus() {
   // A paid table stays here until it is closed, so the waiter can still close or move it.
   if (!order || !onFloor(order)) {
     return (
-      <Screen header={<AppHeader title="Order" back />}>
+      <Screen header={<AppHeader crumbs={[{ label: 'Orders', href: '/given-orders' }, { label: 'Order' }]} />}>
         {synced ? <EmptyState art="slip" title="This order is closed" text="It has been paid or cancelled. Open orders are in the list." /> : <ListState loading rows={2} rowHeight={120} />}
       </Screen>
     );
@@ -156,15 +174,13 @@ export default function OrderStatus() {
     setRemoving(null);
   };
 
-  const requestCancel = async (reason) => {
+  // The sheet stays open if the request fails, so it can be sent again.
+  const requestCancel = ({ qty, reason }) => {
     const item = cancelling;
-    try {
-      await send('approval.request', { type: 'cancel', orderId: order.id, itemId: item.id, payload: { reason } });
+    return run('cancel', 'approval.request', { type: 'cancel', orderId: order.id, itemId: item.id, payload: { reason, qty } }, () => {
       toast(`${item.status === 'delivered' ? 'Void' : 'Cancel'} request sent to manager`, { icon: 'shield-account-outline' });
-    } catch (err) {
-      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
-    }
-    setCancelling(null);
+      setCancelling(null);
+    });
   };
 
   // The meal is over: the table shows "Bill requested", joins the payment queue, and the bill opens.
@@ -204,107 +220,133 @@ export default function OrderStatus() {
   });
 
   const line = (item) => {
-    const asked = cancelRequested(order, item.id);
+    const asked = cancelRequested(order, item.id) ? order.pending_approvals.find((a) => a.order_item_id === item.id) : null;
     const dead = item.status === 'cancelled';
     const blocked = !!busy || !online;
     const sent = item.status === 'sent' || item.status === 'accepted';
     const locked = ['preparing', 'ready', 'delivered'].includes(item.status);
+    const voids = item.status === 'delivered';
+    const acts = [];
+    if (!paidBill && sent) {
+      acts.push(<Act key="edit" title="Edit" glyph="pencil" loading={busy === item.id} disabled={blocked} onPress={() => setEditing(item)} />);
+      acts.push(<Act key="remove" title="Remove" glyph="close" disabled={blocked} onPress={() => setRemoving(item)} />);
+    }
+    if (!paidBill && locked && !asked) acts.push(<Act key="cancel" title={voids ? 'Request void' : 'Request cancel'} glyph="cancel-circle" disabled={blocked} onPress={() => setCancelling(item)} />);
+    if (!paidBill && item.status === 'unavailable') {
+      acts.push(<Act key="replace" title="Replace item" glyph="plus" solid disabled={blocked} onPress={() => addMore(item)} />);
+      acts.push(<Act key="remove" title="Remove" glyph="close" disabled={blocked} onPress={() => setRemoving(item)} />);
+    }
     return (
-      <View key={item.id}>
-        <OrderLine
-          qty={item.qty}
-          veg={item.veg}
-          name={item.name_snapshot}
-          details={detailsOf(item)}
-          note={item.note}
-          allergy={item.allergy_note}
-          dead={dead}
-          price={prices.show ? money(item.qty * item.unit_price) : null}
-          style={!paidBill && (sent || (locked && !asked)) ? { paddingBottom: 4 } : null}
-        >
-          {item.status === 'unavailable' && item.unavailable_reason ? (
-            <Txt size={13} weight={600} color="error">
-              Kitchen: {item.unavailable_reason}
+      <OrderLine
+        qty={item.qty}
+        veg={item.veg}
+        name={dishName(item)}
+        details={extrasOf(item) || (item.note || item.allergy_note ? null : 'No customisation')}
+        note={item.note}
+        allergy={item.allergy_note}
+        dead={dead}
+        price={prices.show ? money(item.qty * item.unit_price) : null}
+      >
+        {item.status === 'unavailable' && item.unavailable_reason ? (
+          <Txt size={12} weight={600} color="errorText" style={{ marginTop: 4 }}>
+            Kitchen: {item.unavailable_reason}
+          </Txt>
+        ) : null}
+        {!paidBill && locked && asked ? (
+          <View
+            accessible
+            accessibilityLabel={`${voids ? 'Void' : 'Cancel'} requested${asked.payload?.qty < item.qty ? ` for ${asked.payload.qty} of ${item.qty}` : ''}, waiting for a manager`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 28, marginTop: 6, paddingHorizontal: 10, borderRadius: 999, backgroundColor: t.c.warningTint }}
+          >
+            <Glyph name="clock" size={13} color="warningText" />
+            <Txt size={12} weight={600} color="warningText">
+              {voids ? 'Void requested' : 'Cancel requested'}
+              {asked.payload?.qty < item.qty ? ` · ${asked.payload.qty} of ${item.qty}` : ''}
             </Txt>
-          ) : null}
-          {!paidBill && sent ? (
-            <View style={{ flexDirection: 'row' }}>
-              <Act title="Edit" loading={busy === item.id} disabled={blocked} onPress={() => setEditing(item)} />
-              <Act title="Remove" quiet disabled={blocked} onPress={() => setRemoving(item)} />
-            </View>
-          ) : null}
-          {!paidBill && locked ? (
-            asked ? (
-              <StateWord tone="warning" icon="clock-outline" style={{ marginTop: 6 }}>
-                {`${item.status === 'delivered' ? 'Void' : 'Cancel'} requested · waiting for manager`}
-              </StateWord>
-            ) : (
-              <Act title={`Request ${item.status === 'delivered' ? 'Void' : 'Cancel'}`} quiet disabled={blocked} onPress={() => setCancelling(item)} />
-            )
-          ) : null}
-        </OrderLine>
-        {!paidBill && item.status === 'unavailable' ? (
-          <View style={{ flexDirection: 'row', gap: 10, paddingTop: 2, paddingHorizontal: 16, paddingBottom: 16 }}>
-            <Button title="Replace Item" disabled={blocked} onPress={() => addMore(item)} style={{ flex: 1, minHeight: 52, borderRadius: t.radius.control }} />
-            <Button title="Remove" variant="secondary" disabled={blocked} onPress={() => setRemoving(item)} style={{ minHeight: 52, borderRadius: t.radius.control }} />
           </View>
         ) : null}
-      </View>
+        {acts.length ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>{acts}</View> : null}
+      </OrderLine>
     );
   };
 
-  // One state of the kitchen: its name, how many, and its dishes.
-  const block = (title, tone, items, note) =>
-    items.length === 0 ? null : (
-      <View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4, paddingTop: 12, paddingBottom: 8 }}>
-          <Dot tone={tone} size={10} />
-          <H color={WORD[tone]} accessibilityRole="header" style={{ flex: 1 }}>
-            {title}
-          </H>
-          <Small tabular>{[plural(servings(items), 'item'), note].filter(Boolean).join(' · ')}</Small>
+  // A white card of dishes, a line between each.
+  const card = (items) => (
+    <View style={[{ borderRadius: 20, backgroundColor: t.c.card, overflow: 'hidden' }, t.edge, t.name === 'light' ? { boxShadow: '0px 4px 12px rgba(24, 24, 27, 0.04)' } : null, t.outline]}>
+      {items.map((item, i) => (
+        <View key={item.id}>
+          {i > 0 ? <View style={{ height: 1, marginHorizontal: 16, backgroundColor: t.c.line }} /> : null}
+          {line(item)}
         </View>
-        <Group inset={LINE_INSET}>{items.map(line)}</Group>
+      ))}
+    </View>
+  );
+
+  // The heading of one part: a dot or drawing, its name, how many, and maybe a way to fold it.
+  const heading = ({ dot, glyph, word, title, count, fold }) => {
+    const inner = (
+      <>
+        {glyph ? <Glyph name={glyph} size={18} color={dot} stroke={2.2} /> : <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: t.c[dot] }} />}
+        <Txt size={17} weight={600} color={word} accessibilityRole="header" style={{ flex: 1 }}>
+          {title}
+        </Txt>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Txt size={12} weight={500} color="textSecondary" tabular>
+            {count}
+          </Txt>
+          {fold ? <Glyph name="chevron-up" size={16} color="textSecondary" /> : null}
+        </View>
+      </>
+    );
+    const row = { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 22, paddingHorizontal: 4, marginTop: 16, marginBottom: 8 };
+    return fold ? (
+      <Pressable onPress={fold} hitSlop={{ top: 11, bottom: 11 }} accessibilityRole="button" aria-expanded accessibilityState={{ expanded: true }} accessibilityLabel={`${title}, ${count}, hide`} style={({ pressed }) => [row, { opacity: pressed ? 0.6 : 1 }]}>
+        {inner}
+      </Pressable>
+    ) : (
+      <View style={row}>{inner}</View>
+    );
+  };
+
+  // One state of the kitchen: its heading and its dishes.
+  const block = (key, title, items, note) =>
+    items.length === 0 ? null : (
+      <View key={key}>
+        {heading({ dot: LOOK[key][0], word: LOOK[key][1], title, count: [plural(servings(items), 'item'), note].filter(Boolean).join(' · ') })}
+        {card(items)}
       </View>
     );
 
   const nothingElse = unavailable.length + ready.length + preparing.length + waiting.length === 0;
-  const deliveredOpen = showDelivered ?? nothingElse;
+  const deliveredOpen = paidBill || (showDelivered ?? nothingElse);
   const editingMenuItem = editing ? menuItems.find((m) => m.id === editing.menu_item_id) ?? null : null;
   const pending = !paidBill && settled && order.pending_approvals.length > 0;
 
-  // What happens next, and Add Items beside it. Add Items is the main button while nothing else is.
+  // What happens next, and Add items beside it. Add items is the main button while nothing else is.
   const next =
     ready.length > 0 ? (
-      <Button title={`Deliver Ready (${readyQty})`} variant="success" loading={busy === 'deliver'} disabled={!online} onPress={deliver} style={{ flex: 1 }} />
+      <Button title={`Deliver ready (${readyQty})`} loading={busy === 'deliver'} disabled={!online} onPress={deliver} style={{ flex: 1 }} />
     ) : settled && seesBills ? (
-      <Button title="Bill & Payment" disabled={!!busy || !online} onPress={openBill} style={{ flex: 1 }} />
+      <Button title="Bill & payment" after="arrow-right" disabled={!!busy || !online} onPress={openBill} style={{ flex: 1 }} />
     ) : settled && canClose ? (
-      <Button title={dineIn ? 'Close Table' : 'Close Order'} disabled={!!busy || !online} onPress={() => setHanding(true)} style={{ flex: 1 }} />
+      <Button title={dineIn ? 'Close table' : 'Close order'} disabled={!!busy || !online} onPress={() => setHanding(true)} style={{ flex: 1 }} />
     ) : null;
 
   return (
     <Screen
-      header={
-        <AppHeader
-          title={orderLabel(order)}
-          subtitle={[`Order #${order.number}`, TYPE_LABEL[order.type], order.guests && dineIn ? plural(order.guests, 'guest') : null].filter(Boolean).join(' · ')}
-          crumbIcon={TYPE_ICON[order.type]}
-          back
-        />
-      }
+      header={<AppHeader crumbs={[{ label: 'Orders', href: '/given-orders' }, { label: dineIn ? order.table_label : `#${order.number}` }]} />}
       footer={
         paidBill && !seesBills && !canClose ? null : (
           <View>
             {!online ? <Why>Not connected. Buttons work again as soon as the connection is back.</Why> : null}
             {paidBill ? (
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                {seesBills ? <Button title="View Bill" variant="secondary" disabled={!!busy} onPress={() => router.push(`/given-orders/bill/${order.id}`)} style={canClose ? null : { flex: 1 }} /> : null}
-                {canClose ? <Button title={dineIn ? 'Close Table' : 'Complete Order'} loading={busy === 'close'} disabled={!online} onPress={closePaidTable} style={{ flex: 1 }} /> : null}
+                {seesBills ? <Button title="View bill" variant="secondary" disabled={!!busy} onPress={() => router.push(`/given-orders/bill/${order.id}`)} style={canClose ? { paddingHorizontal: 18 } : { flex: 1 }} /> : null}
+                {canClose ? <Button title={dineIn ? 'Close table' : 'Complete order'} loading={busy === 'close'} disabled={!online} onPress={closePaidTable} style={{ flex: 1 }} /> : null}
               </View>
             ) : (
               <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title="Add Items" icon="plus" variant={next || unavailable.length > 0 ? 'secondary' : 'primary'} disabled={!!busy || !online} onPress={() => addMore()} style={next ? null : { flex: 1 }} />
+                <Button title="Add items" icon="plus" variant={next || unavailable.length > 0 ? 'secondary' : 'primary'} disabled={!!busy || !online} onPress={() => addMore()} style={next ? { paddingHorizontal: 18 } : { flex: 1 }} />
                 {next}
               </View>
             )}
@@ -312,55 +354,75 @@ export default function OrderStatus() {
         )
       }
     >
-      {pending ? (
-        <Banner icon="shield-check-outline" tone="warning" title="A request is waiting for a manager" text={seesBills ? 'The bill can be paid once it is decided.' : 'The table can be closed once it is decided.'} />
-      ) : paidBill ? (
-        <Banner
-          icon="check"
-          title={prices.show ? `Bill paid · ${money(order.total)}` : 'Bill paid'}
-          text={!canClose ? 'A manager closes the table.' : dineIn ? 'Close the table when the guests leave, or move them from the Tables screen.' : 'Complete the order.'}
-        />
-      ) : settled && delivered.length > 0 ? (
-        <Banner icon="check-all" title={order.bill_requested_at ? 'All items delivered · bill requested' : seesBills || canClose ? 'All items delivered' : 'All items delivered · a manager closes the table'} />
-      ) : null}
-
-      <View style={{ gap: 4 }}>
-        {block('Unavailable', 'error', unavailable)}
-        {block('Ready', 'success', ready)}
-        {block('Preparing', 'warning', preparing, order.prep_minutes ? `about ${order.prep_minutes} min` : null)}
-        {block('Sent to Kitchen', 'primary', waiting)}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt size={24} weight={600} accessibilityRole="header">
+            {orderLabel(order)}
+          </Txt>
+          <Txt size={13} weight={500} color="textSecondary" style={{ marginTop: 2 }}>
+            {[`Order #${order.number}`, TYPE_LABEL[order.type], order.guests && dineIn ? plural(order.guests, 'guest') : null].filter(Boolean).join(' · ')}
+          </Txt>
+        </View>
+        {prices.show ? (
+          <Txt size={16} weight={600} tabular>
+            {money(order.total)}
+          </Txt>
+        ) : null}
       </View>
 
-      {paidBill && delivered.length > 0 ? (
-        <Group inset={LINE_INSET}>{delivered.map(line)}</Group>
-      ) : delivered.length > 0 ? (
-        <Group inset={LINE_INSET} style={{ marginTop: nothingElse ? 0 : 20 }}>
-          <Pressable
-            onPress={() => setShowDelivered(!deliveredOpen)}
-            accessibilityRole="button"
-            aria-expanded={deliveredOpen}
-            accessibilityState={{ expanded: deliveredOpen }}
-            accessibilityLabel={`Delivered ${servings(delivered)}, ${deliveredOpen ? 'hide' : 'show'}`}
-            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: 16, backgroundColor: pressed ? t.c.fill : 'transparent' })}
-          >
-            <Icon name="check-all" size={20} color="success" />
-            <H style={{ flex: 1 }}>Delivered</H>
-            <Small tabular>{plural(servings(delivered), 'item')}</Small>
-            <Icon name={deliveredOpen ? 'chevron-up' : 'chevron-down'} size={20} color="textSecondary" />
-          </Pressable>
-          {deliveredOpen ? delivered.map(line) : null}
-        </Group>
+      {pending ? (
+        <Banner glyph="clock" tone="warning" title="A request is waiting for a manager" text={seesBills ? 'The bill can be paid once it is decided.' : 'The table can be closed once it is decided.'} />
+      ) : paidBill ? (
+        <Banner
+          glyph="check-circle"
+          title={prices.show ? `Bill paid · ${money(order.total)}` : 'Bill paid'}
+          text={!canClose ? 'A manager closes the table.' : dineIn ? 'Close the table when the guests leave, or move them from the floor plan.' : 'Complete the order.'}
+        />
+      ) : settled && delivered.length > 0 && !seesBills && !canClose ? (
+        <Banner glyph="check-double" title="All items delivered" text="A manager closes the table." />
       ) : null}
 
-      {cancelled.length > 0 && (deliveredOpen || delivered.length === 0) ? (
-        <Group inset={LINE_INSET} style={{ marginTop: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: 16 }}>
-            <Icon name="close" size={20} color="textSecondary" />
-            <H style={{ flex: 1 }}>Cancelled</H>
-            <Small tabular>{plural(servings(cancelled), 'item')}</Small>
+      {block('unavailable', 'Unavailable', unavailable)}
+      {block('ready', 'Ready', ready)}
+      {block('preparing', 'Preparing', preparing, order.prep_minutes ? `about ${order.prep_minutes} min` : null)}
+      {block('sent', 'Sent to kitchen', waiting)}
+
+      {delivered.length > 0 ? (
+        deliveredOpen ? (
+          <View>
+            {heading({ glyph: 'check-double', dot: 'success', word: 'successText', title: 'Delivered', count: plural(servings(delivered), 'item'), fold: paidBill ? undefined : () => setShowDelivered(false) })}
+            {card(delivered)}
           </View>
-          {cancelled.map(line)}
-        </Group>
+        ) : (
+          <Pressable
+            onPress={() => setShowDelivered(true)}
+            accessibilityRole="button"
+            aria-expanded={false}
+            accessibilityState={{ expanded: false }}
+            accessibilityLabel={`Delivered, ${plural(servings(delivered), 'item')}, show`}
+            style={({ pressed }) => [
+              { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, marginTop: 16, paddingHorizontal: 16, borderRadius: 16, backgroundColor: pressed ? t.c.fill : t.c.card },
+              t.edge,
+              t.outline,
+            ]}
+          >
+            <Glyph name="check" size={18} color="success" stroke={2.4} />
+            <Txt size={14} weight={600} style={{ flex: 1 }}>
+              Delivered
+            </Txt>
+            <Txt size={12} weight={500} color="textSecondary" tabular>
+              {plural(servings(delivered), 'item')}
+            </Txt>
+            <Glyph name="chevron-down" size={18} color="textSecondary" />
+          </Pressable>
+        )
+      ) : null}
+
+      {cancelled.length > 0 ? (
+        <View>
+          {heading({ glyph: 'close', dot: 'textSecondary', word: 'textSecondary', title: 'Cancelled', count: plural(servings(cancelled), 'item') })}
+          {card(cancelled)}
+        </View>
       ) : null}
 
       <ItemSheet item={editingMenuItem} line={editing ? asLine(editing) : null} onClose={() => setEditing(null)} onSubmit={(chosen) => saveEdit(editing, chosen)} />
@@ -378,7 +440,7 @@ export default function OrderStatus() {
         visible={closing}
         title={`Get the bill for ${orderLabel(order)}?`}
         text={dineIn ? 'The table shows “Bill requested” and the bill joins the payment queue. More items can still be added until it is paid.' : 'The bill joins the payment queue. More items can still be added until it is paid.'}
-        confirmLabel="Get Bill"
+        confirmLabel="Get bill"
         busy={busy === 'close'}
         onConfirm={askForBill}
         onClose={() => setClosing(false)}
@@ -387,19 +449,12 @@ export default function OrderStatus() {
         visible={handing}
         title={dineIn ? `Close ${orderLabel(order)}?` : `Close order #${order.number}?`}
         text={`The bill goes to the manager${dineIn ? ' and the table is free for the next guests' : ''}. You cannot add items after this; only a manager can reopen it.`}
-        confirmLabel={dineIn ? 'Close Table' : 'Close Order'}
+        confirmLabel={dineIn ? 'Close table' : 'Close order'}
         busy={busy === 'close'}
         onConfirm={handOver}
         onClose={() => setHanding(false)}
       />
-      <ReasonSheet
-        visible={!!cancelling}
-        title={cancelling ? `${cancelling.status === 'delivered' ? 'Void' : 'Cancel'} ${cancelling.qty}× ${cancelling.name_snapshot}?` : ''}
-        text={cancelling?.status === 'delivered' ? 'This dish was already served, so taking it off the bill needs a manager. Say why.' : 'The kitchen has started this dish, so a manager has to approve. Say why.'}
-        reasons={CANCEL_REASONS}
-        onSubmit={requestCancel}
-        onClose={() => setCancelling(null)}
-      />
+      <CancelSheet item={cancelling} order={order} busy={busy === 'cancel'} onClose={() => setCancelling(null)} onSend={requestCancel} />
     </Screen>
   );
 }
