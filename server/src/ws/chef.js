@@ -8,7 +8,8 @@ const { refreshOrder, audit, SETTLED_SQL } = require('../orders');
 const ws = require('./events');
 const { publishOrder } = require('./publish');
 
-const DENY_REASONS = { out_of_stock: 'Out of stock', too_busy: 'Kitchen too busy', other: 'Other' };
+// The reasons the chef's app offers; 'too_busy' stays for older apps.
+const DENY_REASONS = { out_of_stock: 'Out of stock', item_unavailable: 'Item unavailable', kitchen_closing: 'Kitchen closing', too_busy: 'Kitchen too busy', other: 'Other' };
 const PREP_MINUTES = [10, 15, 20, 30];
 
 // The terminals this chef works at. Without any, there is nothing for them to act on.
@@ -131,6 +132,26 @@ ws.on('chef.itemReady', async (user, { itemId }) => {
     );
     if (!ready.rows[0]) throw new AppError(409, 'not_preparing', 'This item is not being prepared');
     return refreshOrder(client, user.restaurantId, ready.rows[0].order_id);
+  });
+  await publishOrder(order);
+  return order;
+});
+
+// chef.itemUndo { itemId } — a dish ticked ready by mistake goes back to cooking, as long as the
+// waiter has not picked it up.
+ws.on('chef.itemUndo', async (user, { itemId }) => {
+  const terminals = terminalsOf(user);
+  const order = await db.tx(async (client) => {
+    const undone = await client.query(
+      `UPDATE order_items i SET status = 'preparing', updated_at = now(), ready_at = NULL, ready_by = NULL
+         FROM orders o
+        WHERE i.id = $1 AND o.id = i.order_id AND o.restaurant_id = $2 AND i.status = 'ready'
+          AND i.terminal_ids && $3::int[] AND o.status NOT IN ${SETTLED_SQL}
+        RETURNING i.order_id`,
+      [itemId, user.restaurantId, terminals]
+    );
+    if (!undone.rows[0]) throw new AppError(409, 'not_ready', 'This item is no longer waiting for pickup');
+    return refreshOrder(client, user.restaurantId, undone.rows[0].order_id);
   });
   await publishOrder(order);
   return order;

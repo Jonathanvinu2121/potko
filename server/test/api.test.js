@@ -116,6 +116,17 @@ test('dishes go to their terminals as separate KOTs, with tax saved on each line
   await sanjay.send('chef.start', { orderId: order.id });
   seen = await sanjay.send('chef.allReady', { orderId: order.id });
   assert.equal(seen.status, 'ready');
+  // A dish ticked ready by mistake goes back to cooking; only its own kitchen can do that, and only once.
+  const naan = seen.items[1];
+  // Vikram works only the tandoor: the curry is not his to undo. Sanjay runs every kitchen.
+  assert.equal((await vikram.try('chef.itemUndo', { itemId: seen.items[0].id })).error, 'not_ready');
+  const undone = await sanjay.send('chef.itemUndo', { itemId: naan.id });
+  assert.equal(undone.items[1].status, 'preparing');
+  assert.equal(undone.items[1].ready_at, null);
+  assert.notEqual(undone.status, 'ready');
+  assert.equal((await sanjay.try('chef.itemUndo', { itemId: naan.id })).error, 'not_ready');
+  seen = await sanjay.send('chef.itemReady', { itemId: naan.id });
+  assert.equal(seen.status, 'ready');
   const served = await maya.send('waiter.deliver', { itemIds: seen.items.map((i) => i.id) });
   assert.equal(served.orders[0].status, 'delivered');
 });
@@ -646,10 +657,12 @@ test('the kitchen accepts a ticket, then starts it; denying some dishes accepts 
   assert.equal((await vikram.try('chef.start', { orderId: order.id })).error, 'nothing_to_start');
   // Denying one dish accepts the other one that was new at the same chef's terminals; it is not started.
   const [a, b] = started.items.filter((i) => i.status === 'sent');
-  const denied = await sanjay.send('chef.deny', { orderId: order.id, itemIds: [a.id], reason: 'out_of_stock' });
+  assert.equal((await sanjay.try('chef.deny', { orderId: order.id, itemIds: [a.id], reason: 'tired' })).error, 'no_reason');
+  const denied = await sanjay.send('chef.deny', { orderId: order.id, itemIds: [a.id], reason: 'kitchen_closing' });
   assert.equal(denied.accepted, 1);
   assert.equal(denied.unavailable, 1);
   assert.equal(denied.order.items.find((i) => i.id === b.id).status, 'accepted');
+  assert.match(denied.order.items.find((i) => i.id === a.id).unavailable_reason, /^Kitchen closing/);
   const cooking = await sanjay.send('chef.start', { orderId: order.id });
   assert.equal(cooking.items.find((i) => i.id === b.id).status, 'preparing');
   const ready = await sanjay.send('chef.allReady', { orderId: order.id });
