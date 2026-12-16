@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Vibration, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useTheme, breakpoints } from '../../src/theme';
@@ -10,6 +10,7 @@ import { useSettings } from '../../src/store/settings';
 import { kitchenLabel, lineTerminals } from '../../src/lib/kitchen';
 import { toast } from '../../src/store/toast';
 import { on } from '../../src/lib/ws';
+import { ring } from '../../src/lib/chime';
 import { AboveTabBar, BesideRail } from '../../src/lib/tabBar';
 import { KitchenBar } from '../../src/components/KitchenBar';
 
@@ -33,7 +34,8 @@ export default function ChefLayout() {
   // is open: a new order, or more dishes on an order already in the kitchen.
   // It compares each update of the live orders with the one before, so the first load is silent and
   // an order that arrived while the connection was down still rings when it comes back.
-  // (Browsers only allow sound after the first tap on the page.)
+  // (Browsers only allow sound after the first tap on the page: until then it stays quiet, and the
+  // kitchen TV asks for one tap.)
   useEffect(() => {
     if (redirect) return;
     return useLive.subscribe((state, before) => {
@@ -45,15 +47,7 @@ export default function ChefLayout() {
         else if (was && sentCount(order) > sentCount(was)) text = `More items · ${kitchenLabel(order)}`;
         if (!text) continue;
         // Sound and vibration can be switched off on this device; the toast always shows.
-        if (useSettings.getState().sound) {
-          try {
-            chime.seekTo(0);
-            chime.play();
-          } catch {
-            // no sound is not a reason to miss the order: the toast and the board still show it
-          }
-          Vibration.vibrate(400);
-        }
+        if (useSettings.getState().sound) ring(chime, 400);
         if (!onTv.current) toast(text, { icon: 'bell-ring-outline', duration: 4000 });
       }
     });

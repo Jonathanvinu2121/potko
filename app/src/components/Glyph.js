@@ -19,6 +19,7 @@ const GLYPHS = {
   close: { sw: 2.4, parts: [['p', 'M6 6l12 12M18 6 6 18']] },
   'cancel-circle': { sw: 2.4, parts: [['c', 12, 12, 9], ['p', 'm9 9 6 6M15 9l-6 6']] },
   bell: { sw: 1.8, parts: [['p', 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'], ['p', 'M10 20.5a2 2 0 0 0 4 0']] },
+  'bell-off': { sw: 1.8, parts: [['p', 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z'], ['p', 'M10 20.5a2 2 0 0 0 4 0'], ['p', 'M4 3.5l16 17']] },
   pot: { sw: 2, parts: [['p', 'M4 10h16v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z'], ['p', 'M2 10h20'], ['p', 'M9 6c0-1 1-1 1-2M14 6c0-1 1-1 1-2']] },
   'chevrons-right': { sw: 2.6, parts: [['p', 'm6 6 6 6-6 6M13 6l6 6-6 6']] },
   'check-circle': { sw: 1.8, parts: [['c', 12, 12, 9], ['p', 'm8 12 3 3 5-6']] },

@@ -8,7 +8,7 @@ import { useNow } from '../../../src/lib/useNow';
 import { toast } from '../../../src/store/toast';
 import { plural, tableName } from '../../../src/lib/format';
 import { areaAllowed, tableAllowed } from '../../../src/lib/access';
-import { floorUnits, unitTables } from '../../../src/lib/units';
+import { floorUnits, unitTables, unitRows } from '../../../src/lib/units';
 import { seatAt } from '../../../src/lib/seating';
 import { TABLES_PATHS } from '../../../src/lib/paths';
 import { Screen } from '../../../src/components/Screen';
@@ -73,15 +73,19 @@ export default function Tables() {
   const units = floorUnits(allTables).filter((u) => tableAllowed(access, u.table));
   const here = units.filter((u) => !area || u.table.area_id === area.id);
   const tablesHere = here.flatMap(unitTables);
-  const unitOf = new Map(here.flatMap((u) => unitTables(u).map((x) => [x.id, u])));
-  // The plan gets every table of the area, with the parts of split tables; the table this waiter is
+  // Every row of a unit leads to it: a split table and its parts, a lead and the tables joined to it.
+  const unitOf = new Map(here.flatMap((u) => unitRows(u).map((x) => [x.id, u])));
+  // The plan gets every table of the area: a split table with its parts (drawn inside it), and both
+  // tables of a joined pair (the one that follows shows its lead's state). The table this waiter is
   // seating shows its guests before the order exists.
-  const onPlan = allTables
-    .filter((x) => unitOf.has(x.id) || unitOf.has(x.parent_table_id))
-    .map((x) => (x.id === draftTable && !x.order_guests ? { ...x, order_guests: draftGuests } : x));
+  const onPlan = here.flatMap(unitRows).map((x) => (x.id === draftTable && !x.order_guests ? { ...x, order_guests: draftGuests } : x));
+  const leadOf = (table) => (table.joined_to_id && allTables.find((x) => x.id === table.joined_to_id)) || table;
 
-  // Mine: I hold the table, or its order is mine.
-  const isTaken = (table) => (table.order_id ? table.order_waiter_id !== userId : !!table.locked_by && table.locked_by !== userId);
+  // Mine: I hold the table, or its order is mine. A joined table is as taken as its lead.
+  const isTaken = (picked) => {
+    const table = leadOf(picked);
+    return table.order_id ? table.order_waiter_id !== userId : !!table.locked_by && table.locked_by !== userId;
+  };
   const counts = {
     all: tablesHere.length,
     free: tablesHere.filter((x) => x.status === 'free').length,
@@ -93,7 +97,6 @@ export default function Tables() {
   const sheetTable = sheetId ? allTables.find((x) => x.id === sheetId) : null;
   const splitUnit = splitId ? units.find((u) => u.kind === 'split' && u.table.id === splitId) : null;
   const freeIn = (list) => list.flatMap(unitTables).filter((x) => x.status === 'free').length;
-  const leadOf = (table) => (table.joined_to_id && allTables.find((x) => x.id === table.joined_to_id)) || table;
 
   const refuse = (message) => toast(message, { icon: 'lock-outline', tone: 'error' });
 

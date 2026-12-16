@@ -4,7 +4,9 @@ import { useRouter } from 'expo-router';
 import { useTheme, tint } from '../theme';
 import { useLive } from '../store/live';
 import { useMenu } from '../store/menu';
+import { useSettings } from '../store/settings';
 import { useNow, useSecond, minutesSince } from '../lib/useNow';
+import { useSoundBlocked } from '../lib/chime';
 import { clock, orderLabel, plural } from '../lib/format';
 import { useKitchenOrders, useMyTerminals, kotLabel, cookingItems, liveItems, newItems, servings, ticketTone, cookingTickets, waitingTickets, prepList, changeMarks, dishList } from '../lib/kitchen';
 import { Txt } from './Txt';
@@ -119,6 +121,24 @@ function Stat({ dot, label, value, alarm, z }) {
         {value}
       </Txt>
     </View>
+  );
+}
+
+// A browser keeps a page quiet until someone touches it, and nobody touches a TV on the wall: until
+// then this asks for one tap, so the next new order rings. It goes at the first touch or key.
+function SoundOff({ z }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Sound is off. Tap to turn on the sound for new orders"
+      style={({ pressed }) => ({ height: z(42), borderRadius: z(12), paddingHorizontal: z(14), flexDirection: 'row', alignItems: 'center', gap: z(8), backgroundColor: t.c.headPill, opacity: pressed ? 0.75 : 1 })}
+    >
+      <Glyph name="bell-off" size={z(17)} color="headSoft" />
+      <Txt size={z(14)} weight={600} color="headText" numberOfLines={1} allowFontScaling={false}>
+        Tap to turn on sound
+      </Txt>
+    </Pressable>
   );
 }
 
@@ -465,8 +485,10 @@ function useArrivals(orders, synced) {
     const more = liveItems(order).some((i) => !items.includes(i));
     setBanner({ order, items, more, at: Date.now() });
   }, [orders, synced]);
+  // Each banner stays BANNER_MS; a newer one starts its own time.
   useEffect(() => {
     if (!banner) return undefined;
+    const timer = setTimeout(() => setBanner(null), BANNER_MS);
     return () => clearTimeout(timer);
   }, [banner]);
   return banner;
@@ -485,6 +507,8 @@ export function KitchenDisplay() {
   const loadMenu = useMenu((s) => s.load);
   const [gridWidth, setGridWidth] = useState(0);
   const banner = useArrivals(orders, synced);
+  const soundOn = useSettings((s) => s.sound);
+  const quiet = useSoundBlocked() && soundOn;
   useScreenOn();
 
   useEffect(() => {
@@ -558,6 +582,7 @@ export function KitchenDisplay() {
         </Txt>
         {side ? stats : null}
         <View style={{ flex: 1 }} />
+        {quiet ? <SoundOff z={z} /> : null}
         <Clock size={z(30)} />
       </View>
       {/* Upright, the counts take a row of their own (it slides sideways when they do not fit). */}

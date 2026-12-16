@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Vibration, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useAudioPlayer } from 'expo-audio';
@@ -9,6 +9,7 @@ import { useCan } from '../../src/store/auth';
 import { useLive } from '../../src/store/live';
 import { useSettings } from '../../src/store/settings';
 import { on } from '../../src/lib/ws';
+import { ring } from '../../src/lib/chime';
 import { toast } from '../../src/store/toast';
 import { isOpen, APPROVAL_TYPES } from '../../src/lib/orders';
 import { tableName } from '../../src/lib/format';
@@ -37,16 +38,9 @@ export default function ManagerLayout() {
   useEffect(() => {
     if (redirect || !decides) return undefined;
     return on('approval.requested', (a) => {
-      // Sound and vibration can be switched off on this device (Settings, System Preferences).
-      if (useSettings.getState().sound) {
-        try {
-          chime.seekTo(0);
-          chime.play();
-        } catch {
-          // the toast and the badge still show the request
-        }
-        Vibration.vibrate(300);
-      }
+      // Sound and vibration can be switched off on this device (Settings, System Preferences); the
+      // toast and the badge show the request either way.
+      if (useSettings.getState().sound) ring(chime, 300);
       toast(`${a.requested_by_name} asks: ${APPROVAL_TYPES[a.type]?.label ?? a.type}${a.table_label ? ` on ${tableName(a.table_label)}` : ''}`, { icon: 'shield-account-outline', duration: 5000 });
     });
   }, [redirect, decides, chime]);

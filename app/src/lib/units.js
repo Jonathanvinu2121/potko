@@ -32,6 +32,10 @@ export function floorUnits(tables) {
 
 // The tables of a unit that carry a state of their own (what filters and counts look at).
 export const unitTables = (unit) => (unit.kind === 'split' ? unit.parts : [unit.table]);
+// Every row a drawing of the unit needs: a split table with its parts, all the tables of a joined
+// group. A floor plan given only unitTables loses the split table (its parts have nothing to sit
+// in) and the tables that follow a lead.
+export const unitRows = (unit) => (unit.kind === 'split' ? [unit.table, ...unit.parts] : unit.kind === 'joined' ? unit.members : [unit.table]);
 export const unitSeats = (unit) => (unit.kind === 'joined' ? unit.members.reduce((n, m) => n + m.seats, 0) : unit.table.seats);
 export const unitLabel = (unit) => (unit.kind === 'joined' ? unit.members.map((m) => m.label).join(' + ') : unit.table.label);
 // "T3 + T4" for a joined lead, else the table's own name.
