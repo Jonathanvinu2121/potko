@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
-import { Vibration } from 'react-native';
-import { Redirect, Stack } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { Vibration, View, useWindowDimensions } from 'react-native';
+import { Redirect, Stack, usePathname } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
-import { useTheme } from '../../src/theme';
+import { useTheme, breakpoints } from '../../src/theme';
 import { useRoleGuard } from '../../src/lib/useRoleGuard';
 import { useLive } from '../../src/store/live';
 import { useAuth } from '../../src/store/auth';
@@ -10,6 +10,8 @@ import { useSettings } from '../../src/store/settings';
 import { kitchenLabel, lineTerminals } from '../../src/lib/kitchen';
 import { toast } from '../../src/store/toast';
 import { on } from '../../src/lib/ws';
+import { AboveTabBar, BesideRail } from '../../src/lib/tabBar';
+import { KitchenBar } from '../../src/components/KitchenBar';
 
 // Dishes waiting to be started at this chef's own terminals.
 const sentCount = (order) => {
@@ -20,7 +22,12 @@ const sentCount = (order) => {
 export default function ChefLayout() {
   const t = useTheme();
   const redirect = useRoleGuard('chef');
+  const wide = useWindowDimensions().width >= breakpoints.tablet;
   const chime = useAudioPlayer(require('../../assets/new-order.wav'));
+  // The kitchen TV fills the screen: no sections bar, and its own banner instead of the toast.
+  const tv = usePathname() === '/display';
+  const onTv = useRef(tv);
+  onTv.current = tv;
 
   // Sound, vibration and a toast whenever something new needs the chef, whichever kitchen screen
   // is open: a new order, or more dishes on an order already in the kitchen.
@@ -47,7 +54,7 @@ export default function ChefLayout() {
           }
           Vibration.vibrate(400);
         }
-        toast(text, { icon: 'bell-ring-outline', duration: 4000 });
+        if (!onTv.current) toast(text, { icon: 'bell-ring-outline', duration: 4000 });
       }
     });
   }, [redirect, chime]);
@@ -59,5 +66,19 @@ export default function ChefLayout() {
   }, [redirect]);
 
   if (redirect) return <Redirect href={redirect} />;
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />;
+  // The kitchen's sections stay at the bottom (a tablet: at the left) under every kitchen page.
+  const bar = tv ? null : wide ? 'rail' : 'bottom';
+  return (
+    <AboveTabBar.Provider value={bar === 'bottom'}>
+      <BesideRail.Provider value={bar === 'rail'}>
+        <View style={{ flex: 1, flexDirection: bar === 'rail' ? 'row' : 'column', backgroundColor: t.c.background }}>
+          {bar === 'rail' ? <KitchenBar wide /> : null}
+          <View style={{ flex: 1 }}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
+          </View>
+          {bar === 'bottom' ? <KitchenBar /> : null}
+        </View>
+      </BesideRail.Provider>
+    </AboveTabBar.Provider>
+  );
 }

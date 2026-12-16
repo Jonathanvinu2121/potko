@@ -23,9 +23,11 @@ import { ListRow, Dot } from './Rows';
 
 const syncTime = (ms) => clock(ms, { seconds: true });
 
-// A small button beside a page's title. 44px to the finger. On a narrow phone (under 360 dp) the icon
-// is left out, so the title keeps its room; the words stay.
-export function HeaderButton({ title, icon, onPress }) {
+// A small button beside a page's title (My Dishes on the kitchen board): white, a fine edge, an
+// orange mark. 44px to the finger. On a narrow phone (under 360 dp) the mark is left out, so the
+// title keeps its room; the words stay.
+//   glyph  a drawing from the design; icon: one from the icon set
+export function HeaderButton({ title, icon, glyph, onPress }) {
   const t = useTheme();
   const narrow = useWindowDimensions().width < 360;
   return (
@@ -34,12 +36,11 @@ export function HeaderButton({ title, icon, onPress }) {
       accessibilityRole="button"
       accessibilityLabel={title}
       style={({ pressed }) => [
-        { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: narrow ? 12 : 16, borderRadius: 22, backgroundColor: pressed ? t.c.fill : t.c.card },
-        t.lift,
+        { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: narrow ? 12 : 14, borderRadius: 14, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: pressed ? t.c.fill : t.c.card },
         t.outline,
       ]}
     >
-      {icon && !narrow ? <Icon name={icon} size={18} /> : null}
+      {narrow ? null : glyph ? <Glyph name={glyph} size={18} color="primary" /> : icon ? <Icon name={icon} size={18} color="primary" /> : null}
       <Txt size={14} weight={600} numberOfLines={1} allowFontScaling={false}>
         {title}
       </Txt>
@@ -118,6 +119,16 @@ export function AccountButton({ ring }) {
             right={lastSync ? <Small>Last sync {syncTime(lastSync)}</Small> : null}
             style={{ paddingHorizontal: 20 }}
           />
+          {user?.role === 'chef' ? (
+            <ListRow
+              left={<Icon name="television" />}
+              title="Kitchen TV display"
+              sub="For the screen on the kitchen wall"
+              chevron
+              onPress={go(() => router.push('/display'))}
+              style={{ paddingHorizontal: 20 }}
+            />
+          ) : null}
           <ListRow
             left={<Icon name="cog-outline" />}
             title="Settings"

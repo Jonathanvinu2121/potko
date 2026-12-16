@@ -260,7 +260,7 @@ function PlanTable({ table, parts, lead, box, now, editable, selected, showAmoun
         <TablePieces
           pieces={parts.map((p) => ({ key: p.id, seats: p.seats, status: p.status, guests: p.order_guests || undefined, label: p.label, short: `.${partNumber(p.label)}` }))}
           width={w0 - 12}
-          height={54}
+          height={30} // with its chairs and the two lines under it, it fits the tile (104)
         />
       ) : (
         <TileArt shape={table.shape} seats={table.seats} label={table.label} look={look} guests={editable || state === 'free' ? null : lead ? null : shown.order_guests || null} />

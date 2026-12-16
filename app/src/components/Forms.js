@@ -90,7 +90,7 @@ export function SwitchMark({ value, disabled }) {
     <View
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={[{ pointerEvents: 'none', width: 52, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: value ? t.c.success : t.c.fill2, opacity: disabled ? 0.5 : 1 }, t.outline]}
+      style={[{ pointerEvents: 'none', width: 52, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: value ? t.c.made : t.c.switchOff, opacity: disabled ? 0.5 : 1 }, t.outline]}
     >
       <Animated.View
         style={{ position: 'absolute', left: t.outline ? 1.5 : 3, width: 26, height: 26, borderRadius: 13, backgroundColor: t.c.knob, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.2)', transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }}

@@ -6,8 +6,8 @@ import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { Glyph, glyphNames } from './Glyph';
 
-// A small number on a tab: red needs you, green is ready. A ring the colour of the tab behind it parts
-// it from the icon.
+// A small number on a tab: red needs you, green is ready, blue is new, orange is under way. A ring the
+// colour of the tab behind it parts it from the icon.
 function Badge({ value, tone, ring }) {
   const t = useTheme();
   return (
@@ -22,7 +22,7 @@ function Badge({ value, tone, ring }) {
         borderRadius: 10,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: tone === 'success' ? t.c.tabGreen : t.c.tabRed,
+        backgroundColor: { success: t.c.tabGreen, info: t.c.tabBlue, primary: t.c.headOn }[tone] ?? t.c.tabRed,
         borderWidth: 2,
         borderColor: ring,
       }}
@@ -34,12 +34,10 @@ function Badge({ value, tone, ring }) {
   );
 }
 
-// The tabs of a workspace: a graphite bar at the bottom of a phone, a graphite rail at the left of a
-// tablet, the open tab a saffron block. Each tab's icon comes from its options.tabBarIcon (a name),
-// its number from tabBarBadge.
+// The tabs of a workspace (see TabStrip), from a tab navigator. Each tab's icon comes from its
+// options.tabBarIcon (a name), its number from tabBarBadge and the number's colour from badgeTone.
 //   wide  the rail
 export function NavBar({ state, descriptors, navigation, insets, wide }) {
-  const t = useTheme();
   const shown = state.routes.filter((route) => {
     const style = descriptors[route.key].options.tabBarItemStyle;
     return !(style && style.display === 'none');
@@ -48,6 +46,30 @@ export function NavBar({ state, descriptors, navigation, insets, wide }) {
     const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
     if (!focused && !event.defaultPrevented) navigation.dispatch({ ...CommonActions.navigate(route.name, route.params), target: state.key });
   };
+  const tabs = shown.map((route) => {
+    const { options } = descriptors[route.key];
+    const focused = state.routes[state.index].key === route.key;
+    return {
+      key: route.key,
+      label: options.title ?? route.name,
+      icon: options.tabBarIcon,
+      badge: options.tabBarBadge,
+      badgeTone: options.badgeTone,
+      said: options.tabBarAccessibilityLabel,
+      focused,
+      onPress: () => go(route, focused),
+      onLongPress: () => navigation.emit({ type: 'tabLongPress', target: route.key }),
+    };
+  });
+  return <TabStrip tabs={tabs} insets={insets} wide={wide} />;
+}
+
+// The tabs of a workspace: a graphite bar at the bottom of a phone, a graphite rail at the left of a
+// tablet, the open tab a saffron block.
+//   tabs  [{ key, label, icon, badge?, badgeTone?, said?, focused, onPress, onLongPress? }]
+//   wide  the rail
+export function TabStrip({ tabs, insets, wide }) {
+  const t = useTheme();
 
   return (
     <View
@@ -71,18 +93,14 @@ export function NavBar({ state, descriptors, navigation, insets, wide }) {
           <Logo size={48} glyph={26} radius={14} />
         </View>
       ) : null}
-      {shown.map((route) => {
-        const { options } = descriptors[route.key];
-        const focused = state.routes[state.index].key === route.key;
-        const label = options.title ?? route.name;
-        const badge = options.tabBarBadge;
+      {tabs.map(({ key, label, icon, badge, badgeTone, said, focused, onPress, onLongPress }) => {
         return (
           <Pressable
-            key={route.key}
-            onPress={() => go(route, focused)}
-            onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+            key={key}
+            onPress={onPress}
+            onLongPress={onLongPress}
             accessibilityRole="tab"
-            accessibilityLabel={`${options.tabBarAccessibilityLabel ?? label}${badge !== undefined ? `, ${badge}` : ''}`}
+            accessibilityLabel={`${said ?? label}${badge !== undefined ? `, ${badge}` : ''}`}
             accessibilityState={{ selected: focused }}
             aria-selected={focused}
             style={({ pressed }) => ({
@@ -97,12 +115,8 @@ export function NavBar({ state, descriptors, navigation, insets, wide }) {
             })}
           >
             <View>
-              {glyphNames.includes(options.tabBarIcon) ? (
-                <Glyph name={options.tabBarIcon} size={22} color={focused ? 'onPrimary' : 'headSoft'} />
-              ) : (
-                <Icon name={options.tabBarIcon} size={22} color={focused ? 'onPrimary' : 'headSoft'} />
-              )}
-              {badge !== undefined ? <Badge value={badge} tone={options.badgeTone} ring={focused ? t.c.headOn : t.c.head} /> : null}
+              {glyphNames.includes(icon) ? <Glyph name={icon} size={22} color={focused ? 'onPrimary' : 'headSoft'} /> : <Icon name={icon} size={22} color={focused ? 'onPrimary' : 'headSoft'} />}
+              {badge !== undefined ? <Badge value={badge} tone={badgeTone} ring={focused ? t.c.headOn : t.c.head} /> : null}
             </View>
             {/* Follows the app's own text size but not the phone's font setting: a long name is never cut. */}
             <Txt size={12} weight={focused ? 600 : 500} color={focused ? 'onPrimary' : 'headSoft'} center numberOfLines={1} allowFontScaling={false} style={{ lineHeight: t.size(15) }}>

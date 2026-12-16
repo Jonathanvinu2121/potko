@@ -1,68 +1,71 @@
 import { useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme, breakpoints } from '../../src/theme';
 import { useLive } from '../../src/store/live';
+import { useKitchenView } from '../../src/store/kitchen';
 import { useConnection } from '../../src/lib/ws';
 import { useNow } from '../../src/lib/useNow';
-import { kitchenStage, liveItems, waitingItems, useKitchenOrders, useMyTerminals, useKitchenActions } from '../../src/lib/kitchen';
+import { plural } from '../../src/lib/format';
+import { liveItems, progress, waitingItems, finished, useKitchenOrders, useKitchenSections, useMyTerminals, useKitchenActions } from '../../src/lib/kitchen';
 import { Notice, ListState } from '../../src/components/Feedback';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader, HeaderButton } from '../../src/components/AppHeader';
-import { Small } from '../../src/components/Txt';
-import { Tabs } from '../../src/components/Lists';
 import { EmptyState } from '../../src/components/EmptyState';
 import { KitchenTicket } from '../../src/components/KitchenTicket';
 import { DenySheet } from '../../src/components/DenySheet';
 import { toast } from '../../src/store/toast';
 
-const TABS = [
-  { key: 'new', label: 'New Orders', short: 'New', empty: { art: 'pot', title: 'No new orders', text: 'New orders from the waiters appear here straight away.' } },
-  { key: 'preparing', label: 'Preparing', empty: { art: 'pot', title: 'Nothing cooking', text: 'Orders you accept move here.' } },
-  { key: 'done', label: 'Done', empty: { art: 'plate', title: 'Nothing finished yet', text: 'Orders you finish during this service are listed here.' } },
-];
+const SECTIONS = {
+  new: { title: 'New orders', empty: { art: 'pot', title: 'No new orders', text: 'New orders from the waiters appear here straight away.' } },
+  preparing: { title: 'Preparing', empty: { art: 'pot', title: 'Nothing cooking', text: 'Orders you accept move here.' } },
+  done: { title: 'Done', empty: { art: 'plate', title: 'Nothing finished yet', text: 'Orders you finish during this service are listed here.' } },
+};
 
 // About how tall a ticket will be, to keep the columns of a wide screen even.
-const heightOf = (order) => liveItems(order).reduce((h, i) => h + 36 + (i.size || i.customisations.length ? 22 : 0) + (i.note ? 24 : 0) + (i.allergy_note ? 44 : 0), 190);
+const heightOf = (order) => liveItems(order).reduce((h, i) => h + 58 + (i.note ? 19 : 0) + (i.allergy_note ? 19 : 0), 150);
 
-// The kitchen board, in three sections:
-//   New orders  tickets waiting: Deny, or Accept
-//   Preparing   accepted tickets: Start preparing, then tick each dish as it is ready, or All ready
-//   Done        what was finished during this service
-// Every ticket carries its own buttons, so the chef works from this screen and never has to open
-// a ticket. Accepting a ticket moves it to Preparing and leaves the chef on New orders, with the
-// next ticket in front of them. The count on each section is always in view.
+// The kitchen board, one section at a time (the bar at the bottom changes it):
+//   New orders  tickets waiting: Deny, or slide to accept
+//   Preparing   accepted tickets: Start preparing, then tick each dish as it is ready
+//   Done        what was finished during this service, and whether the waiter has picked it up
+// Every ticket carries its own buttons, so the chef works from this page and never has to open a
+// ticket. Accepting a ticket moves it to Preparing and leaves the chef on New orders, with the next
+// ticket in front of them; the count on each section stays in view in the bar.
 export default function Board() {
-  const t = useTheme();
   const router = useRouter();
   const orders = useKitchenOrders();
+  const sections = useKitchenSections();
+  const section = useKitchenView((s) => s.section);
   const mine = useMyTerminals();
   const terminals = useLive((s) => s.terminals);
   const synced = useLive((s) => s.synced);
   const online = useConnection((s) => s.status) === 'online';
-  const stations = terminals.filter((k) => mine.includes(k.id)).map((k) => k.name).join(' · ');
+  const names = terminals.filter((k) => mine.includes(k.id)).map((k) => k.name);
+  const stations = names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(' · ');
   const now = useNow();
   const actions = useKitchenActions();
-  const wall = useWindowDimensions().width >= breakpoints.desktop - 24; // a tablet on its side: the sections stand in the header
-  const [tab, setTab] = useState('new');
   const [width, setWidth] = useState(0);
   const [denyId, setDenyId] = useState(null); // the order whose deny sheet is open
 
-  // Oldest first, so the longest wait is always on top.
-  const byAge = [...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const staged = byAge.map((order) => ({ order, stage: kitchenStage(order) })).filter((x) => x.stage);
-  const groups = {
-    new: staged.filter((x) => x.stage === 'new').map((x) => x.order),
-    preparing: staged.filter((x) => x.stage === 'accepted' || x.stage === 'preparing').map((x) => x.order),
-    done: staged.filter((x) => x.stage === 'done').map((x) => x.order).reverse(), // history: latest first
-  };
+  const list = sections[section];
+  const info = SECTIONS[section];
   const denyOrder = denyId ? orders.find((o) => o.id === denyId) : null;
-  const list = groups[tab];
-  const info = TABS.find((x) => x.key === tab);
+
+  // Under the title: how much is waiting in this section.
+  const dishes = list.reduce((sum, o) => sum + progress(o).total, 0);
+  const made = list.reduce((sum, o) => sum + progress(o).ready, 0);
+  const pickup = list.filter((o) => !finished(o)?.pickedUp).length;
+  const subtitle = !synced
+    ? undefined
+    : {
+        new: [`${list.length} waiting`, stations].filter(Boolean).join(' · '),
+        preparing: list.length ? `${plural(list.length, 'order')} · ${made} of ${plural(dishes, 'dish', 'dishes')} ready` : stations,
+        done: list.length ? `${plural(list.length, 'order')} · ${pickup} waiting for pickup` : stations,
+      }[section];
 
   // One column on a phone, more on a tablet or a wall screen. Each ticket goes to the shortest column,
   // so the oldest still stand at the top, from left to right.
-  const gap = 12;
+  const gap = 14;
   const columns = Math.max(1, Math.floor((width + gap) / 340));
   const stacks = Array.from({ length: columns }, () => ({ height: 0, tickets: [] }));
   for (const order of list) {
@@ -71,40 +74,11 @@ export default function Board() {
     shortest.height += heightOf(order);
   }
 
-  const sections = (
-    <Tabs
-      options={TABS.map((item) => {
-        const count = groups[item.key].length;
-        // New orders waiting while another section is open: the count is filled, so it cannot be missed.
-        const calling = item.key === 'new' && count > 0 && tab !== 'new';
-        return { value: item.key, label: calling ? item.label : `${item.label} ${count}`, short: item.short ? (calling ? item.short : `${item.short} ${count}`) : undefined, badge: calling ? count : undefined, alert: calling };
-      })}
-      value={tab}
-      onChange={setTab}
-    />
-  );
-
   return (
-    <Screen
-      header={
-        <AppHeader
-          title="Kitchen"
-          subtitle={wall && mine.length > 2 ? stations : undefined}
-          right={
-            <>
-              {wall ? <View style={{ width: 480, marginRight: 12 }}>{sections}</View> : null}
-              <HeaderButton title="My Dishes" icon="silverware-fork-knife" onPress={() => router.push('/dishes')} />
-            </>
-          }
-        />
-      }
-    >
-      <View style={{ gap: 12 }}>
-        {/* The header names one or two kitchens; more are all named here. */}
-        {!wall && mine.length > 2 ? <Small style={{ paddingHorizontal: 4, marginTop: -4 }}>{stations}</Small> : null}
+    <Screen header={<AppHeader title={info.title} subtitle={subtitle} crumb="Kitchen" right={<HeaderButton title="My Dishes" glyph="cutlery" onPress={() => router.push('/dishes')} />} />}>
+      <View style={{ gap }}>
         {synced && mine.length === 0 ? <Notice tone="warning" icon="alert-outline" title="No kitchen assigned" text="A manager has to assign you to a kitchen (More, Kitchens) before tickets appear here." /> : null}
         {!online && synced ? <Notice tone="error" icon="wifi-off" title="Not connected" text="Buttons work again as soon as the connection is back." /> : null}
-        {wall ? null : sections}
 
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', alignItems: 'flex-start', gap }}>
           {!synced ? (
@@ -126,7 +100,7 @@ export default function Board() {
                     onStart={() => actions.start(order)}
                     onDeny={() => setDenyId(order.id)}
                     onItemReady={(item) => actions.itemReady(order, item)}
-                    onAllReady={() => actions.allReady(order)}
+                    onItemUndo={(item) => actions.itemUndo(order, item)}
                   />
                 ))}
               </View>

@@ -36,6 +36,28 @@ const light = {
   warningLine: '#F3DFA8',
   warningSoft: '#FFF9EB',
   warningText: '#8A6100',
+  // the kitchen's tickets (the Chef boards): a dish made, a ticket just in, a ticket waiting a while
+  made: '#1F7A4C', // a dish ticked ready, "Picked up", a dish on the menu
+  madeTint: '#E8F4EC', // a finished ticket's tile; a ticket that has only just come in
+  amberTint: '#FFEFD6', // a ticket waiting a while; waiting for pickup
+  amberText: '#8A4B00',
+  newTint: '#EAF1F9', // "New · waiting for you"
+  switchOff: '#A1A1AA', // the track of a switch that is off (on: made)
+  // The kitchen TV: the Late chip on the dark bar, the header of a ticket waiting 10 minutes and more,
+  // big orange counts (2×, 11 Butter Naan) and the marks of the stations (by their place in the list).
+  alarmHead: '#4A1D1D',
+  alarmHeadText: '#FCA5A5',
+  alarmHeadDot: '#F87171',
+  amberSolid: '#F5B544',
+  onAmber: '#3D2A00',
+  countInk: '#E2550F',
+  station1: '#F4661B',
+  station2: '#D97706',
+  station3: '#0D9488',
+  station4: '#3B82F6',
+  lateHead: '#D93B3B', // a late ticket's header on the kitchen TV (white words 4.5:1)
+  allergyFill: '#B42318', // the allergy line on a kitchen TV ticket (white words 6.6:1), in every theme
+  amberTitle: '#18181B', // the table's name on an amber kitchen TV ticket, in every theme
   error: '#D64541',
   errorPressed: '#BE3733',
   errorTint: '#FDECEA',
@@ -101,6 +123,7 @@ const light = {
   headOnline: '#34B36A',
   tabGreen: '#1F9D55',
   tabRed: '#D64541',
+  tabBlue: '#2B6CB0', // a number on a tab: new (the kitchen's new orders)
   dockShadow: 'rgba(24, 24, 27, 0.10)',
   headOffline: '#FF8A80',
   // the same roles under the names older code uses
@@ -137,6 +160,15 @@ const dark = {
   warningLine: '#5A4520',
   warningSoft: '#241C0F',
   warningText: '#F0B259',
+  made: '#2DA866',
+  madeTint: '#11291C',
+  amberTint: '#2E2312',
+  amberText: '#F0B259',
+  newTint: '#142339',
+  switchOff: '#52525B',
+  amberSolid: '#E0A33A',
+  onAmber: '#2A1D00',
+  countInk: '#FF8A4C',
   error: '#E5534B',
   errorPressed: '#CC4740',
   errorTint: '#3A1716',
@@ -213,6 +245,16 @@ const contrast = {
   warningLine: '#5E3B00',
   warningSoft: '#FFEFC7',
   warningText: '#5E3B00',
+  made: '#0B5D2E',
+  madeTint: '#E8F4EC',
+  amberTint: '#FFEFD6',
+  amberText: '#5C3200',
+  newTint: '#E0ECFA',
+  switchOff: '#6B6B73',
+  countInk: '#B23E00',
+  onAmber: '#1F1500',
+  lateHead: '#A31212',
+  allergyFill: '#7A0C0C',
   error: '#A31212',
   errorPressed: '#7F0C0C',
   errorTint: '#FFE0E0',

@@ -4,6 +4,12 @@ import { palettes, fontScales, TYPE, typeScale, densities, radius, space, fonts,
 
 export { fonts, breakpoints };
 
+// A token colour made see-through: tint(t.c.ink, 0.22) gives 'rgba(24, 24, 27, 0.22)'. Hex tokens only.
+export const tint = (hex, a) => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+};
+
 // The nearest of the design's text sizes; a tie goes to the larger one (19 is drawn as 20).
 export const snap = (px) => TYPE.reduce((best, row) => (Math.abs(row[0] - px) <= Math.abs(best[0] - px) ? row : best));
 

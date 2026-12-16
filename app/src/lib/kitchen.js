@@ -24,6 +24,18 @@ export function useKitchenOrders() {
   return useMemo(() => orders.map((o) => atTerminals(o, terminals)).filter((o) => o.items.length > 0), [orders, terminals]);
 }
 
+// The kitchen board's three sections, oldest first so the longest wait is on top; Done shows the
+// latest finished first.
+export function useKitchenSections() {
+  const orders = useKitchenOrders();
+  return useMemo(() => {
+    const byAge = [...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    const of = (key) => byAge.filter((o) => sectionOf(o) === key);
+    const doneAt = (o) => finished(o)?.at ?? '';
+    return { new: of('new'), preparing: of('preparing'), done: of('done').sort((a, b) => doneAt(b).localeCompare(doneAt(a))) };
+  }, [orders]);
+}
+
 // One order, cut down the same way. Null when it has nothing for this chef.
 export function useKitchenOrder(id) {
   const order = useLive((s) => s.orders.find((o) => o.id === id));
@@ -72,6 +84,16 @@ export function kitchenStage(order) {
   return 'done';
 }
 
+// What to change on a dish, as one line: Parcel first (it decides how the dish is packed), then the
+// add-ons and the other changes. Empty when there is nothing.
+export const changesOf = (item) => {
+  const chips = item.customisations ?? [];
+  return [...chips.filter((c) => c === 'Parcel'), ...(item.addons || []).map((a) => a.name), ...chips.filter((c) => c !== 'Parcel')].join(' · ');
+};
+
+// The section of the board an order stands in: new, preparing (accepted or cooking) or done.
+export const sectionOf = (order) => ({ new: 'new', accepted: 'preparing', preparing: 'preparing', done: 'done' })[kitchenStage(order)] ?? null;
+
 // "1 of 3 ready"
 // Counted in servings (2× Butter Naan is 2), like every other count of items in the app.
 export const servings = (items) => items.reduce((n, i) => n + (Number(i.qty) || 1), 0);
@@ -80,6 +102,76 @@ export function progress(order) {
   const live = liveItems(order);
   return { ready: servings(live.filter((i) => i.status === 'ready' || i.status === 'delivered')), total: servings(live) };
 }
+
+// How long a ticket has waited, in the kitchen's colours: green while it is fresh, amber from 10
+// minutes, red from 15. The minutes are always written out too, so colour is never the only signal.
+export const ticketTone = (minutes) => (minutes >= 15 ? 'late' : minutes >= 10 ? 'slow' : 'fresh');
+
+// A finished ticket: when its last dish was made, how many minutes that took from the moment its
+// dishes reached the kitchen, and whether the waiter has picked everything up. Null while cooking.
+export function finished(order) {
+  const live = liveItems(order);
+  const made = live.map((i) => i.ready_at ?? i.delivered_at).filter(Boolean).map((at) => new Date(at).getTime());
+  if (live.length === 0 || made.length < live.length) return null;
+  const at = Math.max(...made);
+  const came = Math.min(...live.map((i) => new Date(i.created_at).getTime()));
+  return { at: new Date(at).toISOString(), minutes: Math.max(1, Math.round((at - came) / 60000)), pickedUp: live.every((i) => i.status === 'delivered') };
+}
+
+// ---- The kitchen TV ----
+
+const firstAt = (items) => Math.min(...items.map((i) => new Date(i.created_at).getTime()));
+
+// Tickets with a dish on the fire, oldest first: the TV numbers them in this order.
+export const cookingTickets = (orders) =>
+  orders.filter((o) => cookingItems(o).length > 0).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+// Dishes not started yet, per ticket, the longest wait first. `fresh`: some are new (not accepted).
+export const waitingTickets = (orders) =>
+  orders
+    .filter((o) => waitingItems(o).length > 0)
+    .map((order) => ({ order, items: waitingItems(order), since: firstAt(waitingItems(order)), fresh: newItems(order).length > 0 }))
+    .sort((a, b) => a.since - b.since);
+
+// What is on the fire, added up per dish and grouped by station, the stations in the restaurant's
+// own order (so each keeps its colour): [{ id, name, place, total, dishes: [{ name, qty }] }].
+// A dish that goes to two of this chef's stations is counted at the first.
+export function prepList(orders, terminals, mine) {
+  const stations = new Map();
+  for (const order of orders) {
+    for (const item of cookingItems(order)) {
+      const at = lineTerminals(item).find((id) => mine.includes(id));
+      if (at == null) continue;
+      if (!stations.has(at)) {
+        const place = terminals.findIndex((k) => k.id === at);
+        stations.set(at, { id: at, name: terminals[place]?.name ?? 'Kitchen', place, total: 0, dishes: new Map() });
+      }
+      const station = stations.get(at);
+      const name = item.size ? `${item.name_snapshot} (${item.size})` : item.name_snapshot;
+      const qty = Number(item.qty) || 1;
+      station.total += qty;
+      station.dishes.set(name, (station.dishes.get(name) ?? 0) + qty);
+    }
+  }
+  return [...stations.values()]
+    .sort((a, b) => a.place - b.place)
+    .map((s) => ({ ...s, dishes: [...s.dishes].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)) }));
+}
+
+// A dish's changes as the TV marks them: an addition (+ Extra butter), something left out or cut
+// down (− Less spicy), or how to make or pack it (Dry, Boneless, Parcel). Add-ons are additions.
+const kindOf = (text) => (/^(extra|more|add|with|double)\b/i.test(text) ? 'plus' : /^(less|no|without)\b/i.test(text) ? 'minus' : 'how');
+export function changeMarks(item) {
+  const chips = item.customisations ?? [];
+  return [
+    ...chips.filter((c) => c === 'Parcel').map((text) => ({ text, kind: 'how' })),
+    ...(item.addons ?? []).map((a) => ({ text: a.name, kind: 'plus' })),
+    ...chips.filter((c) => c !== 'Parcel').map((text) => ({ text, kind: kindOf(text) })),
+  ];
+}
+
+// "2× Butter Naan, 1× Chicken Curry (Half)"
+export const dishList = (items) => items.map((i) => `${i.qty}× ${i.name_snapshot}${i.size ? ` (${i.size})` : ''}`).join(', ');
 
 // The chef's actions, the same from the board and from an open ticket. Each one tells the server,
 // says what happened in a toast, and leaves the screen to redraw from the server's own update.
@@ -110,6 +202,8 @@ export function useKitchenActions() {
       run(`item:${item.id}`, 'chef.itemReady', { itemId: item.id }, (updated) =>
         toast(kitchenStage(atTerminals(updated, order.items.flatMap(lineTerminals))) === 'done' ? `${kitchenLabel(order)} · all ready, waiter told` : `${item.name_snapshot} ready · waiter told`, { tone: 'success' })
       ),
+    // A dish ticked by mistake goes back to cooking (only until the waiter picks it up).
+    itemUndo: (order, item) => run(`item:${item.id}`, 'chef.itemUndo', { itemId: item.id }, () => toast(`${item.name_snapshot} · back to cooking`, { icon: 'undo' })),
     allReady: (order) => run(`${order.id}:all`, 'chef.allReady', { orderId: order.id }, () => toast(`${kitchenLabel(order)} · all ready, waiter told`, { tone: 'success' })),
     // Resolves the server's answer, or throws: the deny sheet shows its own busy state.
     async deny(order, { itemIds, reason, note }) {
