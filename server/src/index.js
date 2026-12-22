@@ -35,6 +35,7 @@ app.get('/health', (req, res) => res.json({ ok: true, version, keepAwake: keepAw
 // for JSON and reach the routes below.
 const web = process.env.POTKO_WEB_DIR;
 if (web && fs.existsSync(path.join(web, 'index.html'))) {
+  app.use('/welcome', express.static(path.join(__dirname, '..', 'landing'), { maxAge: '1h' })); // the landing page
   app.use(express.static(web, { index: false, maxAge: '1h' }));
   app.get(/.*/, (req, res, next) => (/\btext\/html\b/.test(req.headers.accept || '') && !path.extname(req.path) ? res.sendFile(path.join(web, 'index.html')) : next()));
 }

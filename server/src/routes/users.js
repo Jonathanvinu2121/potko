@@ -10,6 +10,7 @@ const { requirePerm, can, readOverrides, PERMISSIONS, PRESETS } = require('../pe
 const ws = require('../ws/events');
 const { audit } = require('../orders');
 const { publicUser, USER_SELECT } = require('./auth');
+const { approvalFor } = require('../scope');
 const { outranks, visibleTo, nameFor, PAYMENT_LEVELS } = require('../permissions');
 
 const router = express.Router();
@@ -87,7 +88,7 @@ async function setTerminals(q, userId, ids) {
   if (ids.length) await q.query('INSERT INTO user_terminals (user_id, terminal_id) SELECT $1, unnest($2::int[])', [userId, ids]);
 }
 
-// "Ground Floor · 5 tables", "Chinese Terminal, Grill Terminal", "All floors".
+// "Ground Floor · 5 tables", "Chinese Terminal, Grill Terminal", "All floors", "Full access".
 async function assignments(restaurantId) {
   const areas = (await db.query(
     `SELECT a.id, a.name, a.floor_id, f.name AS floor_name,
@@ -105,6 +106,7 @@ async function assignments(restaurantId) {
     summary(user) {
       if (user.role === 'chef') return terminals.filter((t) => (user.terminals || []).includes(t.id)).map((t) => t.name).join(', ') || 'No kitchen assigned';
       if (user.role === 'cashier') return 'Billing & payments';
+      if (user.role === 'admin' || user.role === 'manager') return 'Full access';
       if (user.role !== 'waiter') return 'All floors';
       const rules = user.access?.areas;
       if (!rules || Object.keys(rules).length === 0) return 'All floors';
@@ -203,6 +205,19 @@ router.get('/:id', view, async (req, res) => {
     [restaurantId, id]
   )).rows;
 
+  // What they asked a manager for in the last month (board M11d): discounts, cancels, voids, refunds.
+  const requests = (await db.query(
+    `SELECT a.id, a.type, a.status, a.created_at, a.decided_at, a.payload, o.number AS order_number, o.type AS order_type,
+            t.label AS table_label, i.name_snapshot AS item_name, i.qty AS item_qty
+       FROM approvals a
+       JOIN orders o ON o.id = a.order_id
+       LEFT JOIN tables t ON t.id = o.table_id
+       LEFT JOIN order_items i ON i.id = a.order_item_id
+      WHERE a.restaurant_id = $1 AND a.requested_by = $2 AND a.created_at > now() - interval '30 days'
+      ORDER BY a.created_at DESC LIMIT 40`,
+    [restaurantId, id]
+  )).rows;
+
   const access = user.access?.areas || {};
   res.json({
     user: { ...publicUser(user), assignment: info.summary(user), online: ws.onlineUsers(restaurantId).has(id) },
@@ -225,6 +240,8 @@ router.get('/:id', view, async (req, res) => {
     sessions: sessions.map((s) => ({ ...s, online: live.has(s.id) })),
     performance: { from, to, ...(await performance(restaurantId, user, from, to)) },
     activity: activity.map((a) => ({ ...a, by_name: nameFor(req.user, a.by_name, a.by_role) })),
+    // The amounts in them only for someone who may see bills.
+    requests: requests.map((r) => { const { requested_by_name, decided_by_name, ...rest } = approvalFor(req.user, r); return rest; }),
   });
 });
 

@@ -182,9 +182,11 @@ function currentService(settings, now = new Date()) {
   const list = settings.services.map((s) => ({ ...s, start: toMin(s.from), end: toMin(s.to) }));
   // A service that ends after midnight (19:00 to 01:00) wraps round.
   const live = list.find((s) => (s.end > s.start ? minute >= s.start && minute < s.end : minute >= s.start || minute < s.end));
-  if (live) return { name: live.name, from: live.from, to: live.to, live: true };
+  // left: minutes until a live service ends; starts_in: until the next one begins.
+  const until = (at) => (at - minute + 1440) % 1440;
+  if (live) return { name: live.name, from: live.from, to: live.to, live: true, left: until(live.end) };
   const next = list.filter((s) => s.start > minute).sort((a, b) => a.start - b.start)[0] || list.slice().sort((a, b) => a.start - b.start)[0];
-  return next ? { name: next.name, from: next.from, to: next.to, live: false } : null;
+  return next ? { name: next.name, from: next.from, to: next.to, live: false, starts_in: until(next.start) } : null;
 }
 
 module.exports = { DEFAULTS, settingsOf, readSettings, readProfile, validGstin, zoneParts, zoneTime, businessDayStart, currentService };

@@ -100,6 +100,8 @@ router.get('/overview', requirePerm('overview.view'), async (req, res) => {
     service: currentService(settings, now),
     today: await kpis(restaurantId, start, now),
     previous: await kpis(restaurantId, prevStart, prevEnd),
+    // The last hour alone: how fast bills are being settled right now ("24 /hr").
+    last_hour: await kpis(restaurantId, new Date(now.getTime() - 3600000), now),
   });
 });
 
@@ -167,7 +169,22 @@ router.get('/approvals/:id', requirePerm('approvals.decide', 'orders.view'), asy
   const approval = (await db.query(`${APPROVAL_SELECT} WHERE a.restaurant_id = $1 AND a.id = $2`, [req.user.restaurantId, Number(req.params.id)])).rows[0];
   if (!approval) throw new AppError(404, 'no_approval', 'No such request');
   const order = (await db.query(`${ORDER_SELECT} WHERE o.restaurant_id = $1 AND o.id = $2`, [req.user.restaurantId, approval.order_id])).rows[0];
-  res.json({ approval: approvalFor(req.user, approval), order: orderFor(req.user, order) });
+  // How much has been given off bills since the business day began (board 9c, "Discounts given
+  // today 3 · ₹410"), so a discount is judged against the rest of the day.
+  const settings = settingsOf((await db.query('SELECT settings FROM restaurants WHERE id = $1', [req.user.restaurantId])).rows[0].settings);
+  const given = (
+    await db.query(
+      `SELECT count(*)::int AS count, COALESCE(sum(discount_amount), 0) AS amount
+         FROM orders
+        WHERE restaurant_id = $1 AND created_at >= $2 AND discount_amount > 0 AND status NOT IN ('cancelled', 'merged')`,
+      [req.user.restaurantId, businessDayStart(settings, new Date())]
+    )
+  ).rows[0];
+  res.json({
+    approval: approvalFor(req.user, approval),
+    order: orderFor(req.user, order),
+    discounts_today: { count: given.count, amount: Math.round(Number(given.amount) * 100) / 100 },
+  });
 });
 
 // GET /audit?before=<id>&entity=&q= — the full audit log, newest first, 100 at a time.
