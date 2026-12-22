@@ -87,6 +87,14 @@ const light = {
   rose: '#D93B3B', // delivery
   roseTint: '#FDEAEA',
   amber: '#E09A0B', // takeaway
+  // The kinds of request a manager decides (cards and tab lines of Approvals): a cancelled dish in
+  // rose, a voided one in plum. A discount is orange.
+  cancelTint: '#FCE9EE',
+  cancelInk: '#BA3452',
+  cancelLine: '#D1435F',
+  voidTint: '#F4EAF3',
+  voidInk: '#7E3B76',
+  voidLine: '#8E4585',
   amberInk: '#B07D00', // the word Free on a table
   cardWash: '#FFF4EC', // the warm corner of a menu category's card
   link: '#D4520E', // words that open something: Continue, View all
@@ -195,6 +203,12 @@ const dark = {
   roseTint: '#3A1716',
   amber: '#F0B259',
   amberInk: '#F0B259',
+  cancelTint: '#3A1720',
+  cancelInk: '#FF7A97',
+  cancelLine: '#E2607C',
+  voidTint: '#2E1A2C',
+  voidInk: '#D79BCF',
+  voidLine: '#B76AAD',
   cardWash: '#241812',
   link: '#FF9A5C',
   seatOpen: '#5A3220',
@@ -280,6 +294,12 @@ const contrast = {
   roseTint: '#FFE0E0',
   amber: '#8A5A00',
   amberInk: '#6B4700',
+  cancelTint: '#FFE0E8',
+  cancelInk: '#8F1233',
+  cancelLine: '#8F1233',
+  voidTint: '#F6E3F3',
+  voidInk: '#5E1E57',
+  voidLine: '#5E1E57',
   cardWash: '#FFFFFF',
   link: '#8F3209',
   seatOpen: '#BDBDBD',
@@ -355,6 +375,7 @@ export const densities = {
   large: { pad: 20, gap: 16, control: 60, button: 64, row: 72, columns: 2 },
 };
 
-export const radius = { card: 20, control: 16, button: 16, small: 12, tile: 14, big: 22, hero: 24, sheet: 28, pill: 999 };
+// list: a card that holds rows (a floor's dining areas, a kitchen and its dishes and chefs).
+export const radius = { card: 20, list: 18, control: 16, button: 16, small: 12, tile: 14, big: 22, hero: 24, sheet: 28, pill: 999 };
 export const space = { screen: 16, text: 20 };
 export const breakpoints = { tablet: 768, desktop: 1024 };

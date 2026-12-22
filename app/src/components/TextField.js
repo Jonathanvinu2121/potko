@@ -11,7 +11,9 @@ import { Icon } from './Icon';
 //   hint      a line under the field
 //   error     true draws a red ring; words draw the ring and say under the box what is wrong
 //   right     something inside the field at the right
-export function TextField({ label, required, optional, secure, error, hint, icon, prefix, right, style, large, ...inputProps }) {
+//   plain  the quieter field of the staff form (board M12): 48 high with a fine grey edge, its label
+//          small and grey, the text 15
+export function TextField({ label, required, optional, secure, error, hint, icon, prefix, right, style, large, plain, ...inputProps }) {
   const t = useTheme();
   const surface = useSurface();
   const [focused, setFocused] = useState(false);
@@ -19,11 +21,12 @@ export function TextField({ label, required, optional, secure, error, hint, icon
   // A field the person may only read (editable={false}) looks set back, so nobody types into it in vain.
   const readOnly = inputProps.editable === false;
   const ring = error ? t.c.error : focused ? t.c.ink : null;
+  const edge = ring ? 2 : 1; // plain only: the fine edge thickens while typing or wrong
 
   return (
     <View style={[{ gap: 6 }, style]}>
       {label ? (
-        <Txt size={13} weight={600} style={{ paddingHorizontal: 4 }}>
+        <Txt size={plain ? 12 : 13} weight={600} color={plain ? 'textSecondary' : 'text'} style={{ paddingHorizontal: 4 }}>
           {label}
           {required ? ' *' : ''}
           {optional ? (
@@ -40,14 +43,16 @@ export function TextField({ label, required, optional, secure, error, hint, icon
             flexDirection: 'row',
             alignItems: inputProps.multiline ? 'flex-start' : 'center',
             gap: 12,
-            minHeight: inputProps.multiline ? 92 : t.d.control,
-            borderRadius: t.radius.control,
+            minHeight: inputProps.multiline ? 92 : plain ? 48 : t.d.control,
+            borderRadius: plain ? t.radius.tile : t.radius.control,
             paddingHorizontal: 16,
             backgroundColor: surface === 'card' || readOnly ? t.c.fill : t.c.card,
           },
-          surface === 'card' || readOnly ? null : t.lift,
+          surface === 'card' || readOnly || plain ? null : t.lift,
           t.outline,
-          { borderWidth: 2.5, borderColor: ring ?? (t.name === 'contrast' ? t.c.border : 'transparent'), paddingHorizontal: 13.5 },
+          plain
+            ? { borderWidth: edge, borderColor: ring ?? t.c.cardLine, paddingHorizontal: 15 - edge }
+            : { borderWidth: 2.5, borderColor: ring ?? (t.name === 'contrast' ? t.c.border : 'transparent'), paddingHorizontal: 13.5 },
         ]}
       >
         {icon ? <Icon name={icon} size={20} color="textSecondary" style={inputProps.multiline ? { marginTop: 14 } : null} /> : null}
@@ -75,13 +80,13 @@ export function TextField({ label, required, optional, secure, error, hint, icon
           style={{
             flex: 1,
             minWidth: 0,
-            minHeight: t.d.control - 5,
+            minHeight: plain ? 48 - 2 * edge : t.d.control - 5,
             paddingHorizontal: 0,
             paddingVertical: 0,
             // A box of several lines starts its text at the top, with the same inset as a one-line box.
             ...(inputProps.multiline ? { paddingVertical: 12, textAlignVertical: 'top' } : null),
-            fontFamily: fonts[large ? 700 : 400],
-            fontSize: t.text(large ? 22 : 17).fontSize,
+            fontFamily: fonts[large ? 700 : plain ? 500 : 400],
+            fontSize: t.text(large ? 22 : plain ? 15 : 17).fontSize,
             color: t.c.text,
             ...Platform.select({ web: { outlineStyle: 'none' } }), // the ring already shows focus
           }}

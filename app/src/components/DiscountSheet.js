@@ -5,6 +5,7 @@ import { useAuth } from '../store/auth';
 import { send } from '../lib/ws';
 import { toast } from '../store/toast';
 import { money } from '../lib/format';
+import { ROLE_LABEL } from '../lib/roles';
 import { BottomSheet } from './BottomSheet';
 import { Txt, Title } from './Txt';
 import { Glyph } from './Glyph';
@@ -63,7 +64,8 @@ function Limit({ over }) {
 export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proceed to payment' }) {
   const t = useTheme();
   const settings = useAuth((s) => s.restaurant?.settings);
-  const ownLimit = useAuth((s) => s.user?.discount_limit ?? 0);
+  const me = useAuth((s) => s.user);
+  const ownLimit = me?.discount_limit ?? 0;
   const [type, setType] = useState('pct');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState(null);
@@ -125,7 +127,7 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
         await send('discount.apply', { orderId: order.id, type, value: v, reason: why });
         toast(`Discount of ${money(amount)} applied`, { tone: 'success' });
         onClose();
-        onApplied?.();
+        if (!free) onApplied?.();
       }
     } catch (err) {
       fail(err);
@@ -148,6 +150,8 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
   };
 
   const ready = v > 0 && !tooMuch && !!why;
+  // Someone who may give any discount (a manager) applies it and stays on the bill (board M4c).
+  const free = limit >= 100;
   return (
     <BottomSheet
       visible={visible}
@@ -157,10 +161,13 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <Title accessibilityRole="header">Apply discount</Title>
-            {limit >= 100 ? (
-              <Txt size={13} weight={500} color="textSecondary">
-                No approval needed
-              </Txt>
+            {free ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, minHeight: 26, paddingHorizontal: 10, borderRadius: t.radius.pill, backgroundColor: t.c.successTint }}>
+                <Glyph name="check" size={12} color="successText" stroke={2.4} />
+                <Txt size={12} weight={600} color="successText">
+                  No approval needed
+                </Txt>
+              </View>
             ) : (
               <Txt size={13} weight={500} color="textSecondary">
                 Max without approval:{' '}
@@ -185,6 +192,8 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
           <Button title="Cancel" variant="secondary" disabled={!!busy} onPress={onClose} style={{ paddingHorizontal: 20 }} />
           {over ? (
             <Button title="Send request" icon="send" loading={busy === 'apply'} disabled={!ready || busy === 'remove'} onPress={apply} style={{ flex: 1 }} />
+          ) : free ? (
+            <Button title="Apply" icon="check" amount={exact && v > 0 && !tooMuch ? money(exact.total) : undefined} loading={busy === 'apply'} disabled={!ready || busy === 'remove'} onPress={apply} style={{ flex: 1 }} />
           ) : (
             <Button title={next} after={next === 'Proceed to payment' ? 'arrow-right' : undefined} loading={busy === 'apply'} disabled={!ready || busy === 'remove'} onPress={apply} style={{ flex: 1 }} />
           )}
@@ -242,7 +251,13 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
         {exact?.tax_total > 0 ? <Sum label={taxLabel(exact.tax_lines)} value={`+${money(exact.tax_total)}`} /> : null}
         <Dash style={{ marginVertical: 4 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          {v > 0 && !tooMuch ? <Limit over={over} /> : null}
+          {free ? (
+            <Txt size={12} weight={500} color="textSecondary" numberOfLines={1}>
+              By {me?.name} · {ROLE_LABEL[me?.role] ?? me?.role}
+            </Txt>
+          ) : v > 0 && !tooMuch ? (
+            <Limit over={over} />
+          ) : null}
           <Txt size={13} weight={500} color="textSecondary" style={{ flex: 1, textAlign: 'right' }}>
             {failed && !exact ? 'New items total' : 'New total'}
           </Txt>

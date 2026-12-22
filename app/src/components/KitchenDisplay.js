@@ -11,6 +11,7 @@ import { clock, orderLabel, plural } from '../lib/format';
 import { useKitchenOrders, useMyTerminals, kotLabel, cookingItems, liveItems, newItems, servings, ticketTone, cookingTickets, waitingTickets, prepList, changeMarks, dishList } from '../lib/kitchen';
 import { Txt } from './Txt';
 import { Glyph } from './Glyph';
+import { Ring } from '../theme/motion';
 import { Logo } from './Logo';
 import { VegMark } from './VegMark';
 
@@ -443,7 +444,9 @@ function NewOrderBanner({ banner, z }) {
           }}
         >
           <View style={{ width: z(52), height: z(52), borderRadius: z(26), alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.onPrimary }}>
-            <Glyph name="bell" size={z(26)} color="primary" />
+            <Ring>
+              <Glyph name="bell" size={z(26)} color="primary" />
+            </Ring>
           </View>
           <View style={{ flexShrink: 1, gap: z(2) }}>
             <Txt size={z(24)} weight={600} color="onPrimary" numberOfLines={1} allowFontScaling={false}>

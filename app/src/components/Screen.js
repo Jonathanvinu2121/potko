@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, Surface } from '../theme';
-import { useKeepInputVisible } from '../lib/keyboard';
+import { useKeepInputVisible, useKeyboardCover } from '../lib/keyboard';
 import { AboveTabBar } from '../lib/tabBar';
 import { useToastRoom } from '../store/toast';
 import { AppHeader, GuestHeader, HeaderTab, PageTitle } from './AppHeader';
@@ -25,7 +25,8 @@ const TAB_BAR = 76; // the tab bar of a phone, without the phone's own gesture a
 //   flush   no side margins (the screen sets its own)
 // When the keyboard opens, the content gets shorter instead of being covered: the main button
 // stays reachable above the keyboard and the field being typed in is scrolled into view.
-export function Screen({ header, footer, children, scroll = true, narrow, edges, flush, gap, floating }) {
+// wide: a desktop page that may use up to 1680 points (the manager dashboard)
+export function Screen({ header, footer, children, scroll = true, narrow, wide, edges, flush, gap, floating }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const aboveTabBar = useContext(AboveTabBar); // the tab bar keeps clear of the gesture area itself
@@ -33,6 +34,8 @@ export function Screen({ header, footer, children, scroll = true, narrow, edges,
   const safe = edges ?? (page ? ['left', 'right'] : ['top', 'left', 'right']);
   const below = aboveTabBar ? 0 : insets.bottom;
   const keepVisible = useKeepInputVisible();
+  // In a browser on iPhone the keyboard covers the bottom of the page: leave that much room.
+  const cover = useKeyboardCover();
   const [dock, setDock] = useState(0);
   const space = footer ? Math.max(dock, t.d.button + 28) : below;
   // A toast stands above this screen's tab bar and main button while the screen is in front.
@@ -41,13 +44,13 @@ export function Screen({ header, footer, children, scroll = true, narrow, edges,
   useEffect(() => {
     if (focused) useToastRoom.setState({ bottom: toastBottom });
   }, [focused, toastBottom]);
-  const content = { width: '100%', maxWidth: narrow ? 560 : 1200, alignSelf: 'center', paddingHorizontal: flush ? 0 : t.space.screen };
+  const content = { width: '100%', maxWidth: narrow ? 560 : wide ? 1680 : 1200, alignSelf: 'center', paddingHorizontal: flush ? 0 : t.space.screen };
   const title = page && (page.title || page.right) ? <PageTitle title={page.title} subtitle={page.subtitle} right={page.right} /> : null;
   // Under the dark header the page begins 26 px down: room for the tab that hangs from it.
   const top = page ? 26 : 16;
   return (
     <SafeAreaView edges={safe.filter((e) => e !== 'bottom' && !(page && e === 'top'))} style={{ flex: 1, backgroundColor: t.c.background }}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, paddingBottom: cover }}>
         {header}
         <View style={{ flex: 1 }}>
           <DockSpace.Provider value={space}>

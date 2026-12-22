@@ -84,7 +84,7 @@ function TimeChoice({ minutes, selected, onPress }) {
 // One ticket on its own page, as the Chef boards draw it. Everything here can also be done from the
 // board; this page is for a closer look, for giving the waiter a prep time, and for Mark all ready.
 // The buttons at the bottom follow the ticket:
-//   New        Deny items, or slide to accept
+//   New        Deny items, tap Accept, or slide it to accept and start preparing at once
 //   Accepted   Deny items, or Start preparing with an optional prep time. Starting goes back to the
 //              board, so the other orders are in view again.
 //   Preparing  tick each dish as it is ready, or Mark all ready
@@ -155,15 +155,14 @@ export default function KitchenOrder() {
   const lift = t.name === 'light' ? { boxShadow: '0px 8px 20px rgba(24, 24, 27, 0.12)' } : null;
   const denyButton = <Button title="Deny items" variant="secondary" disabled={blocked} onPress={() => setDenyOpen(true)} style={[{ minHeight: 56, borderRadius: 18, paddingHorizontal: 18 }, lift]} />;
   const footer =
-    fresh.length > 0 ? (
+    fresh.length > 0 || accepted.length > 0 ? (
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {denyButton}
-        <SlideButton label="Accept order" busy={busy === `${order.id}:accept`} disabled={blocked} onDone={() => actions.accept(order)} style={[{ flex: 1 }, lift]} />
-      </View>
-    ) : accepted.length > 0 ? (
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {denyButton}
-        <Button title="Start preparing" icon="pot" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={[{ flex: 1, minHeight: 56, borderRadius: 18 }, lift]} />
+        {fresh.length > 0 ? (
+          <SlideButton busy={busy === `${order.id}:accept` ? 'tap' : busy === `${order.id}:start` ? 'slide' : null} disabled={blocked} onTap={() => actions.accept(order)} onSlide={start} style={[{ flex: 1 }, lift]} />
+        ) : (
+          <Button title="Start preparing" variant="tint" icon="pot" loading={busy === `${order.id}:start`} disabled={!online || (!!busy && busy !== `${order.id}:start`)} onPress={start} style={[{ flex: 1, minHeight: 56, borderRadius: 18 }, lift]} />
+        )}
       </View>
     ) : stage === 'preparing' ? (
       <Button title="Mark all ready" variant="success" icon="check-double" loading={busy === `${order.id}:all`} disabled={!online || (!!busy && busy !== `${order.id}:all`)} onPress={allReady} style={[{ minHeight: 56, borderRadius: 18 }, lift]} />

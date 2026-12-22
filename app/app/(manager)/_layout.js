@@ -54,19 +54,19 @@ export default function ManagerLayout() {
     <AboveTabBar.Provider value={!wide}>
       <BesideRail.Provider value={wide}>
       <Tabs tabBar={(props) => <NavBar {...props} wide={wide} />} screenOptions={{ headerShown: false, tabBarPosition: wide ? 'left' : 'bottom', sceneStyle: { backgroundColor: t.c.background } }}>
-        <Tabs.Screen name="overview" options={{ title: 'Overview', tabBarIcon: 'home-outline', ...(seesOverview ? {} : hidden) }} />
-        <Tabs.Screen name="orders" options={{ title: 'Tables', tabBarIcon: 'view-grid-outline' }} />
+        <Tabs.Screen name="overview" options={{ title: 'Overview', tabBarIcon: 'home', ...(seesOverview ? {} : hidden) }} />
+        <Tabs.Screen name="orders" options={{ title: 'Tables', tabBarIcon: 'tables' }} />
         <Tabs.Screen
           name="payments"
           options={{
             title: 'Payments',
             tabBarAccessibilityLabel: 'Payments and Approvals',
-            tabBarIcon: 'cash-register',
+            tabBarIcon: 'payments',
             tabBarBadge: badge > 9 ? '9+' : badge > 0 ? badge : undefined,
             ...(collects || decides ? {} : hidden),
           }}
         />
-        <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: 'dots-horizontal' }} />
+        <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: 'dots' }} />
       </Tabs>
       </BesideRail.Provider>
     </AboveTabBar.Provider>

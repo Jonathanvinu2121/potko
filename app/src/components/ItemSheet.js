@@ -16,6 +16,7 @@ import { Glyph } from './Glyph';
 import { CodeChip } from './Kit';
 import { Box } from './Lists';
 import { Notice } from './Feedback';
+import { SheetField, SheetSummary, SummaryTag, NotWhileTyping } from './TypingField';
 
 // What a new order line looks like for a menu item. `addons` are the paid extras picked from the
 // dish's add-on groups: [{ group, name, price }]; their prices are part of the unit price.
@@ -49,7 +50,7 @@ const EXTRA_CHIPS = ['Parcel'];
 //   line      the order line being edited; leave out when adding a new dish
 //   onSubmit  given when editing a dish already sent to the kitchen: receives the choices and
 //             saves them on the server. Without it the sheet works on the unsent draft.
-// Closing by scrim or swipe changes nothing. onDone(message) runs after Add / Update.
+// Closing by scrim or swipe changes nothing. onDone(message, { id, name, qty }) runs after Add / Update.
 export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
   const t = useTheme();
   const prices = usePrices();
@@ -91,7 +92,11 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
     setPicked((list) => {
       const mine = list.filter((a) => a.group === group.name);
       if (mine.some((a) => a.name === option.name)) return list.filter((a) => !(a.group === group.name && a.name === option.name));
-      const entry = { group: group.name, name: option.name, price: Number(option.price) || 0 };
+      const entry = {
+        group: group.name,
+        name: option.name,
+        price: Number(option.price) || 0,
+      };
       const max = groupMax(group);
       // One allowed: tapping another swaps it. More allowed: the choice is simply refused past the limit.
       if (max === 1) return [...list.filter((a) => a.group !== group.name), entry];
@@ -101,12 +106,19 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
   // (A dish that insists on a paid choice of its own cannot be added with one tap, so it is not offered.)
   const addons = onSubmit ? [] : item.addon_ids.map((id) => menuItems.find((m) => m.id === id)).filter((m) => m?.available && quickAddable(m));
 
-  const toggle = (chip) =>
-    setCustomisations((list) => (list.includes(chip) ? list.filter((c) => c !== chip) : [...list, chip]));
+  const toggle = (chip) => setCustomisations((list) => (list.includes(chip) ? list.filter((c) => c !== chip) : [...list, chip]));
 
   const submit = () => {
     // Add-ons are kept in the order the dish lists them, so the same choice always reads the same.
-    const addons = groups.flatMap((g) => (g.options || []).filter((o) => pickedIn(g).some((a) => a.name === o.name)).map((o) => ({ group: g.name, name: o.name, price: Number(o.price) || 0 })));
+    const addons = groups.flatMap((g) =>
+      (g.options || [])
+        .filter((o) => pickedIn(g).some((a) => a.name === o.name))
+        .map((o) => ({
+          group: g.name,
+          name: o.name,
+          price: Number(o.price) || 0,
+        })),
+    );
     const chosen = {
       ...lineFor(item, { size, qty, addons, openPrice: typed }),
       // keep the item's own chip order so the kitchen always reads them the same way
@@ -120,7 +132,7 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
     }
     if (line) useDraft.getState().updateLine(line.key, chosen);
     else useDraft.getState().addLine(chosen);
-    onDone?.(line ? 'Updated' : 'Added');
+    onDone?.(line ? 'Updated' : 'Added', { id: item.id, name: item.name, qty });
     onClose();
   };
 
@@ -133,6 +145,17 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       onClose={onClose}
       divided
       docked
+      // While the keyboard is up (board 2b2) the choices above the notes fold into this one row.
+      summary={
+        <SheetSummary
+          lead={sizes && size ? <SummaryTag text={size} /> : null}
+          title={[...customisations, ...picked.map((a) => a.name)].join(' · ') || 'No customisation'}
+          line={[prices.show && !needsPrice ? `${money(unitPrice)} each` : null, [sizes ? 'Size' : null, groups.length ? 'add-ons' : null, 'customisation'].filter(Boolean).join(', ')]
+            .filter(Boolean)
+            .join(' · ')
+            .replace(/^./, (c) => c.toUpperCase())}
+        />
+      }
       title={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <VegMark veg={item.veg} size={18} />
@@ -170,106 +193,139 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         />
       ) : null}
 
-      {sizes ? (
+      <NotWhileTyping>
+        {sizes ? (
+          <View style={{ gap: 10 }}>
+            <Part title="Size" hint="Pick one" />
+            <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {item.sizes.map((s) => (
+                <Size key={s.label} label={s.label} price={prices.show ? money(s.price) : null} selected={s.label === size} onPress={() => setSize(s.label)} />
+              ))}
+            </View>
+          </View>
+        ) : null}
+
+        {groups.map((group) => {
+          const min = groupMin(group);
+          const max = groupMax(group);
+          const mine = pickedIn(group);
+          const short = mine.length < min;
+          return (
+            <View key={group.name}>
+              <Part
+                title={`${group.name}${min > 0 ? ' *' : ''}`}
+                hint={min > 0 && max === 1 ? 'Choose one' : min > 0 ? `Choose ${min === max ? min : `${min} to ${max}`}` : max === 1 ? 'Optional, one' : `Optional, up to ${max}`}
+                short={short}
+              />
+              {(group.options || []).map((option, index) => (
+                <View key={option.name}>
+                  {index > 0 ? <View style={{ height: 1, backgroundColor: t.c.line }} /> : null}
+                  <Option
+                    label={option.name}
+                    price={Number(option.price) > 0 && prices.show ? `+${money(option.price)}` : null}
+                    one={max === 1}
+                    selected={mine.some((a) => a.name === option.name)}
+                    onPress={() => pick(group, option)}
+                  />
+                </View>
+              ))}
+            </View>
+          );
+        })}
+        {onSubmit && line?.addons?.length ? <Notice text={`Add-ons sent with this dish: ${line.addons.map((a) => a.name).join(', ')}. To change them, remove the dish and add it again.`} /> : null}
+
         <View style={{ gap: 10 }}>
-          <Part title="Size" hint="Pick one" />
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {item.sizes.map((s) => (
-              <Size key={s.label} label={s.label} price={prices.show ? money(s.price) : null} selected={s.label === size} onPress={() => setSize(s.label)} />
+          <Part title="Customisation" />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {chips.map((c) => (
+              <Chip key={c} label={c} icon={c === 'Parcel' ? 'bag' : undefined} selected={customisations.includes(c)} onPress={() => toggle(c)} />
             ))}
           </View>
         </View>
-      ) : null}
-
-      {groups.map((group) => {
-        const min = groupMin(group);
-        const max = groupMax(group);
-        const mine = pickedIn(group);
-        const short = mine.length < min;
-        return (
-          <View key={group.name}>
-            <Part
-              title={`${group.name}${min > 0 ? ' *' : ''}`}
-              hint={min > 0 && max === 1 ? 'Choose one' : min > 0 ? `Choose ${min === max ? min : `${min} to ${max}`}` : max === 1 ? 'Optional, one' : `Optional, up to ${max}`}
-              short={short}
-            />
-            {(group.options || []).map((option, index) => (
-              <View key={option.name}>
-                {index > 0 ? <View style={{ height: 1, backgroundColor: t.c.line }} /> : null}
-                <Option
-                  label={option.name}
-                  price={Number(option.price) > 0 && prices.show ? `+${money(option.price)}` : null}
-                  one={max === 1}
-                  selected={mine.some((a) => a.name === option.name)}
-                  onPress={() => pick(group, option)}
-                />
-              </View>
-            ))}
-          </View>
-        );
-      })}
-      {onSubmit && line?.addons?.length ? (
-        <Notice text={`Add-ons sent with this dish: ${line.addons.map((a) => a.name).join(', ')}. To change them, remove the dish and add it again.`} />
-      ) : null}
-
-      <View style={{ gap: 10 }}>
-        <Part title="Customisation" />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {chips.map((c) => (
-            <Chip key={c} label={c} icon={c === 'Parcel' ? 'bag' : undefined} selected={customisations.includes(c)} onPress={() => toggle(c)} />
-          ))}
-        </View>
-      </View>
+      </NotWhileTyping>
 
       <View style={{ gap: 8 }}>
-        <NoteField icon="note" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" label="Note for the kitchen" maxLength={200} />
-        <NoteField icon="alert" value={allergyNote} onChangeText={setAllergyNote} placeholder="Allergy, if any" label="Allergy" maxLength={120} />
+        <SheetField icon="note" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" label="Note for the kitchen" maxLength={200} hint="The kitchen sees this on the ticket." />
+        <SheetField
+          icon="alert"
+          danger
+          value={allergyNote}
+          onChangeText={setAllergyNote}
+          placeholder="Allergy, if any"
+          label="Allergy"
+          maxLength={80}
+          hint="Kitchen sees this in red on the ticket."
+          picks={['Peanuts', 'Dairy', 'Gluten', 'Egg', 'Shellfish']}
+        />
       </View>
 
-      {addons.length > 0 ? (
-        <View style={{ gap: 10 }}>
-          <Part title="Goes well with" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
-            {addons.map((addon) => {
-              const added = addedAddons.includes(addon.id);
-              return (
-                <View key={addon.id} style={[{ width: 128, gap: 8, padding: 10, borderRadius: 18, backgroundColor: t.c.background }, t.edge, t.outline]}>
-                  <View>
-                    <Txt size={14} weight={600} numberOfLines={1}>
-                      {addon.name}
-                    </Txt>
-                    {prices.show ? (
-                      <Txt size={12} weight={500} color="textSecondary" tabular>
-                        {money(addon.price)}
-                      </Txt>
-                    ) : null}
-                  </View>
-                  <Pressable
-                    onPress={() => {
-                      useDraft.getState().addLine(lineFor(addon));
-                      setAddedAddons((ids) => [...ids, addon.id]);
-                    }}
-                    disabled={added}
-                    accessibilityRole="button"
-                    accessibilityLabel={added ? `${addon.name} added` : `Add ${addon.name}`}
-                    accessibilityState={{ disabled: added }}
-                    style={({ pressed }) => [
-                      { height: 40, borderRadius: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: added ? t.c.successTint : pressed ? t.c.fill : t.c.card },
-                      added ? null : t.edge,
+      <NotWhileTyping>
+        {addons.length > 0 ? (
+          <View style={{ gap: 10 }}>
+            <Part title="Goes well with" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+              {addons.map((addon) => {
+                const added = addedAddons.includes(addon.id);
+                return (
+                  <View
+                    key={addon.id}
+                    style={[
+                      {
+                        width: 128,
+                        gap: 8,
+                        padding: 10,
+                        borderRadius: 18,
+                        backgroundColor: t.c.background,
+                      },
+                      t.edge,
                       t.outline,
                     ]}
                   >
-                    {added ? <Glyph name="check" size={14} color="successText" /> : null}
-                    <Txt size={13} weight={600} color={added ? 'successText' : 'link'}>
-                      {added ? 'Added' : '+ Add'}
-                    </Txt>
-                  </Pressable>
-                </View>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+                    <View>
+                      <Txt size={14} weight={600} numberOfLines={1}>
+                        {addon.name}
+                      </Txt>
+                      {prices.show ? (
+                        <Txt size={12} weight={500} color="textSecondary" tabular>
+                          {money(addon.price)}
+                        </Txt>
+                      ) : null}
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        useDraft.getState().addLine(lineFor(addon));
+                        setAddedAddons((ids) => [...ids, addon.id]);
+                      }}
+                      disabled={added}
+                      accessibilityRole="button"
+                      accessibilityLabel={added ? `${addon.name} added` : `Add ${addon.name}`}
+                      accessibilityState={{ disabled: added }}
+                      style={({ pressed }) => [
+                        {
+                          height: 40,
+                          borderRadius: 12,
+                          flexDirection: 'row',
+                          gap: 6,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: added ? t.c.successTint : pressed ? t.c.fill : t.c.card,
+                        },
+                        added ? null : t.edge,
+                        t.outline,
+                      ]}
+                    >
+                      {added ? <Glyph name="check" size={14} color="successText" /> : null}
+                      <Txt size={13} weight={600} color={added ? 'successText' : 'link'}>
+                        {added ? 'Added' : '+ Add'}
+                      </Txt>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+      </NotWhileTyping>
     </BottomSheet>
   );
 }
@@ -277,7 +333,14 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
 // The name of a part of the sheet, with what it asks for on the right: Size … Pick one.
 function Part({ title, hint, short }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        justifyContent: 'space-between',
+        gap: 8,
+      }}
+    >
       <Txt size={15} weight={600} style={{ flex: 1 }}>
         {title}
       </Txt>
@@ -337,7 +400,14 @@ function Option({ label, price, one, selected, onPress }) {
       accessibilityLabel={price ? `${label}, ${price}` : label}
       accessibilityState={{ checked: selected }}
       aria-checked={selected}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 8, opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        minHeight: 48,
+        paddingVertical: 8,
+        opacity: pressed ? 0.6 : 1,
+      })}
     >
       <Box checked={selected} round={one} />
       <Txt size={14} weight={500} style={{ flex: 1 }}>
@@ -356,7 +426,20 @@ function Option({ label, price, one, selected, onPress }) {
 export function NoteField({ icon, value, onChangeText, placeholder, label, maxLength, low }) {
   const t = useTheme();
   return (
-    <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: low ? 44 : 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: t.c.fill }, t.outline]}>
+    <View
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          minHeight: low ? 44 : 48,
+          paddingHorizontal: 14,
+          borderRadius: 14,
+          backgroundColor: t.c.fill,
+        },
+        t.outline,
+      ]}
+    >
       <Glyph name={icon} size={18} color="textSecondary" />
       <TextInput
         value={value}
@@ -366,7 +449,15 @@ export function NoteField({ icon, value, onChangeText, placeholder, label, maxLe
         accessibilityLabel={label}
         autoCapitalize="sentences"
         maxLength={maxLength}
-        style={{ flex: 1, minWidth: 0, minHeight: 44, fontFamily: fonts[500], fontSize: t.text(14).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 44,
+          fontFamily: fonts[500],
+          fontSize: t.text(14).fontSize,
+          color: t.c.text,
+          ...Platform.select({ web: { outlineStyle: 'none' } }),
+        }}
       />
     </View>
   );

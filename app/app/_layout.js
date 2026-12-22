@@ -12,6 +12,8 @@ import { useTheme } from '../src/theme';
 import { palettes } from '../src/theme/tokens';
 import { useAuth } from '../src/store/auth';
 import { ToastHost, stepAside } from '../src/components/Toast';
+import { WebPolish } from '../src/theme/motion';
+import { useWebKeyboardFit } from '../src/lib/keyboard';
 
 // Shown by Expo Router if a screen throws while drawing. It uses the plain light palette and no
 // app components, so it still works when the thing that broke is one of those.
@@ -49,6 +51,8 @@ export default function RootLayout() {
     PlusJakartaSans_600SemiBold,
   });
   const ready = useAuth((s) => s.ready);
+  // In a phone browser: the page gets shorter when the keyboard opens, so buttons stay above it.
+  useWebKeyboardFit();
 
   useEffect(() => {
     useAuth.getState().restore();
@@ -71,6 +75,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
       </View>
       <ToastHost />
+      <WebPolish primary={t.c.primary} />
     </SafeAreaProvider>
   );
 }

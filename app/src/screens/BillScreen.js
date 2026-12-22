@@ -28,6 +28,7 @@ import { ConfirmSheet } from '../components/ConfirmSheet';
 import { DiscountSheet } from '../components/DiscountSheet';
 import { Pick, MoneyField } from '../components/Kit';
 import { NoteField } from '../components/ItemSheet';
+import { plans } from '../lib/splitPlans';
 
 const num = (text) => Number(String(text).replace(/[^0-9.]/g, '')) || 0;
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -39,10 +40,6 @@ const UPI_APPS = ['upi', 'paytm', 'phonepe'];
 const kindOf = (m) => (UPI_APPS.includes(m) ? 'upi' : m);
 const wayName = (m) => (m === 'later' ? 'Pay later' : METHODS[m]?.label ?? m);
 
-// How a bill being paid in parts was split, kept while the app is open: { n } equal parts, or
-// { n: 0 } for amounts typed one by one. When the app is closed it is forgotten, and the bill goes
-// on as typed amounts, with what was paid so far.
-const plans = new Map();
 
 // Round amounts a guest is likely to hand over: the exact bill, then the next 50, 100, 500, 1,000
 // and 2,000 (₹861: ₹861, ₹900, ₹1,000, ₹2,000).
@@ -231,10 +228,13 @@ export function BillScreen({ orderId, paths }) {
   const inOrder = paths.order(orderId).startsWith('/given-orders');
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
   const short = order ? (order.type === 'dine_in' && order.table_label ? order.table_label : `#${order.number}`) : 'Bill';
-  // Orders › T10 › Payment › Split for a waiter; Payments › T10 › Payment at the counter.
+  // Orders › T10 › Payment › Split for a waiter. At the counter the bill and its payment are both
+  // Payments › T10 (boards M4b and M4d); only the split goes a step further.
   const header = (lastCrumb, between = [], onBack) =>
     inOrder ? (
       <AppHeader crumbs={[{ label: 'Orders', href: '/given-orders' }, { label: short, onPress: toOrder }, ...between, { label: lastCrumb }]} onBack={onBack} quietBack />
+    ) : lastCrumb === 'Bill' || lastCrumb === 'Payment' ? (
+      <AppHeader crumb={short} onBack={onBack} quietBack />
     ) : (
       <AppHeader crumb={lastCrumb} above={[{ label: short, onPress: () => setStep('review') }, ...between]} onBack={onBack} quietBack />
     );
@@ -544,7 +544,7 @@ export function BillScreen({ orderId, paths }) {
               {name}
             </Txt>
             <Txt size={13} weight={500} color="textSecondary">
-              {[`Order #${order.number}`, TYPE_LABEL[order.type], guests ? plural(guests, 'guest') : null].filter(Boolean).join(' · ')}
+              {(inOrder ? [`Order #${order.number}`, TYPE_LABEL[order.type], guests ? plural(guests, 'guest') : null] : [`Bill #${order.number}`, TYPE_LABEL[order.type], order.waiter_name]).filter(Boolean).join(' · ')}
             </Txt>
           </View>
           <SideButton title="View bill" glyph="receipt" onPress={() => setStep('review')} />
@@ -678,7 +678,7 @@ export function BillScreen({ orderId, paths }) {
         Bill
       </Txt>
       <Txt size={13} weight={500} color="textSecondary">
-        {[name, `Order #${order.number}`, TYPE_LABEL[order.type], order.area_name].filter(Boolean).join(' · ')}
+        {(inOrder ? [name, `Order #${order.number}`, TYPE_LABEL[order.type], order.area_name] : [name, `Bill #${order.number}`, TYPE_LABEL[order.type], order.waiter_name]).filter(Boolean).join(' · ')}
       </Txt>
 
       <View style={{ gap: 14, marginTop: 14 }}>

@@ -26,6 +26,7 @@ import { Skeleton } from '../../../src/components/Skeleton';
 import { VegMark } from '../../../src/components/VegMark';
 import { ArrowDot, CodeChip, Wash } from '../../../src/components/Kit';
 import { ItemSheet, lineFor, quickAddable } from '../../../src/components/ItemSheet';
+import { CartBar, AddedRing } from '../../../src/components/CartBar';
 
 const ALL = { veg: 'all', ready: false }; // no filter
 const TOP = 'top'; // the page of the most ordered dishes, opened like a category
@@ -45,6 +46,7 @@ export default function Menu() {
   const [filter, setFilter] = useState(ALL);
   const [filtering, setFiltering] = useState(false); // the filter's sheet is open
   const [sheetItem, setSheetItem] = useState(null);
+  const [added, setAdded] = useState(null);
   const [width, setWidth] = useState(0);
 
   useEffect(() => {
@@ -99,11 +101,14 @@ export default function Menu() {
   if (!draft.type) return <Redirect href="/new-order" />;
 
   const { count, subtotal } = totals(draft.lines);
+  // The dish just added: the Review order bar says so (board 1b) and its card rings once.
+  const flash = (item, qty) => setAdded({ key: Date.now(), itemId: item.id, name: item.name, qty });
   const qtyOf = (itemId) => draft.lines.reduce((n, l) => n + (l.itemId === itemId ? l.qty : 0), 0);
   // One more of a dish: at once when there is nothing to choose, else its sheet opens.
   const addOne = (item) => {
     if (!quickAddable(item) || item.sizes?.length > 0) return setSheetItem(item);
     useDraft.getState().addLine(lineFor(item));
+    flash(item, 1);
   };
   // One fewer: from the dish's last line in the order.
   const removeOne = (item) => {
@@ -252,6 +257,7 @@ export default function Menu() {
           )}
           {item.available ? adder(item, inOrder) : null}
         </View>
+        <AddedRing play={added?.itemId === item.id ? added.key : null} />
       </View>
     );
   };
@@ -355,28 +361,7 @@ export default function Menu() {
       scroll={false}
       header={<AppHeader crumbs={crumbs} />}
       footer={
-        count > 0 ? (
-          <Pressable
-            onPress={() => router.push('/new-order/preview')}
-            accessibilityRole="button"
-            accessibilityLabel={`${plural(count, 'item')}${prices.show ? `, ${money(subtotal)}` : ''}. Review Order`}
-            style={({ pressed }) => [
-              { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, height: 56, paddingHorizontal: 18, borderRadius: 16, backgroundColor: pressed ? t.c.primaryPressed : t.c.primary },
-              t.name === 'light' ? { boxShadow: '0px 8px 20px rgba(24, 24, 27, 0.16)' } : null,
-              t.outline,
-            ]}
-          >
-            <Txt size={15} weight={600} color="onPrimary" tabular numberOfLines={1} style={{ flexShrink: 1 }}>
-              {prices.show ? `${plural(count, 'item')} · ${money(subtotal)}` : plural(count, 'item')}
-            </Txt>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Txt size={16} weight={600} color="onPrimary">
-                Review Order
-              </Txt>
-              <Glyph name="arrow-right" size={18} color="onPrimary" stroke={2.2} />
-            </View>
-          </Pressable>
-        ) : null
+        count > 0 ? <CartBar count={count} total={prices.show ? money(subtotal) : null} added={added} onPress={() => router.push('/new-order/preview')} /> : null
       }
     >
       <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))} />
@@ -425,7 +410,7 @@ export default function Menu() {
         />
       )}
 
-      <ItemSheet item={sheetItem} onClose={() => setSheetItem(null)} onDone={(message) => toast(message, { icon: 'check' })} />
+      <ItemSheet item={sheetItem} onClose={() => setSheetItem(null)} onDone={(message, dish) => dish && flash(dish, dish.qty)} />
 
       <BottomSheet
         visible={filtering}

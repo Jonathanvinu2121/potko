@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useTheme } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt } from './Txt';
 import { Mark } from './Glyph';
 
@@ -45,7 +46,7 @@ export function Chip({ label, note, left, after, tone = 'neutral', icon, selecte
   }
   const ink = selected ? 'onInk' : lead ? 'orangeInk' : 'text';
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       disabled={disabled}
       hitSlop={{ top: low ? 4 : 2, bottom: low ? 4 : 2 }}
@@ -84,6 +85,6 @@ export function Chip({ label, note, left, after, tone = 'neutral', icon, selecte
         </Txt>
       ) : null}
       {after ? <Mark name={after} size={16} color={ink} /> : null}
-    </Pressable>
+    </Press>
   );
 }

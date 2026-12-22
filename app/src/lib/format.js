@@ -20,6 +20,16 @@ export const money2 = (amount) => {
   return `${n < 0 ? '−' : ''}₹${group(whole)}.${paise}`;
 };
 
+// Short, for a number in a narrow column: ₹561, ₹48.2k, ₹4.8L, ₹1.2Cr (lakh and crore, as read in
+// India). The whole amount is still given to a screen reader by the caller.
+export const moneyShort = (amount) => {
+  const n = Math.round(Number(amount) || 0);
+  const a = Math.abs(n);
+  const cut = (v) => (v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, ''));
+  const words = a >= 1e7 ? `${cut(a / 1e7)}Cr` : a >= 1e5 ? `${cut(a / 1e5)}L` : a >= 1e3 ? `${cut(a / 1e3)}k` : String(a);
+  return `${n < 0 ? '−' : ''}₹${words}`;
+};
+
 export const count = (n) => group(String(Math.round(Number(n) || 0)));
 
 // "T5" reads as "Table 5"; any other label is shown as it is.

@@ -3,6 +3,7 @@ import { useTheme } from '../theme';
 import { useToast, useToastRoom, hideToast } from '../store/toast';
 import { Txt } from './Txt';
 import { Icon } from './Icon';
+import { Enter } from '../theme/motion';
 
 // A plain message steps aside as soon as the person touches the screen anywhere, so it never stands
 // over the next thing they want to tap. A mistake and a message with Undo stay for their full time.
@@ -26,6 +27,8 @@ export function ToastHost() {
     <View
       style={{ pointerEvents: 'box-none', position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center', paddingHorizontal: t.space.screen }}
     >
+      {/* Each new message rises 8 px into place (the boards’ toast, 0.22 s). */}
+      <Enter key={current.key} from="below" style={{ width: '100%', alignItems: 'center', pointerEvents: 'box-none' }}>
       <Pressable
         onPress={hideToast}
         accessibilityRole="alert"
@@ -68,6 +71,7 @@ export function ToastHost() {
           </Pressable>
         ) : null}
       </Pressable>
+      </Enter>
     </View>
   );
 }

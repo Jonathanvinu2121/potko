@@ -16,7 +16,8 @@ function Half({ side, size, width, color }) {
 // How much of a whole, as a ring with the number in the middle: tables in use. Made of plain views:
 // a half ring is turned into each half of the circle as far as it goes.
 //   pct  0 to 100
-export function Ring({ pct, size = 108, width = 14, color, track }) {
+//   children  what stands in the middle, in place of the number in white
+export function Ring({ pct, size = 108, width = 14, color, track, children }) {
   const t = useTheme();
   const ink = color ?? art.ink;
   const value = Math.max(0, Math.min(100, Math.round(pct)));
@@ -43,9 +44,11 @@ export function Ring({ pct, size = 108, width = 14, color, track }) {
           {cap(value * 3.6)}
         </>
       ) : null}
-      <Txt size={30} weight={700} color="onPrimary" tabular allowFontScaling={false} numberOfLines={1} style={{ letterSpacing: t.text(30).letterSpacing, fontSize: value === 100 ? 22 : 30 }}>
-        {value}%
-      </Txt>
+      {children ?? (
+        <Txt size={30} weight={700} color="onPrimary" tabular allowFontScaling={false} numberOfLines={1} style={{ letterSpacing: t.text(30).letterSpacing, fontSize: value === 100 ? 22 : 30 }}>
+          {value}%
+        </Txt>
+      )}
     </View>
   );
 }

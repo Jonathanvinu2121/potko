@@ -1,8 +1,9 @@
 // List pieces used across the screens: a search box, a row for action sheets and menus, tick boxes
 // and radio cards, a labelled line of a bill, tabs and filters.
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { useTheme, useSurface, fonts } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
 import { Glyph } from './Glyph';
@@ -39,31 +40,34 @@ export function SearchField({ value, onChangeText, placeholder = 'Search', short
         style={{ flex: 1, minWidth: 0, minHeight: 42, fontFamily: fonts[500], fontSize: t.text(value ? size : 14).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }}
       />
       {value ? (
-        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Press scale={0.98} onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name="close" size={20} color="textSecondary" />
-        </Pressable>
+        </Press>
       ) : null}
       {filter ? (
         <>
           <View style={{ width: 1, height: 28, backgroundColor: t.c.rule }} />
-          <Pressable
+          <Press scale={0.98}
             onPress={filter.onPress}
             accessibilityRole="button"
-            accessibilityLabel={filter.on ? `Filter, ${filter.on} on` : 'Filter'}
+            accessibilityLabel={filter.on ? `Filter · ${filter.on === true ? 'on' : `${filter.on} active`}` : 'Filter'}
             hitSlop={4}
             style={({ pressed }) => ({ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <View style={[{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: filter.on ? t.c.ink : t.c.primaryTint }, t.outline]}>
-              <Glyph name="filter" size={20} color={filter.on ? 'onInk' : 'primary'} />
+            <View style={[{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }, t.outline]}>
+              <Glyph name="filter" size={20} color="primary" />
             </View>
+            {/* How many filters are on: a small orange number on the button's corner. */}
             {filter.on ? (
-              <View style={{ position: 'absolute', right: -2, top: -3, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary, borderWidth: 1.5, borderColor: onCard ? t.c.fill : t.c.card }}>
-                <Txt size={13} weight={700} color="onPrimary" tabular allowFontScaling={false} style={{ lineHeight: 17 }}>
-                  {filter.on}
-                </Txt>
+              <View style={{ position: 'absolute', right: -4, top: -4, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary, borderWidth: 2, borderColor: onCard ? t.c.fill : t.c.card }}>
+                {filter.on === true ? null : (
+                  <Txt size={10} weight={600} color="onPrimary" tabular allowFontScaling={false} style={{ lineHeight: 12 }}>
+                    {filter.on}
+                  </Txt>
+                )}
               </View>
             ) : null}
-          </Pressable>
+          </Press>
         </>
       ) : null}
     </View>
@@ -77,7 +81,7 @@ export function ActionRow({ icon, title, subtitle, tone = 'neutral', destructive
   // The tone colours the icon tile only; every row title reads the same, except a destructive one.
   const colour = disabled ? 'textSecondary' : destructive ? 'error' : 'text';
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={onPress}
       disabled={disabled || !onPress}
       accessibilityRole="button"
@@ -101,7 +105,7 @@ export function ActionRow({ icon, title, subtitle, tone = 'neutral', destructive
       </View>
       {right}
       {chevron && onPress && !right ? <Icon name="chevron-right" size={20} color="textSecondary" /> : null}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -110,7 +114,7 @@ export function ActionRow({ icon, title, subtitle, tone = 'neutral', destructive
 export function Check({ label, sub, checked, onChange, disabled, left, right }) {
   const t = useTheme();
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={() => onChange(!checked)}
       disabled={disabled}
       accessibilityRole="checkbox"
@@ -126,20 +130,95 @@ export function Check({ label, sub, checked, onChange, disabled, left, right }) 
         {sub ? <Small>{sub}</Small> : null}
       </View>
       {right}
-    </Pressable>
+    </Press>
   );
 }
 
-export function Box({ checked, round, disabled }) {
+// One choice of a few as a row of a white card (boards M12b to M12d): the round mark, a drawing when
+// there is one, the choice and a line under it. What belongs to the choice (the tables to pick) opens
+// under it while it is chosen.
+export function RadioRow({ title, sub, glyph, selected, onPress, disabled, children }) {
   const t = useTheme();
-  const edge = t.name === 'contrast' ? t.c.ink : t.c.headSoft;
+  return (
+    <View>
+      <Press scale={0.98}
+        onPress={onPress}
+        disabled={disabled || !onPress}
+        accessibilityRole="radio"
+        accessibilityLabel={sub ? `${title}. ${sub}` : title}
+        accessibilityState={{ checked: !!selected, disabled: !!disabled }}
+        aria-checked={!!selected}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: pressed ? t.c.pressed : 'transparent', opacity: disabled ? 0.5 : 1 })}
+      >
+        <Box round big checked={selected} />
+        {glyph ? <Glyph name={glyph} size={20} color="textSecondary" /> : null}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Txt size={15} weight={600}>
+            {title}
+          </Txt>
+          {sub ? (
+            <Txt size={12} weight={500} color="textSecondary">
+              {sub}
+            </Txt>
+          ) : null}
+        </View>
+      </Press>
+      {selected && children ? <View style={{ gap: 10, paddingHorizontal: 14, paddingBottom: 14 }}>{children}</View> : null}
+    </View>
+  );
+}
+
+// A tick box as a row of a white card (board M12a): the box, the thing and a line under it.
+export function TickRow({ title, sub, checked, onChange, disabled }) {
+  const t = useTheme();
+  return (
+    <Press scale={0.98}
+      onPress={() => onChange(!checked)}
+      disabled={disabled}
+      accessibilityRole="checkbox"
+      accessibilityLabel={sub ? `${title}. ${sub}` : title}
+      accessibilityState={{ checked: !!checked, disabled: !!disabled }}
+      aria-checked={!!checked}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: pressed ? t.c.pressed : 'transparent', opacity: disabled ? 0.5 : 1 })}
+    >
+      <Box big checked={checked} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt size={15} weight={600}>
+          {title}
+        </Txt>
+        {sub ? (
+          <Txt size={12} weight={500} color="textSecondary">
+            {sub}
+          </Txt>
+        ) : null}
+      </View>
+    </Press>
+  );
+}
+
+// The tick box itself.
+//   mixed  some of what it stands for is ticked (a floor with one of its areas): a dash
+//   big    24 with a soft grey edge, as in the filter sheets of the design
+export function Box({ checked, mixed, round, disabled, big }) {
+  const t = useTheme();
+  const edge = t.name === 'contrast' ? t.c.ink : big ? t.c.floorDot : t.c.headSoft;
   const fill = disabled ? t.c.off : t.c.primary;
+  const size = big ? 24 : 22;
+  if (round && big) {
+    // the radio of the design: a grey ring, orange with a dot in it when chosen
+    return (
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: checked ? fill : edge, backgroundColor: t.c.card, alignItems: 'center', justifyContent: 'center' }}>
+        {checked ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: fill }} /> : null}
+      </View>
+    );
+  }
   if (round) {
     return <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: checked ? 7 : 1, borderColor: checked ? fill : edge, backgroundColor: t.c.card }} />;
   }
+  const on = checked || mixed;
   return (
-    <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: checked ? 0 : 1, borderColor: edge, backgroundColor: checked ? fill : t.c.card, alignItems: 'center', justifyContent: 'center' }}>
-      {checked ? <Glyph name="check" size={14} color="onPrimary" stroke={3} /> : null}
+    <View style={{ width: size, height: size, borderRadius: 7, borderWidth: on ? 0 : big ? 2 : 1, borderColor: edge, backgroundColor: on ? fill : t.c.card, alignItems: 'center', justifyContent: 'center' }}>
+      {checked ? <Glyph name="check" size={14} color="onPrimary" stroke={3} /> : mixed ? <Glyph name="minus" size={12} color="onPrimary" stroke={2.6} /> : null}
     </View>
   );
 }
@@ -155,7 +234,7 @@ export function RadioCard({ title, text, icon, selected, onPress, disabled, chil
         surface === 'card' ? null : t.lift,
       ]}
     >
-      <Pressable
+      <Press scale={0.98}
         onPress={onPress}
         disabled={disabled}
         accessibilityRole="radio"
@@ -170,7 +249,7 @@ export function RadioCard({ title, text, icon, selected, onPress, disabled, chil
           <H>{title}</H>
           {text ? <Small>{text}</Small> : null}
         </View>
-      </Pressable>
+      </Press>
       {selected && children ? <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 12 }}>{children}</View> : null}
     </View>
   );
@@ -221,7 +300,7 @@ export function Tabs({ options, value, onChange, underline, choice, low, style }
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <Pressable
+          <Press scale={0.98}
             key={String(option.value)}
             onPress={() => onChange(option.value)}
             hitSlop={low ? { top: 4, bottom: 4 } : undefined}
@@ -240,7 +319,7 @@ export function Tabs({ options, value, onChange, underline, choice, low, style }
               {(narrow && option.short) || option.label}
             </Txt>
             {option.badge ? <Count value={option.badge} small quiet={!selected && !option.alert} /> : null}
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -269,7 +348,7 @@ export function WordTabs({ options, value, onChange, style, edge = 16 }) {
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <Pressable
+          <Press scale={0.98}
             key={String(option.value)}
             onPress={() => onChange(option.value)}
             disabled={option.disabled}
@@ -289,7 +368,7 @@ export function WordTabs({ options, value, onChange, style, edge = 16 }) {
               {option.label}
             </Txt>
             <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: selected ? t.c.primary : 'transparent' }} />
-          </Pressable>
+          </Press>
         );
       })}
     </ScrollView>

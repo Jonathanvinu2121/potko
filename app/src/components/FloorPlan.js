@@ -139,7 +139,7 @@ function TileArt({ shape, seats, label, look, guests }) {
 //   Edit view     (editable) tables are plain and can be dragged; onMove(id, x, y) gets the new
 //                 place as 0..1 of the plan's width and height.
 // tables: the area's tables. Parts of a split table are found among them and drawn inside their table.
-export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove, selectedId, showAmount = true, isTaken, busyId, dim }) {
+export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove, selectedId, showAmount = true, isTaken, busyId, dim, brief }) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
   const whole = tables.filter((x) => !x.parent_table_id);
@@ -174,6 +174,7 @@ export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove,
                 editable={editable}
                 selected={selectedId === table.id}
                 showAmount={showAmount}
+                brief={brief}
                 taken={!editable && !!isTaken?.(table)}
                 busy={busyId === table.id}
                 faded={!editable && !!dim?.(table)}
@@ -188,7 +189,10 @@ export function FloorPlan({ tables, now, onPress, onLongPress, editable, onMove,
   );
 }
 
-function PlanTable({ table, parts, lead, box, now, editable, selected, showAmount, taken, busy, faded, onPress, onLongPress, onMove }) {
+// The manager's plan names a table's state in one word (brief): every stage of an order is Occupied.
+const BRIEF = { free: 'Free', ready: 'Ready', needs_payment: 'Bill asked', paid: 'Paid', split: 'Split' };
+
+function PlanTable({ table, parts, lead, box, now, editable, selected, showAmount, brief, taken, busy, faded, onPress, onLongPress, onMove }) {
   const t = useTheme();
   const scale = box.s;
   const w0 = tileWidth(table);
@@ -229,11 +233,17 @@ function PlanTable({ table, parts, lead, box, now, editable, selected, showAmoun
   const look = lookOf(t.c, TABLE_STATUS[state] ? state : 'free');
   const minutes = editable || split || !shown.order_created_at ? null : minutesSince(shown.order_created_at, now);
   const guests = lead ? null : shown.order_guests || null;
-  const word = editable ? null : status.short;
+  const word = editable ? null : brief ? (BRIEF[state] ?? 'Occupied') : status.short;
   let sub;
   if (editable || state === 'free') sub = `${table.seats} seats`;
   else if (split) sub = `${parts.length} parts`;
-  else if (state === 'occupied' && guests) sub = `${guests} guests`;
+  else if (brief) {
+    // The manager's plan: what is waiting at the table, else how long it has been going.
+    const time = minutes === null ? null : elapsed(minutes);
+    if (state === 'needs_payment' && shown.order_total > 0) sub = money(shown.order_total);
+    else if (state === 'ready' && shown.order_ready > 0) sub = `${shown.order_ready} ready`;
+    else sub = guests && w0 >= 138 && time ? `${guests} guests · ${time}` : time;
+  } else if (state === 'occupied' && guests) sub = `${guests} guests`;
   else sub = [minutes === null ? null : elapsed(minutes), showAmount && !lead && shown.order_total > 0 ? money(shown.order_total) : null].filter(Boolean).join(' · ') || null;
 
   // The card is laid out at its own size and scaled about its middle, which stays on its place.

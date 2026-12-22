@@ -25,8 +25,9 @@ const SECTIONS = {
 const heightOf = (order) => liveItems(order).reduce((h, i) => h + 58 + (i.note ? 19 : 0) + (i.allergy_note ? 19 : 0), 150);
 
 // The kitchen board, one section at a time (the bar at the bottom changes it):
-//   New orders  tickets waiting: Deny, or slide to accept
-//   Preparing   accepted tickets: Start preparing, then tick each dish as it is ready
+//   New orders  tickets waiting: Deny, tap to accept, or slide to accept and start preparing at once
+//   Preparing   accepted tickets: Start preparing, then tick each dish as it is ready (a tap on its
+//               row), or Mark all ready; a finished ticket stays here, green, for a few seconds
 //   Done        what was finished during this service, and whether the waiter has picked it up
 // Every ticket carries its own buttons, so the chef works from this page and never has to open a
 // ticket. Accepting a ticket moves it to Preparing and leaves the chef on New orders, with the next
@@ -101,6 +102,8 @@ export default function Board() {
                     onDeny={() => setDenyId(order.id)}
                     onItemReady={(item) => actions.itemReady(order, item)}
                     onItemUndo={(item) => actions.itemUndo(order, item)}
+                    onAllReady={() => actions.allReady(order)}
+                    held={section === 'preparing'}
                   />
                 ))}
               </View>

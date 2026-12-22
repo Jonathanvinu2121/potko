@@ -1,7 +1,8 @@
 // Small building blocks shared by the manager and admin screens.
 import { Fragment } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
 import { MoreButton, SwitchMark } from './Forms';
@@ -21,7 +22,7 @@ export function Section({ title, icon, text, right, link, children, style }) {
 export function Row({ title, subtitle, icon, right, onPress, dim }) {
   const t = useTheme();
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
@@ -44,16 +45,16 @@ export function Row({ title, subtitle, icon, right, onPress, dim }) {
       </View>
       {right}
       {onPress && !right ? <Icon name="chevron-right" size={20} color="textSecondary" /> : null}
-    </Pressable>
+    </Press>
   );
 }
 
 // An on/off switch with its label. The words say the state, so it never relies on colour.
 // quiet: the label is only read out (rows in a list, where the row itself says what it is).
-export function Toggle({ label, value, onChange, disabled, quiet }) {
+export function Toggle({ label, value, onChange, disabled, quiet, accent }) {
   return (
     // The whole 44 px box is the switch; the mark inside only shows the state (see SwitchRow).
-    <Pressable
+    <Press scale={0.98}
       onPress={() => onChange(!value)}
       disabled={disabled}
       accessibilityRole="switch"
@@ -67,8 +68,8 @@ export function Toggle({ label, value, onChange, disabled, quiet }) {
           {label}
         </Txt>
       )}
-      <SwitchMark value={value} disabled={disabled} />
-    </Pressable>
+      <SwitchMark value={value} disabled={disabled} accent={accent} />
+    </Press>
   );
 }
 
@@ -95,9 +96,9 @@ export function SetupRow({ handle, left, title, badge, lines = [], on = true, sw
   const t = useTheme();
   const narrow = useWindowDimensions().width < 350; // the words get the room of the picture
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 76, paddingLeft: handle ? 4 : 14, paddingRight: 4 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 64, paddingLeft: handle ? 4 : 14, paddingRight: 4 }}>
       {handle}
-      <Pressable
+      <Press scale={0.98}
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -106,23 +107,23 @@ export function SetupRow({ handle, left, title, badge, lines = [], on = true, sw
         {handle && narrow ? null : left}
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 }}>
-            <H color={on ? 'text' : 'textSecondary'} style={{ flexShrink: 1 }}>
+            <Txt size={15} weight={600} color={on ? 'text' : 'textSecondary'} style={{ flexShrink: 1 }}>
               {title}
-            </H>
+            </Txt>
             {badge}
           </View>
           {lines.filter(Boolean).map((line, i) =>
             typeof line === 'string' ? (
-              <Small key={i} tabular>
+              <Txt key={i} size={12} weight={500} color="textSecondary" tabular>
                 {line}
-              </Small>
+              </Txt>
             ) : (
               <Fragment key={i}>{line}</Fragment>
             )
           )}
         </View>
-      </Pressable>
-      {onSwitch ? <Toggle quiet label={switchLabel} value={on} disabled={busy} onChange={onSwitch} /> : null}
+      </Press>
+      {onSwitch ? <Toggle quiet accent label={switchLabel} value={on} disabled={busy} onChange={onSwitch} /> : null}
       {more ? <MoreButton label={moreLabel} onPress={more} /> : null}
     </View>
   );

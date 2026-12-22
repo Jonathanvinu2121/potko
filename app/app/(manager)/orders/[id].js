@@ -238,8 +238,8 @@ export default function OrderDetail() {
       </BottomSheet>
       <PinSheet
         visible={askPin}
-        text={refund ? `Enter your PIN to refund ${money(Number(refund.amount))}` : ''}
-        confirmLabel="Verify & Refund"
+        text={refund ? `To refund ${money(Number(refund.amount))}` : ''}
+        confirmLabel="Refund"
         onSubmit={doRefund}
         onClose={() => setAskPin(false)}
         onForgot={() => { setAskPin(false); setRefund(null); router.push('/more/settings/pin'); }}

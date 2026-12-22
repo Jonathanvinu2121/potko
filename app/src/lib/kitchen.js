@@ -1,6 +1,6 @@
 // How the kitchen reads an order, and the few things a chef can do to it. Everything here is
 // worked out from the items' statuses, which only the server changes.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../store/auth';
 import { useLive } from '../store/live';
 import { toast } from '../store/toast';
@@ -26,14 +26,39 @@ export function useKitchenOrders() {
 
 // The kitchen board's three sections, oldest first so the longest wait is on top; Done shows the
 // latest finished first.
+// A ticket the chef finishes stays on Preparing a little while, green, before it moves to Done
+// (board KitchenPreparing: "order fully ready" turns green in place), so the chef sees it go and
+// can still undo a slip of the finger. Tickets already finished when the board opens go to Done.
+export const HELD_MS = 10000;
 export function useKitchenSections() {
   const orders = useKitchenOrders();
-  return useMemo(() => {
+  const last = useRef(new Map()); // order id → the section it was in last time
+  const held = useRef(new Map()); // order id → when (on this phone) it was finished here
+  const [tick, setTick] = useState(0);
+  const sections = useMemo(() => {
+    const now = Date.now();
+    const placed = new Map();
+    for (const o of orders) {
+      const plain = sectionOf(o);
+      if (plain === 'done' && last.current.get(o.id) === 'preparing' && !held.current.has(o.id)) held.current.set(o.id, now);
+      if (plain !== 'done') held.current.delete(o.id);
+      const since = held.current.get(o.id);
+      placed.set(o.id, plain === 'done' && since != null && now - since < HELD_MS && !finished(o)?.pickedUp ? 'preparing' : plain);
+    }
+    last.current = placed;
     const byAge = [...orders].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-    const of = (key) => byAge.filter((o) => sectionOf(o) === key);
+    const of = (key) => byAge.filter((o) => placed.get(o.id) === key);
     const doneAt = (o) => finished(o)?.at ?? '';
     return { new: of('new'), preparing: of('preparing'), done: of('done').sort((a, b) => doneAt(b).localeCompare(doneAt(a))) };
-  }, [orders]);
+  }, [orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Look again when the next held ticket is due to move on.
+  useEffect(() => {
+    const due = [...held.current.values()].map((at) => at + HELD_MS - Date.now()).filter((ms) => ms > 0);
+    if (!due.length) return undefined;
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(...due) + 50);
+    return () => clearTimeout(timer);
+  }, [sections]);
+  return sections;
 }
 
 // One order, cut down the same way. Null when it has nothing for this chef.

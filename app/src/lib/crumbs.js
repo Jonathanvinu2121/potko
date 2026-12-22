@@ -83,5 +83,13 @@ export function crumbsFor(pathname, title, home) {
   const parent = `/${segments.slice(0, -1).join('/')}`;
   const step = segments[segments.length - 2];
   trail.push({ label: known?.[0] ?? title ?? segments[segments.length - 1] ?? '', icon: known?.[1] ?? THROUGH[step] ?? ONE[parent] ?? null });
+  // The manager's tab pages show their tab's drawing before their name; More, a list of places, shows
+  // its dots before every page under it too ("··· More › Staff"), as the design's boards do.
+  const first = trail[0];
+  const where = first?.href ?? full;
+  if (TAB_GLYPH[where] && (trail.length === 1 || where === '/more')) [first.glyph, first.glyphColor] = TAB_GLYPH[where];
   return trail;
 }
+
+// [drawing, colour]: orange, as on the boards.
+const TAB_GLYPH = { '/overview': ['home', 'headAccent'], '/orders': ['tables', 'headAccent'], '/payments': ['payments', 'headAccent'], '/more': ['dots', 'headAccent'] };

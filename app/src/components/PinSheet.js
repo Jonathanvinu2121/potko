@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Pressable, View, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme';
+import { money } from '../lib/format';
 import { BottomSheet } from './BottomSheet';
 import { Txt, Title, Small } from './Txt';
-import { Icon } from './Icon';
+import { Glyph } from './Glyph';
 import { Button } from './Button';
-import { IconTile } from './Picture';
 
 const ROWS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', 'back']];
 
-// Manager verification: the PIN pad shown before anything sensitive is approved.
+// The manager PIN, asked before anything sensitive is approved (board M7, "Enter your PIN").
 // onSubmit(pin) does the work and may throw: the message is shown here (wrong PIN, tries left,
 // locked for a while) and the PIN is cleared so it can be typed again. Nothing is approved
 // until the server has checked the PIN.
+//   text      what the PIN approves: "To approve 10% discount on Table 10"
+//   summary   optional { glyph, title, from, to }: the bill it changes, ₹861 → ₹775
 //   onForgot  optional: shows "Forgot PIN?" and is called when it is tapped
-export function PinSheet({ visible, title = 'Manager Verification', text = 'Enter your PIN to approve this request', confirmLabel = 'Verify & Approve', onSubmit, onClose, onForgot }) {
+export function PinSheet({ visible, title = 'Enter your PIN', text = 'To approve this request', summary, confirmLabel = 'Approve', onSubmit, onClose, onForgot }) {
   const t = useTheme();
   const [pin, setPin] = useState('');
   const [error, setError] = useState(null);
@@ -51,50 +53,60 @@ export function PinSheet({ visible, title = 'Manager Verification', text = 'Ente
       visible={visible}
       onClose={busy ? () => {} : onClose}
       title={
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14 }}>
-          <IconTile icon="shield-check-outline" tone="primary" />
-          <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
             <Title accessibilityRole="header">{title}</Title>
             <Small>{text}</Small>
           </View>
-          <Pressable
-            onPress={onClose}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            style={({ pressed }) => ({ width: 44, height: 44, marginTop: -6, marginRight: -10, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
-          >
-            <Icon name="close" color="textSecondary" />
-          </Pressable>
+          {onForgot ? <Button title="Forgot PIN?" variant="link" small disabled={busy} onPress={onForgot} style={{ marginTop: 2 }} /> : null}
         </View>
       }
-      footer={<Button title={confirmLabel} disabled={pin.length < 4} loading={busy} onPress={submit} />}
+      footer={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Cancel" variant="secondary" disabled={busy} onPress={onClose} style={{ flex: 138 }} />
+          <Button title={confirmLabel} disabled={pin.length < 4} loading={busy} onPress={submit} style={{ flex: 202 }} />
+        </View>
+      }
     >
+      {summary ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: t.c.background }}>
+          <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }}>
+            <Glyph name={summary.glyph ?? 'receipt'} size={16} color="primary" />
+          </View>
+          <Txt size={14} weight={600} numberOfLines={1} style={{ flex: 1 }}>
+            {summary.title}
+          </Txt>
+          {summary.from != null ? (
+            <Txt size={14} weight={500} color="textSecondary" tabular style={{ textDecorationLine: 'line-through' }}>
+              {money(summary.from)}
+            </Txt>
+          ) : null}
+          {summary.to != null ? (
+            <Txt size={15} weight={600} tabular>
+              {money(summary.to)}
+            </Txt>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={{ alignItems: 'center' }}>
-        <Txt weight={600} center style={{ paddingTop: short ? 0 : 6 }}>
-          Enter your 4-digit PIN
-        </Txt>
-        <View accessible accessibilityLabel={`PIN, ${pin.length} of 4 digits entered`} style={{ flexDirection: 'row', justifyContent: 'center', gap: 18, paddingTop: short ? 8 : 14, paddingBottom: short ? 2 : 8 }}>
+        <View accessible accessibilityLabel={`PIN, ${pin.length} of 4 digits entered`} style={{ flexDirection: 'row', justifyContent: 'center', gap: 16, paddingTop: short ? 0 : 10, paddingBottom: error ? 4 : short ? 10 : 22 }}>
           {[0, 1, 2, 3].map((i) => {
             const on = i < pin.length;
-            return <View key={i} style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2.5, borderColor: error ? t.c.error : on ? t.c.ink : t.c.off, backgroundColor: on ? t.c.ink : 'transparent' }} />;
+            return <View key={i} style={{ width: 16, height: 16, borderRadius: 8, borderWidth: on ? 0 : 2, borderColor: error ? t.c.error : t.c.floorDot, backgroundColor: on ? t.c.primary : t.c.card }} />;
           })}
         </View>
         {error ? (
-          <View style={{ minHeight: 44, justifyContent: 'center' }}>
+          <View style={{ minHeight: 40, justifyContent: 'center' }}>
             <Txt weight={600} color="error" center accessibilityRole="alert" accessibilityLiveRegion="assertive">
               {error}
             </Txt>
           </View>
-        ) : onForgot ? (
-          <Button title="Forgot PIN?" variant="link" quiet onPress={onForgot} />
-        ) : (
-          <View style={{ height: 14 }} />
-        )}
+        ) : null}
 
-        <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: short ? 6 : 10, paddingTop: short ? 0 : 4 }}>
+        <View style={{ alignSelf: 'stretch', alignItems: 'center', gap: short ? 6 : 10 }}>
           {ROWS.map((row, r) => (
-            <View key={r} style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: 330 }}>
+            <View key={r} style={{ flexDirection: 'row', gap: 10, width: '100%', maxWidth: 350 }}>
               {row.map((key) =>
                 key === '' ? (
                   <View key="none" style={{ flex: 1 }} />
@@ -106,12 +118,12 @@ export function PinSheet({ visible, title = 'Manager Verification', text = 'Ente
                     accessibilityRole="button"
                     accessibilityLabel={key === 'back' ? 'Delete' : key}
                     style={({ pressed }) => [
-                      { flex: 1, height: short ? 46 : 60, alignItems: 'center', justifyContent: 'center', borderRadius: 30, backgroundColor: pressed ? t.c.fill2 : t.c.fill, transform: [{ scale: pressed ? 0.96 : 1 }] },
-                      t.outline,
+                      { flex: 1, height: short ? 46 : 58, alignItems: 'center', justifyContent: 'center', borderRadius: 16, transform: [{ scale: pressed ? 0.96 : 1 }] },
+                      key === 'back' ? { backgroundColor: pressed ? t.c.fill : 'transparent' } : [{ backgroundColor: pressed ? t.c.fill2 : t.c.fill }, t.outline],
                     ]}
                   >
                     {key === 'back' ? (
-                      <Icon name="backspace-outline" />
+                      <Glyph name="backspace" size={24} color="text" />
                     ) : (
                       <Txt size={22} weight={600} tabular>
                         {key}

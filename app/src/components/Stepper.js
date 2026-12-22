@@ -1,5 +1,6 @@
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useTheme } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt } from './Txt';
 import { Glyph } from './Glyph';
 
@@ -19,7 +20,7 @@ export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name,
   const button = (glyph, next, label) => {
     const disabled = next < min || next > max;
     return (
-      <Pressable
+      <Press
         onPress={() => onChange(next)}
         disabled={disabled}
         accessibilityRole="button"
@@ -33,7 +34,7 @@ export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name,
         ]}
       >
         <Glyph name={glyph} size={k.icon} color={disabled ? 'off' : dark ? 'text' : 'primary'} stroke={glyph === 'minus' ? 2.6 : 2.8} />
-      </Pressable>
+      </Press>
     );
   };
 

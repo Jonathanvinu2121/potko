@@ -5,6 +5,7 @@ import { Txt } from './Txt';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { Glyph, glyphNames } from './Glyph';
+import { useKeyboardTop } from '../lib/keyboard';
 
 // A small number on a tab: red needs you, green is ready, blue is new, orange is under way. A ring the
 // colour of the tab behind it parts it from the icon.
@@ -68,8 +69,12 @@ export function NavBar({ state, descriptors, navigation, insets, wide }) {
 // tablet, the open tab a saffron block.
 //   tabs  [{ key, label, icon, badge?, badgeTone?, said?, focused, onPress, onLongPress? }]
 //   wide  the rail
+// The bar at the bottom of a phone steps aside while the keyboard is open, so the page keeps the
+// room for its fields and its main button; it is back as soon as the keyboard goes.
 export function TabStrip({ tabs, insets, wide }) {
   const t = useTheme();
+  const typing = useKeyboardTop() != null;
+  if (typing && !wide) return null;
 
   return (
     <View

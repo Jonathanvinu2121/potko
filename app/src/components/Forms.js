@@ -1,11 +1,13 @@
 // Form pieces: a menu of actions for one row, a labelled group of choices, an on/off row with its
 // explanation, a labelled number, and the switch itself.
 import { useEffect, useRef } from 'react';
-import { Animated, Platform, Pressable, View } from 'react-native';
+import { Animated, Platform, View } from 'react-native';
 import { useTheme } from '../theme';
+import { Press } from '../theme/motion';
 import { BottomSheet } from './BottomSheet';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
+import { Glyph } from './Glyph';
 import { Stepper } from './Stepper';
 import { Chip } from './Chip';
 import { ActionRow } from './Lists';
@@ -48,14 +50,15 @@ export function ActionSheet({ visible, title, subtitle, onClose, actions = [] })
 export function MoreButton({ onPress, label = 'More actions' }) {
   const t = useTheme();
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
+      hitSlop={{ left: 2, right: 2 }}
+      style={({ pressed }) => ({ width: 40, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? t.c.fill : 'transparent' })}
     >
-      <Icon name="dots-vertical" />
-    </Pressable>
+      <Glyph name="kebab" size={18} color="textSecondary" />
+    </Press>
   );
 }
 
@@ -80,8 +83,12 @@ export function Choices({ label, required, options, value, onChange }) {
 }
 
 // The switch: green when on. It only shows the state; the row around it takes the touch.
-export function SwitchMark({ value, disabled }) {
+//   accent  the setup lists' switch (board M9): smaller, orange while on
+export function SwitchMark({ value, disabled, accent }) {
   const t = useTheme();
+  const w = accent ? 48 : 52;
+  const h = accent ? 28 : 32;
+  const knob = h - 6;
   const at = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(at, { toValue: value ? 1 : 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
@@ -90,10 +97,10 @@ export function SwitchMark({ value, disabled }) {
     <View
       importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden
-      style={[{ pointerEvents: 'none', width: 52, height: 32, borderRadius: 16, justifyContent: 'center', backgroundColor: value ? t.c.made : t.c.switchOff, opacity: disabled ? 0.5 : 1 }, t.outline]}
+      style={[{ pointerEvents: 'none', width: w, height: h, borderRadius: h / 2, justifyContent: 'center', backgroundColor: value ? (accent ? t.c.primary : t.c.made) : t.c.switchOff, opacity: disabled ? 0.5 : 1 }, t.outline]}
     >
       <Animated.View
-        style={{ position: 'absolute', left: t.outline ? 1.5 : 3, width: 26, height: 26, borderRadius: 13, backgroundColor: t.c.knob, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.2)', transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }}
+        style={{ position: 'absolute', left: t.outline ? 1.5 : 3, width: knob, height: knob, borderRadius: knob / 2, backgroundColor: t.c.knob, boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.2)', transform: [{ translateX: at.interpolate({ inputRange: [0, 1], outputRange: [0, w - h] }) }] }}
       />
     </View>
   );
@@ -106,7 +113,7 @@ export function SwitchMark({ value, disabled }) {
 export function SwitchRow({ title, text, value, onChange, disabled, icon, plain }) {
   const t = useTheme();
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={() => onChange(!value)}
       disabled={disabled}
       accessibilityRole="switch"
@@ -122,7 +129,7 @@ export function SwitchRow({ title, text, value, onChange, disabled, icon, plain 
         {text ? <Small>{text}</Small> : null}
       </View>
       <SwitchMark value={value} disabled={disabled} />
-    </Pressable>
+    </Press>
   );
 }
 

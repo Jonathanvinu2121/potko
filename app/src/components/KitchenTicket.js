@@ -49,40 +49,45 @@ export function TicketTile({ order, tone }) {
   );
 }
 
-// The round control at the right of a dish that is cooking. One tap: the dish is ready and its
-// waiter is told. Ready, it is filled green; a tap on it again puts the dish back to cooking (a slip
-// of the finger), until the waiter has picked it up. 44 px, and a little more to the finger.
-export function ReadyTick({ item, working, disabled, onReady, onUndo }) {
+// The tick at the right of a dish that is cooking: the waiter's Ready tick (board KitchenPreparing,
+// the same as ReadyQueue). Off: a 26 px ring; on: a filled orange circle with a white check. Orange
+// is for what the chef is doing now; green stays for finished (the Done tab, a fully ready order).
+// It only shows; the whole dish row is what is tapped (see TicketLines).
+export function Tick({ on, working }) {
   const t = useTheme();
-  const made = item.status === 'ready';
-  if (item.status === 'delivered') return <Glyph name="check" size={18} color="made" stroke={2.4} />;
-  if (!made && item.status !== 'preparing') return null;
-  const name = item.size ? `${item.name_snapshot} (${item.size})` : item.name_snapshot;
+  return (
+    <View style={[{ width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.c.primary : t.c.card, borderWidth: on ? 0 : 2, borderColor: t.c.switchOff }, t.outline]}>
+      {working ? <ActivityIndicator size="small" color={on ? t.c.onPrimary : t.c.primary} style={{ transform: [{ scale: 0.7 }] }} /> : on ? <Glyph name="check" size={14} color="onPrimary" stroke={2.8} /> : null}
+    </View>
+  );
+}
+
+// A dish that is cooking, or ready and not picked up yet: one tap on its row marks it ready and tells
+// its waiter; a tap on a ready one puts it back to cooking (a slip of the finger).
+const tickable = (item) => item.status === 'preparing' || item.status === 'ready';
+const dishLabel = (item) => (item.size ? `${item.name_snapshot} (${item.size})` : item.name_snapshot);
+
+// The bar under an order's header, as the waiter's "Select all" (board KitchenPreparing):
+// "3 dishes", then "Mark all ready" and the tick; once every dish is ticked it reads "All ready" in
+// orange, and a tap puts them all back to cooking.
+function MarkAll({ count, all, working, disabled, onPress }) {
+  const t = useTheme();
   return (
     <Pressable
-      onPress={made ? onUndo : onReady}
+      onPress={onPress}
       disabled={disabled}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={made ? `Undo ready: ${name}` : `Mark ready: ${name}`}
-      accessibilityState={{ disabled: !!disabled, busy: !!working }}
-      aria-busy={!!working}
-      style={({ pressed }) => [
-        {
-          width: 44,
-          height: 44,
-          borderRadius: 22,
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderWidth: made ? 0 : 2,
-          borderColor: pressed || working ? t.c.made : t.c.headSoft,
-          backgroundColor: made ? t.c.made : pressed || working ? t.c.madeTint : t.c.card,
-          opacity: disabled && !working ? 0.5 : 1,
-        },
-        t.outline,
-      ]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: all, disabled: !!disabled, busy: !!working }}
+      accessibilityLabel={all ? `All ${plural(count, 'dish', 'dishes')} ready. Undo all` : `Mark all ready, ${plural(count, 'dish', 'dishes')}`}
+      style={({ pressed }) => ({ marginTop: 10, marginHorizontal: -16, height: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: t.hair, borderBottomWidth: t.hair, borderColor: t.c.line, backgroundColor: pressed ? t.c.fill : t.c.background, opacity: disabled && !working ? 0.7 : 1 })}
     >
-      {working ? <ActivityIndicator size="small" color={made ? t.c.onSolid : t.c.made} /> : <Glyph name="check" size={18} color={made ? 'onSolid' : 'headSoft'} stroke={2.4} />}
+      <Txt size={12} weight={500} color="textSecondary" style={{ flex: 1 }}>
+        {plural(count, 'dish', 'dishes')}
+      </Txt>
+      <Txt size={13} weight={600} color={all ? 'primary' : 'text'}>
+        {all ? 'All ready' : 'Mark all ready'}
+      </Txt>
+      <Tick on={all} working={working} />
     </Pressable>
   );
 }
@@ -93,14 +98,15 @@ export function ReadyTick({ item, working, disabled, onReady, onUndo }) {
 //   badge  a small word after the name ("New" on a ticket that is further along)
 //   quiet  the dish is made: its words step back
 //   plain  only the name (a finished ticket)
-export function DishRow({ item, right, badge, quiet, plain, rule, pad = 11 }) {
+//   fade   the dish is ticked ready: its words fade to half (they stay dark, as on the board)
+export function DishRow({ item, right, badge, quiet, fade, plain, rule, pad = 11 }) {
   const t = useTheme();
   const dead = ['unavailable', 'removed', 'cancelled'].includes(item.status);
   const changes = changesOf(item);
   const ink = quiet || dead ? 'textSecondary' : 'text';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: pad, paddingBottom: pad - 1, borderTopWidth: rule ? t.hair : 0, borderTopColor: t.c.cardLine }}>
-      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 10, opacity: fade ? 0.5 : 1 }}>
         <Txt size={14} weight={600} color="textSecondary" tabular style={{ minWidth: 26 }}>
           {item.qty}×
         </Txt>
@@ -169,18 +175,37 @@ export function TicketLines({ items, busy, blocked, begun, accepted, onItemReady
   return (
     <View>
       {items.map((item, index) => {
-        const done = item.status === 'ready' || item.status === 'delivered';
+        const made = item.status === 'ready';
+        const working = busy === `item:${item.id}`;
+        const row = (
+          <DishRow
+            item={item}
+            rule={card || index > 0}
+            pad={card ? 11 : 14}
+            quiet={item.status === 'delivered' && !plain}
+            fade={made && !plain}
+            plain={plain}
+            badge={item.status === 'sent' && (begun || accepted) ? <NewWord /> : null}
+            right={plain || item.status === 'delivered' ? <Glyph name="check" size={18} color="made" stroke={2.4} /> : tickable(item) ? <Tick on={made} working={working} /> : null}
+          />
+        );
         return (
           <View key={item.id}>
-            <DishRow
-              item={item}
-              rule={card || index > 0}
-              pad={card ? 11 : 14}
-              quiet={done && !plain}
-              plain={plain}
-              badge={item.status === 'sent' && (begun || accepted) ? <NewWord /> : null}
-              right={plain ? <Glyph name="check" size={18} color="made" stroke={2.4} /> : isWaiting(item) ? null : <ReadyTick item={item} working={busy === `item:${item.id}`} disabled={blocked} onReady={() => onItemReady(item)} onUndo={() => onItemUndo(item)} />}
-            />
+            {!plain && tickable(item) ? (
+              <Pressable
+                onPress={() => (made ? onItemUndo(item) : onItemReady(item))}
+                disabled={blocked}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: made, disabled: !!blocked, busy: working }}
+                accessibilityLabel={made ? `Undo ready: ${dishLabel(item)}` : `Mark ready: ${dishLabel(item)}`}
+                aria-busy={working}
+                style={({ pressed }) => ({ opacity: pressed ? 0.6 : blocked && !working ? 0.7 : 1 })}
+              >
+                {row}
+              </Pressable>
+            ) : (
+              row
+            )}
             {children?.(item)}
           </View>
         );
@@ -216,7 +241,9 @@ export function ticketLine(order) {
 //   done             when it was made, and whether the waiter has picked it up
 // The top of the card opens the ticket on its own page (prep time, Mark all ready).
 //   busy  the action running anywhere on the board (see useKitchenActions)
-export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onStart, onDeny, onItemReady, onItemUndo }) {
+//   held        a ticket just finished, still on Preparing for a moment: green, ticks still undoable
+//   onAllReady  the Mark all ready bar under the header
+export function KitchenTicket({ order, now, busy, online, held, onOpen, onAccept, onStart, onDeny, onItemReady, onItemUndo, onAllReady }) {
   const t = useTheme();
   const fresh = newItems(order);
   const accepted = acceptedItems(order);
@@ -225,8 +252,14 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
   const { ready } = progress(order);
   const blocked = !!busy || !online;
   const begun = cookingItems(order).length > 0 || ready > 0; // part of this ticket is already cooking or ready
-  const line = ticketLine(order);
+  const green = held && stage === 'done'; // fully ready, shown on Preparing
+  const line = green ? { text: '✓ All ready · sent to waiter', tone: 'made' } : ticketLine(order);
   const end = stage === 'done' ? finished(order) : null;
+  const plain = stage === 'done' && !green;
+  // The dishes the Mark all ready bar is about: those cooking or ready, not picked up.
+  const cooking = live.filter(tickable);
+  const allMade = cooking.length > 0 && cooking.every((i) => i.status === 'ready');
+  const bar = !plain && cooking.length > 0 && (stage === 'preparing' || green);
   const kot = kotLabel(order);
   const name = orderLabel(order);
   const deny = <Button title="Deny" variant="secondary" disabled={blocked} onPress={onDeny} style={{ minHeight: 56, borderRadius: 18, paddingHorizontal: 16 }} />;
@@ -236,7 +269,16 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
       <View
         accessibilityRole="none"
         aria-label={`${name} order`}
-        style={[{ padding: 16, borderRadius: 20, backgroundColor: t.c.card }, t.edge, t.name === 'light' ? { boxShadow: '0px 4px 12px rgba(24, 24, 27, 0.04)' } : null, t.outline]}
+        style={[
+          { padding: 16, borderRadius: 20, backgroundColor: t.c.card },
+          t.edge,
+          // Accepted but not started: a peach edge, as on board K1 (the bar inside is peach too).
+          stage === 'accepted' ? { borderWidth: 2, borderColor: t.c.primaryLine, padding: 15 } : null,
+          // Fully ready: a green edge (board KitchenPreparing).
+          green ? { borderWidth: 2, borderColor: t.c.made, padding: 15 } : null,
+          t.name === 'light' ? { boxShadow: '0px 4px 12px rgba(24, 24, 27, 0.04)' } : null,
+          t.outline,
+        ]}
       >
         <Pressable
           onPress={onOpen}
@@ -260,22 +302,23 @@ export function KitchenTicket({ order, now, busy, online, onOpen, onAccept, onSt
               {line.text}
             </Txt>
           </View>
-          {stage === 'done' ? end ? <Pill tone="quiet" text={ago(end.at, now)} /> : null : <KitchenTimer since={order.created_at} now={now} />}
+          {green ? <Pill tone="fresh" text={elapsed(minutesSince(order.created_at, now))} said={`Took ${elapsed(minutesSince(order.created_at, now))}`} /> : stage === 'done' ? end ? <Pill tone="quiet" text={ago(end.at, now)} /> : null : <KitchenTimer since={order.created_at} now={now} />}
         </Pressable>
 
-        <View style={{ marginTop: 10 }}>
-          <TicketLines card plain={stage === 'done'} items={live} busy={busy} blocked={blocked} begun={begun} accepted={accepted.length > 0} onItemReady={onItemReady} onItemUndo={onItemUndo} />
+        {bar ? <MarkAll count={cooking.length} all={allMade} working={busy === `${order.id}:all`} disabled={blocked} onPress={() => (allMade ? cooking.forEach((i) => onItemUndo(i)) : onAllReady?.())} /> : null}
+
+        <View style={{ marginTop: bar ? 0 : 10 }}>
+          <TicketLines card={!bar} plain={plain} items={live} busy={busy} blocked={blocked} begun={begun} accepted={accepted.length > 0} onItemReady={onItemReady} onItemUndo={onItemUndo} />
         </View>
 
-        {fresh.length > 0 ? (
+        {fresh.length > 0 || accepted.length > 0 ? (
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
             {deny}
-            <SlideButton label="Accept order" busy={busy === `${order.id}:accept`} disabled={blocked} onDone={onAccept} style={{ flex: 1 }} />
-          </View>
-        ) : accepted.length > 0 ? (
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-            {deny}
-            <Button title="Start preparing" icon="pot" loading={busy === `${order.id}:start`} disabled={blocked && busy !== `${order.id}:start`} onPress={onStart} style={{ flex: 1, minHeight: 56, borderRadius: 18 }} />
+            {fresh.length > 0 ? (
+              <SlideButton busy={busy === `${order.id}:accept` ? 'tap' : busy === `${order.id}:start` ? 'slide' : null} disabled={blocked} onTap={onAccept} onSlide={onStart} style={{ flex: 1 }} />
+            ) : (
+              <Button title="Start preparing" variant="tint" icon="pot" loading={busy === `${order.id}:start`} disabled={blocked && busy !== `${order.id}:start`} onPress={onStart} style={{ flex: 1, minHeight: 56, borderRadius: 18 }} />
+            )}
           </View>
         ) : null}
       </View>

@@ -1,6 +1,7 @@
 // The rows that fill a Group, the small title above a Group, and the marks rows carry.
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useTheme } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
 import { Mark } from './Glyph';
@@ -46,7 +47,7 @@ export function ListRow({ left, title, sub, sub2, right, onPress, onLongPress, c
   };
   if (!onPress && !onLongPress) return <View style={[look, style]}>{body}</View>;
   return (
-    <Pressable
+    <Press scale={0.98}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
@@ -58,7 +59,7 @@ export function ListRow({ left, title, sub, sub2, right, onPress, onLongPress, c
       style={({ pressed }) => [look, { backgroundColor: pressed ? t.c.fill : 'transparent' }, style]}
     >
       {body}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -85,7 +86,7 @@ export function Head({ title, icon, badge, right, link, text, style }) {
           </>
         ) : null}
         {link ? (
-          <Pressable
+          <Press scale={0.98}
             onPress={link.onPress}
             accessibilityRole="button"
             accessibilityLabel={link.label ?? link.title}
@@ -95,7 +96,7 @@ export function Head({ title, icon, badge, right, link, text, style }) {
               {link.title}
             </Txt>
             {link.icon === null ? null : <Mark name={link.icon ?? 'arrow-right'} size={16} color="link" />}
-          </Pressable>
+          </Press>
         ) : null}
         {typeof right === 'string' ? (
           <Txt size={13} weight={500} color="textSecondary">

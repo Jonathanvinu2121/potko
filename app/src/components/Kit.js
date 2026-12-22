@@ -1,8 +1,9 @@
 // Small pieces the POTKO Restaurant POS design repeats on many pages.
-import { useRef } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Children, useRef } from 'react';
+import { Platform, ScrollView, TextInput, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTheme, fonts } from '../theme';
+import { Press } from '../theme/motion';
 import { Txt } from './Txt';
 import { Glyph, HIDDEN } from './Glyph';
 
@@ -43,17 +44,19 @@ export function Rule({ height = 40 }) {
 
 // Choices in a grey groove, each word with a short coloured bar under it (All 6, Free 2…). The
 // chosen one stands out in white.
-//   options  [{ value, label, line, said? }]: line is the colour (a token) of the bar
+//   options  [{ value, label, line, said? }]: line is the colour (a token) of the bar; no line, no bar
+//            (the tabs of a profile: Overview | Role & Access | Activity)
 //   scroll   the row scrolls sideways instead of sharing the width (many choices)
+//   fit      each part grows from the width of its words instead of all being as wide
 //   ink      the colour of the words that are not chosen
-export function Segments({ options, value, onChange, scroll, ink = 'textSecondary' }) {
+export function Segments({ options, value, onChange, scroll, fit, ink = 'textSecondary' }) {
   const t = useTheme();
   const row = (
     <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 2, padding: 4, borderRadius: 14, backgroundColor: t.c.track }}>
       {options.map((option) => {
         const on = option.value === value;
         return (
-          <Pressable
+          <Press
             key={String(option.value)}
             onPress={() => onChange(option.value)}
             accessibilityRole="tab"
@@ -62,7 +65,9 @@ export function Segments({ options, value, onChange, scroll, ink = 'textSecondar
             aria-selected={on}
             hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [
-              { flexGrow: scroll ? 0 : 1, height: 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+              { height: 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+              // Sharing the width: every choice the same width, as on the boards.
+              scroll ? null : fit ? { flexGrow: 1 } : { flex: 1, minWidth: 0 },
               on ? [{ backgroundColor: t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.08)' } : null, t.outline] : pressed ? { backgroundColor: t.c.fill2 } : null,
             ]}
           >
@@ -70,9 +75,9 @@ export function Segments({ options, value, onChange, scroll, ink = 'textSecondar
               <Txt size={13} weight={on ? 600 : 500} color={on ? 'text' : ink} numberOfLines={1} allowFontScaling={false}>
                 {option.label}
               </Txt>
-              <View style={{ height: 3, borderRadius: 2, backgroundColor: t.c[option.line] ?? option.line }} />
+              {option.line ? <View style={{ height: 3, borderRadius: 2, backgroundColor: t.c[option.line] ?? option.line }} /> : null}
             </View>
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -82,6 +87,77 @@ export function Segments({ options, value, onChange, scroll, ink = 'textSecondar
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16 }}>
       {row}
     </ScrollView>
+  );
+}
+
+// Two halves of one page side by side in a grey groove (Bills | Approvals): a drawing and a word
+// each, the chosen one in white with its drawing in orange, and a red count when something waits.
+//   options  [{ value, label, glyph, badge }]
+export function PageSwitch({ options, value, onChange, label }) {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, backgroundColor: t.c.track }}>
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Press
+            key={String(option.value)}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="tab"
+            accessibilityLabel={option.badge ? `${option.label}, ${option.badge} waiting` : option.label}
+            accessibilityState={{ selected: on }}
+            aria-selected={on}
+            style={({ pressed }) => [
+              { flex: 1, minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 8, borderRadius: 12 },
+              on ? [{ backgroundColor: t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.08)' } : null, t.outline] : pressed ? { backgroundColor: t.c.fill2 } : null,
+            ]}
+          >
+            {option.glyph ? <Glyph name={option.glyph} size={18} color={on ? 'primary' : 'textSecondary'} /> : null}
+            <Txt size={14} weight={on ? 600 : 500} color={on ? 'text' : 'textSecondary'} numberOfLines={1}>
+              {option.label}
+            </Txt>
+            {option.badge ? (
+              <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.errorText }}>
+                <Txt size={11} weight={600} color="onPrimary" tabular allowFontScaling={false}>
+                  {option.badge}
+                </Txt>
+              </View>
+            ) : null}
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+// Ways to see one page, as small drawings in a grey groove (the floor plan or a list). The chosen
+// one stands out in white, its drawing in orange.
+//   options  [{ value, glyph, label }]
+export function ViewToggle({ options, value, onChange, label = 'View' }) {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', gap: 2, padding: 4, borderRadius: 12, backgroundColor: t.c.track }}>
+      {options.map((option) => {
+        const on = option.value === value;
+        return (
+          <Press
+            key={String(option.value)}
+            onPress={() => onChange(option.value)}
+            accessibilityRole="radio"
+            accessibilityLabel={option.label}
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
+            hitSlop={{ top: 6, bottom: 6, left: 1, right: 1 }}
+            style={({ pressed }) => [
+              { width: 36, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+              on ? [{ backgroundColor: t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.08)' } : null, t.outline] : pressed ? { backgroundColor: t.c.fill2 } : null,
+            ]}
+          >
+            <Glyph name={option.glyph} size={17} color={on ? 'primary' : 'textSecondary'} />
+          </Press>
+        );
+      })}
+    </View>
   );
 }
 
@@ -119,34 +195,71 @@ export function Wash({ color }) {
   );
 }
 
+// A white card of rows with a fine line between them: the setup lists and the profile cards.
+export function ListCard({ children, style }) {
+  const t = useTheme();
+  return (
+    <View style={[{ borderRadius: t.radius.list, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline, style]}>
+      {Children.toArray(children).map((row, i) => (
+        <View key={row.key ?? i} style={i ? { borderTopWidth: 1, borderTopColor: t.c.line } : null}>
+          {row}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// The heading of a group on the setup pages: a small peach square with its drawing, the name, and a
+// count at the right (Ground Floor; Main Hall, 10 tables).
+export function TileHead({ glyph, title, right }) {
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel={right ? `${title}, ${right}` : title} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 30 }}>
+      <IconTile glyph={glyph} glyphSize={17} size={30} radius={9} />
+      <Txt size={15} weight={600} numberOfLines={1} style={{ flex: 1 }}>
+        {title}
+      </Txt>
+      {right ? (
+        <Txt size={12} weight={500} color="textSecondary">
+          {right}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
 // A choice that turns peach with an orange ring when chosen: a discount (10%), a way to pay (Cash,
 // with its drawing above the word), the way one part of a bill is paid. One of a group, so screen
 // readers hear a radio button; it shares the row's width with the others.
 //   glyph   a drawing above the word: a tile 76 high, three to a row
 //   pill    round ends, 36 high (44 to the finger), five to a row; otherwise a box 46 high, three to a row
-export function Pick({ label, glyph, selected, onPress, pill, disabled, style }) {
+//   hug     round ends, 38 high and only as wide as its word (the staff form's roles and limits)
+//   lead    a small drawing before the word (Custom, with a pencil)
+//   multi   one of several that can all be chosen (tables): read as a tick box
+export function Pick({ label, glyph, lead, selected, onPress, pill, hug, multi, disabled, style }) {
   const t = useTheme();
   const strong = t.name === 'contrast';
   const ring = selected ? { borderWidth: strong ? 3 : 2, borderColor: strong ? t.c.ink : t.c.primary } : (t.outline ?? { borderWidth: 1, borderColor: t.c.cardLine });
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       disabled={disabled}
       hitSlop={pill ? { top: 4, bottom: 4 } : undefined}
-      accessibilityRole="radio"
+      accessibilityRole={multi ? 'checkbox' : 'radio'}
       accessibilityLabel={label}
       accessibilityState={{ checked: !!selected, disabled: !!disabled }}
       aria-checked={!!selected}
       style={({ pressed }) => [
         {
-          flexGrow: 1,
-          flexBasis: pill ? 56 : '30%',
-          minHeight: glyph ? 76 : pill ? 36 : 46,
+          flexGrow: hug ? 0 : 1,
+          flexBasis: hug ? 'auto' : pill ? 56 : '30%',
+          minHeight: glyph ? 76 : hug ? 38 : pill ? 36 : 46,
+          flexDirection: lead ? 'row' : 'column',
           alignItems: 'center',
           justifyContent: 'center',
           gap: 6,
-          paddingHorizontal: 8,
-          borderRadius: glyph ? 18 : pill ? t.radius.pill : t.radius.tile,
+          paddingLeft: hug ? (lead ? 11 : 14) : 8,
+          paddingRight: hug ? 14 : 8,
+          borderRadius: glyph ? 18 : pill || hug ? t.radius.pill : t.radius.tile,
           backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.fill : t.c.card,
           opacity: disabled ? 0.5 : 1,
           transform: [{ scale: pressed ? 0.98 : 1 }],
@@ -156,10 +269,11 @@ export function Pick({ label, glyph, selected, onPress, pill, disabled, style })
       ]}
     >
       {glyph ? <Glyph name={glyph} size={22} color={selected ? 'primary' : 'text'} /> : null}
-      <Txt size={pill ? 13 : 14} weight={pill && !selected ? 500 : 600} color={selected ? 'orangeInk' : 'text'} center tabular={pill}>
+      {lead ? <Glyph name={lead} size={15} color={selected ? 'primary' : 'text'} /> : null}
+      <Txt size={pill || hug ? 13 : 14} weight={pill && !selected ? 500 : 600} color={selected ? 'orangeInk' : 'text'} center tabular={pill}>
         {label}
       </Txt>
-    </Pressable>
+    </Press>
   );
 }
 

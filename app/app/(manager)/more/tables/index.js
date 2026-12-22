@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../../../../src/theme';
@@ -10,27 +10,35 @@ import { areaKind } from '../../../../src/lib/floor';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
 import { Txt } from '../../../../src/components/Txt';
-import { Icon } from '../../../../src/components/Icon';
+import { Glyph } from '../../../../src/components/Glyph';
 import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { BottomSheet } from '../../../../src/components/BottomSheet';
 import { ConfirmSheet, SheetButtons } from '../../../../src/components/ConfirmSheet';
 import { SearchField } from '../../../../src/components/Lists';
-import { Head } from '../../../../src/components/Rows';
 import { SetupRow } from '../../../../src/components/Bits';
-import { DragList } from '../../../../src/components/DragList';
+import { IconTile } from '../../../../src/components/Kit';
 import { useSwitchConfirm } from '../../../../src/components/SwitchConfirm';
 import { ListState } from '../../../../src/components/Feedback';
 import { Picture } from '../../../../src/components/Picture';
-import { ActionSheet, MoreButton } from '../../../../src/components/Forms';
+import { ActionSheet } from '../../../../src/components/Forms';
 import { AreaSheet } from '../../../../src/components/AreaSheet';
+import { NO_FILTER, TableFilterSheet, filterCount } from '../../../../src/components/TableFilters';
 
-const areaTone = (area) => (!area.active ? 'neutral' : area.kind === 'outdoor' ? 'success' : area.kind === 'private' ? 'warning' : 'primary');
+// Each kind of dining area has its drawing (board M9): a house indoors, a crown for a private room,
+// a tree outside. An area that is switched off is grey.
+const AREA_LOOK = {
+  indoor: { glyph: 'home', tone: 'primaryTint', color: 'primary' },
+  private: { glyph: 'crown', tone: 'primaryTint', color: 'orangeInk' },
+  outdoor: { glyph: 'tree', tone: 'fill', color: 'text' },
+  bar: { glyph: 'glass', tone: 'primaryTint', color: 'primary' },
+  custom: { glyph: 'table', tone: 'primaryTint', color: 'primary' },
+};
 
-// More > Tables: the restaurant's dining areas (Main Hall, Garden, Rooftop), built like the menu's
-// categories: search, switch on and off (asked first), drag into order, and open one for its
-// layout and its tables. Add an area here; its tables, and where they stand, are inside the area.
-// A restaurant that already has several floors sees its areas grouped floor by floor; with one
+// More > Tables (board M9): the restaurant's dining areas (Main Hall, Garden, Rooftop), floor by
+// floor: search and filter them, switch one on or off (asked first), move it up or down, and open
+// one for its layout and its tables. Add an area here; its tables, and where they stand, are inside
+// the area. A floor's own actions (rename, move, switch off, delete) open from its heading. With one
 // floor there is nothing about floors on this screen.
 export default function DiningAreas() {
   const t = useTheme();
@@ -39,9 +47,11 @@ export default function DiningAreas() {
   const areas = useLive((s) => s.areas);
   const synced = useLive((s) => s.synced);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState(NO_FILTER);
+  const [filtering, setFiltering] = useState(false);
   const [editing, setEditing] = useState(undefined); // area form: undefined = closed, { floorId } = new, area = edit
   const [floorForm, setFloorForm] = useState(null); // { id?, name } while the floor sheet is open
-  const [menu, setMenu] = useState(null); // { area } or { floor }
+  const [menu, setMenu] = useState(null); // { area, index, of } or { floor, index }
   const [removing, setRemoving] = useState(null); // { area } or { floor }
   const [busy, setBusy] = useState(false);
   const switcher = useSwitchConfirm();
@@ -50,7 +60,9 @@ export default function DiningAreas() {
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
   const refresh = () => useLive.getState().syncFloor();
   const words = query.trim().toLowerCase();
-  const matches = (area) => !words || area.name.toLowerCase().includes(words);
+  const matches = (area) => (!words || area.name.toLowerCase().includes(words)) && (!filter.areaIds || filter.areaIds.includes(area.id));
+  const narrowed = !!words || filterCount(filter) > 0;
+  const tablesOf = useMemo(() => Object.fromEntries(areas.map((a) => [a.id, a.table_count || 0])), [areas]);
 
   const moveFloor = (floor, direction) => api(`/floors/${floor.id}/move`, { method: 'POST', body: { direction } }).then(refresh).catch(fail);
   const toggle = (kind, row) =>
@@ -65,8 +77,16 @@ export default function DiningAreas() {
       text: row.active ? `Waiters won’t see ${row.name} and no new orders can be taken there.` : `${row.name} shows for the waiters again.`,
       apply: () => toggle(kind, row),
     });
-  // Dragged into a new order: saved at once; the list reloads from the server either way.
-  const reorder = (rows) => api('/areas/order', { method: 'PUT', body: { ids: rows.map((a) => a.id) } }).then(refresh).catch((err) => { fail(err); refresh(); });
+  // An area moved up or down its floor: the floor's new order is saved at once.
+  const moveArea = (area, step) => {
+    const here = areas.filter((a) => a.floor_id === area.floor_id);
+    const from = here.findIndex((a) => a.id === area.id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= here.length) return;
+    const rows = [...here];
+    rows.splice(to, 0, rows.splice(from, 1)[0]);
+    api('/areas/order', { method: 'PUT', body: { ids: rows.map((a) => a.id) } }).then(refresh).catch((err) => { fail(err); refresh(); });
+  };
   const saveFloor = async () => {
     setBusy(true);
     try {
@@ -96,21 +116,25 @@ export default function DiningAreas() {
     }
   };
 
-  const areaRow = (area, handle) => {
+  const tile = (area) => {
+    if (area.image_id) return <Picture imageId={area.image_id} size={40} radius={11} />;
+    const look = AREA_LOOK[area.kind] ?? AREA_LOOK.indoor;
+    return <IconTile glyph={look.glyph} glyphSize={19} size={40} radius={11} tone={area.active ? look.tone : 'fill'} color={area.active ? look.color : 'textSecondary'} />;
+  };
+  const areaRow = (area, index, of) => {
     const kind = areaKind(area.kind);
     return (
       <SetupRow
-        handle={handle}
-        left={<Picture imageId={area.image_id} icon={kind.icon} tone={areaTone(area)} />}
+        left={tile(area)}
         title={area.name}
-        lines={[area.description, `${plural(area.table_count, 'table')} · ${kind.label}`]}
+        lines={[`${plural(area.table_count, 'table')} · ${kind.label}`]}
         label={`${area.name}, ${plural(area.table_count, 'table')}, ${kind.label}${area.active ? '' : ', switched off'}. Open.`}
         onPress={() => router.push(`/more/tables/${area.id}`)}
         on={area.active}
         switchLabel={area.active ? `${area.name} is on. Switch off` : `${area.name} is off. Switch on`}
         busy={switcher.busy}
         onSwitch={() => askToggle('area', area)}
-        more={() => setMenu({ area })}
+        more={() => setMenu({ area, index, of })}
         moreLabel={`Actions for ${area.name}`}
       />
     );
@@ -123,49 +147,88 @@ export default function DiningAreas() {
   return (
     <Screen
       narrow
-      header={<AppHeader title="Tables" subtitle="Dining areas and their tables" back />}
-      footer={<Button title="Add Dining Area" icon="plus" disabled={floors.length === 0} onPress={() => setEditing({ floorId: floors[0]?.id })} />}
+      header={<AppHeader title="Tables" back />}
+      footer={<Button title="Add dining area" icon="plus" disabled={floors.length === 0} onPress={() => setEditing({ floorId: floors[0]?.id })} />}
     >
-      <SearchField value={query} onChangeText={setQuery} placeholder="Search dining area" />
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Search dining area"
+        filter={areas.length > 1 ? { on: filterCount(filter), onPress: () => setFiltering(true) } : undefined}
+      />
 
       {!synced || floors.length === 0 ? (
         <View style={{ paddingTop: 14 }}>
-          <ListState loading rowHeight={84} />
+          <ListState loading rowHeight={66} />
         </View>
       ) : (
-        floors.map((floor, index) => {
-          const here = areas.filter((a) => a.floor_id === floor.id);
-          const shown = here.filter(matches);
-          if (words && shown.length === 0) return null;
-          return (
-            <View key={floor.id} style={{ gap: 8, paddingTop: 14 }}>
-              {manyFloors ? (
-                <Head
-                  title={floor.name}
-                  icon="layers-outline"
-                  text={`${plural(here.length, 'dining area')} · ${plural(here.reduce((n, a) => n + a.table_count, 0), 'table')}${floor.active ? '' : ' · switched off'}`}
-                  right={<View style={{ marginVertical: -6, marginRight: -6 }}><MoreButton label={`Actions for ${floor.name}`} onPress={() => setMenu({ floor, index })} /></View>}
-                />
-              ) : null}
-              {shown.length ? <DragList data={shown} keyOf={(a) => a.id} disabled={!!words} onReorder={reorder} renderRow={areaRow} /> : null}
-              {here.length === 0 ? (
-                <Pressable
-                  onPress={() => setEditing({ floorId: floor.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add a dining area on ${floor.name}`}
-                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 60, paddingHorizontal: 12, borderRadius: t.radius.card, borderWidth: 2, borderStyle: 'dashed', borderColor: t.c.chair, backgroundColor: pressed ? t.c.fill : 'transparent' })}
-                >
-                  <Icon name="plus" size={20} color="accent" />
-                  <Txt weight={600} color="orangeInk">
-                    {manyFloors ? `Add a dining area on ${floor.name}` : 'Add your first dining area'}
-                  </Txt>
-                </Pressable>
-              ) : null}
-            </View>
-          );
-        })
+        <View style={{ gap: 14, paddingTop: 14 }}>
+          {floors.map((floor, index) => {
+            const here = areas.filter((a) => a.floor_id === floor.id);
+            const shown = here.filter(matches);
+            if (narrowed && shown.length === 0) return null;
+            const counts = `${plural(here.length, 'area')} · ${plural(here.reduce((n, a) => n + (a.table_count || 0), 0), 'table')}${floor.active ? '' : ' · Off'}`;
+            return (
+              <View key={floor.id} style={{ gap: 10 }}>
+                {manyFloors ? (
+                  // The floor's heading opens its actions: rename, move, switch off, delete.
+                  <Pressable
+                    onPress={() => setMenu({ floor, index })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Actions for ${floor.name}: ${counts}`}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, minHeight: 30, opacity: pressed ? 0.6 : 1 })}
+                  >
+                    <IconTile glyph="layers" glyphSize={17} stroke={2.2} size={30} radius={9} tone={floor.active ? 'primaryTint' : 'fill'} color={floor.active ? 'primary' : 'textSecondary'} />
+                    <Txt size={15} weight={600} numberOfLines={1} color={floor.active ? 'text' : 'textSecondary'} style={{ flex: 1 }}>
+                      {floor.name}
+                    </Txt>
+                    <Txt size={12} weight={500} color="textSecondary" tabular>
+                      {counts}
+                    </Txt>
+                  </Pressable>
+                ) : null}
+                {shown.length ? (
+                  <View style={[{ borderRadius: t.radius.list, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline]}>
+                    {shown.map((area, i) => (
+                      <Fragment key={area.id}>
+                        {i ? <View style={{ height: 1, backgroundColor: t.c.line }} /> : null}
+                        {areaRow(area, here.indexOf(area), here.length)}
+                      </Fragment>
+                    ))}
+                  </View>
+                ) : null}
+                {here.length === 0 ? (
+                  <Pressable
+                    onPress={() => setEditing({ floorId: floor.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add a dining area on ${floor.name}`}
+                    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 60, paddingHorizontal: 12, borderRadius: t.radius.list, borderWidth: 2, borderStyle: 'dashed', borderColor: t.c.chair, backgroundColor: pressed ? t.c.fill : 'transparent' })}
+                  >
+                    <Glyph name="plus" size={18} color="primary" stroke={2.4} />
+                    <Txt weight={600} color="orangeInk">
+                      {manyFloors ? `Add a dining area on ${floor.name}` : 'Add your first dining area'}
+                    </Txt>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
       )}
-      {synced && words && !areas.some(matches) ? <ListState empty art="find" title="No area matches" text="Try another name." /> : null}
+      {synced && narrowed && !areas.some(matches) ? <ListState empty art="find" title="No area matches" text={words ? 'Try another name.' : 'Change the filter to see more.'} /> : null}
+
+      <TableFilterSheet
+        visible={filtering}
+        onClose={() => setFiltering(false)}
+        value={filter}
+        onApply={setFilter}
+        floors={floors}
+        areas={areas}
+        tables={[]}
+        kinds={false}
+        perArea={(id) => tablesOf[id] ?? 0}
+        countOf={(choice) => areas.filter((a) => !choice.areaIds || choice.areaIds.includes(a.id)).reduce((n, a) => n + (a.table_count || 0), 0)}
+      />
 
       <AreaSheet visible={editing !== undefined} area={editing?.id ? editing : null} floorId={editing?.floorId} onClose={() => setEditing(undefined)} onSaved={refresh} />
 
@@ -188,6 +251,8 @@ export default function DiningAreas() {
         onClose={() => setMenu(null)}
         actions={areaMenu ? [
           { icon: 'pencil-outline', title: 'Edit Dining Area', subtitle: 'Name, type, and which floor it is on', onPress: () => setEditing(areaMenu) },
+          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first on its floor' : undefined, disabled: menu.index <= 0, onPress: () => moveArea(areaMenu, -1) },
+          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === menu.of - 1 ? 'It is the last on its floor' : undefined, disabled: menu.index >= menu.of - 1, onPress: () => moveArea(areaMenu, 1) },
           { icon: 'trash-can-outline', title: 'Remove Dining Area', destructive: true, onPress: () => setRemoving({ area: areaMenu }) },
         ] : []}
       />

@@ -4,14 +4,14 @@ import { useTheme } from '../theme';
 import { money } from '../lib/format';
 import { usePrices } from '../lib/prices';
 import { send } from '../lib/ws';
-import { BottomSheet } from './BottomSheet';
+import { BottomSheet, useSheetTyping } from './BottomSheet';
 import { Txt, Title } from './Txt';
 import { Glyph } from './Glyph';
 import { Chip } from './Chip';
 import { Button } from './Button';
 import { Stepper } from './Stepper';
 import { VegMark } from './VegMark';
-import { NoteField } from './ItemSheet';
+import { SheetField, SheetSummary, NotWhileTyping } from './TypingField';
 import { Dash } from './Card';
 import { dishName, extrasOf } from './OrderLines';
 
@@ -77,28 +77,38 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
       visible
       divided
       onClose={onClose}
+      // While the keyboard is up (board 7b2): the dish, the reason and the new total in one row.
+      summary={
+        <SheetSummary
+          lead={<VegMark veg={item.veg} />}
+          title={`${dishName(item)} × ${qty}`}
+          line={[reason, prices.show && (exact || failed) ? `New total ${failed ? money(Math.max(0, before - amount)) : money(exact.total_after)}` : null].filter(Boolean).join(' · ') || 'No reason picked yet'}
+        />
+      }
       title={
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-          <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-            <Title accessibilityRole="header">{voiding ? 'Request void' : 'Request cancel'}</Title>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c.primaryTint }}>
-              <Glyph name="lock" size={12} color="orangeInk" stroke={2.2} />
-              <Txt size={12} weight={600} color="orangeInk">
-                Needs manager approval
-              </Txt>
+        <CancelTitle voiding={voiding}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+              <Title accessibilityRole="header">{voiding ? 'Request void' : 'Request cancel'}</Title>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c.primaryTint }}>
+                <Glyph name="lock" size={12} color="orangeInk" stroke={2.2} />
+                <Txt size={12} weight={600} color="orangeInk">
+                  Needs manager approval
+                </Txt>
+              </View>
             </View>
+            {prices.show ? (
+              <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
+                <Txt size={12} weight={500} color="textSecondary">
+                  Order total
+                </Txt>
+                <Txt size={22} weight={600} tabular>
+                  {money(order.total)}
+                </Txt>
+              </View>
+            ) : null}
           </View>
-          {prices.show ? (
-            <View style={{ alignItems: 'flex-end', paddingTop: 2 }}>
-              <Txt size={12} weight={500} color="textSecondary">
-                Order total
-              </Txt>
-              <Txt size={22} weight={600} tabular>
-                {money(order.total)}
-              </Txt>
-            </View>
-          ) : null}
-        </View>
+        </CancelTitle>
       }
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -107,73 +117,106 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
         </View>
       }
     >
-      <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 }, t.edge, t.outline]}>
-        <VegMark veg={item.veg} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Txt size={14} weight={600}>
-            {dishName(item)}
-          </Txt>
-          <Txt size={12} weight={500} color="textSecondary">
-            {[extrasOf(item), prices.show ? `${money(item.unit_price)} each` : null].filter(Boolean).join(' · ') || 'No customisation'}
-          </Txt>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c[stateBg] }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[stateDot] }} />
-          <Txt size={12} weight={600} color={stateFg}>
-            {stateLabel}
-          </Txt>
-        </View>
-      </View>
-
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <Txt size={15} weight={600} style={{ flexShrink: 1 }}>
-          {voiding ? 'Quantity to void' : 'Quantity to cancel'}
-        </Txt>
-        <Stepper compact name={voiding ? 'to void' : 'to cancel'} value={qty} of={item.qty} min={1} max={item.qty} onChange={setQty} />
-      </View>
-
-      <View style={{ gap: 10 }}>
-        <Txt size={15} weight={600}>
-          Reason
-        </Txt>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {REASONS.map((r) => (
-            <Chip key={r} label={r} low selected={reason === r} onPress={() => setReason(r)} />
-          ))}
-        </View>
-      </View>
-
-      <NoteField icon="note" value={note} onChangeText={setNote} placeholder={reason === 'Other' ? 'Say what happened' : 'Add a note (optional)'} label="Note" maxLength={150} low />
-
-      {prices.show ? (
-        <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-            <Txt size={13} weight={500} color="textSecondary">
-              {failed ? 'Items total' : 'Order total'}
+      <NotWhileTyping>
+        <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 }, t.edge, t.outline]}>
+          <VegMark veg={item.veg} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt size={14} weight={600}>
+              {dishName(item)}
             </Txt>
-            <Txt size={13} weight={500} color="textSecondary" tabular>
-              {money(before)}
+            <Txt size={12} weight={500} color="textSecondary">
+              {[extrasOf(item), prices.show ? `${money(item.unit_price)} each` : null].filter(Boolean).join(' · ') || 'No customisation'}
             </Txt>
           </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-            <Txt size={13} weight={600} color="errorText" style={{ flexShrink: 1 }}>
-              {item.name_snapshot} × {qty}
-            </Txt>
-            <Txt size={13} weight={600} color="errorText" tabular>
-              −{money(amount)}
-            </Txt>
-          </View>
-          <Dash style={{ marginVertical: 4 }} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Txt size={13} weight={500} color="textSecondary">
-              {failed ? 'New items total' : 'New total'}
-            </Txt>
-            <Txt size={18} weight={600} tabular color={exact || failed ? 'text' : 'textSecondary'} accessibilityLabel={exact || failed ? undefined : 'Working out the new total'}>
-              {failed ? money(Math.max(0, before - amount)) : exact ? money(exact.total_after) : '…'}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c[stateBg] }}>
+            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[stateDot] }} />
+            <Txt size={12} weight={600} color={stateFg}>
+              {stateLabel}
             </Txt>
           </View>
         </View>
-      ) : null}
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Txt size={15} weight={600} style={{ flexShrink: 1 }}>
+            {voiding ? 'Quantity to void' : 'Quantity to cancel'}
+          </Txt>
+          <Stepper compact name={voiding ? 'to void' : 'to cancel'} value={qty} of={item.qty} min={1} max={item.qty} onChange={setQty} />
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Txt size={15} weight={600}>
+            Reason
+          </Txt>
+          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {REASONS.map((r) => (
+              <Chip key={r} label={r} low selected={reason === r} onPress={() => setReason(r)} />
+            ))}
+          </View>
+        </View>
+      </NotWhileTyping>
+
+      <SheetField
+        icon="note"
+        value={note}
+        onChangeText={setNote}
+        placeholder={reason === 'Other' ? 'Say what happened' : 'Add a note (optional)'}
+        label="Note for manager"
+        maxLength={120}
+        hint={reason === 'Other' ? 'Say what happened. The manager sees this with the request.' : 'Optional. The manager sees this with the request.'}
+        picks={['Guest left', 'Ordered twice', 'Wrong table']}
+      />
+
+      <NotWhileTyping>
+        {prices.show ? (
+          <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <Txt size={13} weight={500} color="textSecondary">
+                {failed ? 'Items total' : 'Order total'}
+              </Txt>
+              <Txt size={13} weight={500} color="textSecondary" tabular>
+                {money(before)}
+              </Txt>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+              <Txt size={13} weight={600} color="errorText" style={{ flexShrink: 1 }}>
+                {item.name_snapshot} × {qty}
+              </Txt>
+              <Txt size={13} weight={600} color="errorText" tabular>
+                −{money(amount)}
+              </Txt>
+            </View>
+            <Dash style={{ marginVertical: 4 }} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Txt size={13} weight={500} color="textSecondary">
+                {failed ? 'New items total' : 'New total'}
+              </Txt>
+              <Txt size={18} weight={600} tabular color={exact || failed ? 'text' : 'textSecondary'} accessibilityLabel={exact || failed ? undefined : 'Working out the new total'}>
+                {failed ? money(Math.max(0, before - amount)) : exact ? money(exact.total_after) : '…'}
+              </Txt>
+            </View>
+          </View>
+        ) : null}
+      </NotWhileTyping>
     </BottomSheet>
+  );
+}
+
+// The title. While the keyboard is up it is one short row (board 7b2): the words and a small
+// "Needs approval" tag, without the order total.
+function CancelTitle({ voiding, children }) {
+  const t = useTheme();
+  if (!useSheetTyping()) return children;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Title accessibilityRole="header" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {voiding ? 'Request void' : 'Request cancel'}
+      </Title>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c.primaryTint }}>
+        <Glyph name="lock" size={12} color="orangeInk" stroke={2.2} />
+        <Txt size={12} weight={600} color="orangeInk">
+          Needs approval
+        </Txt>
+      </View>
+    </View>
   );
 }

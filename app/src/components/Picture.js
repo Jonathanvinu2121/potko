@@ -43,10 +43,12 @@ export function Avatar({ name = '', imageId, role, size = 48 }) {
   const t = useTheme();
   if (imageId) return <Image source={pictureSource(imageId)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c.fill2 }} accessibilityIgnoresInvertColors />;
   const [bg, fg] = ROLE_LOOK[role] ?? ['fill2', 'text'];
+  // The letter's size and weight for the size of the circle (the boards: 26 → 11, 40 → 14, 64 → 24).
+  const letter = size <= 28 ? [11, 600] : size < 36 ? [13, 700] : size <= 44 ? [14, 600] : size < 56 ? [17, 700] : size <= 70 ? [24, 600] : [30, 700];
   return (
     <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: t.c[bg], alignItems: 'center', justifyContent: 'center' }, t.outline]}>
       {name?.trim() ? (
-        <Txt size={size > 70 ? 30 : size < 40 ? 13 : 17} weight={700} color={fg} allowFontScaling={false}>
+        <Txt size={letter[0]} weight={letter[1]} color={fg} allowFontScaling={false}>
           {initials(name).slice(0, 1)}
         </Txt>
       ) : (

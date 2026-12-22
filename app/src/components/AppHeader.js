@@ -17,6 +17,7 @@ import { Txt, Big, Title, Small } from './Txt';
 import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { Glyph } from './Glyph';
+import { Turn } from '../theme/motion';
 import { BottomSheet } from './BottomSheet';
 import { Avatar, pictureSource } from './Picture';
 import { ListRow, Dot } from './Rows';
@@ -156,7 +157,8 @@ export function AccountButton({ ring }) {
 // on it may be old.
 function Reconnecting() {
   const status = useConnection((s) => s.status);
-  if (status === 'online') return null;
+  const signedIn = useAuth((s) => !!s.user); // before sign-in there is no live connection to lose
+  if (!signedIn || status === 'online') return null;
   return (
     <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 24 }}>
       <Icon name="wifi-off" size={16} color="headOffline" />
@@ -219,10 +221,20 @@ export function Crumbs({ trail: full, still, goTo, fill, onBack }) {
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1;
             const link = !last && !still && (crumb.href || crumb.onPress);
-            const words = (
-              <Txt size={14} weight={600} color={last ? 'headText' : link ? 'headAccent' : 'headSoft'} numberOfLines={1} allowFontScaling={false}>
+            const ink = last ? 'headText' : link ? 'headAccent' : 'headSoft';
+            const label = (
+              <Txt size={14} weight={600} color={ink} numberOfLines={1} allowFontScaling={false}>
                 {crumb.label}
               </Txt>
+            );
+            // A tab's drawing before its name (the manager's tab pages, see crumbsFor).
+            const words = crumb.glyph ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Glyph name={crumb.glyph} size={16} color={crumb.glyphColor ?? ink} />
+                {label}
+              </View>
+            ) : (
+              label
             );
             return (
               <View key={`${crumb.label}-${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -333,7 +345,9 @@ export function HeaderTab() {
             t.name === 'contrast' ? null : { boxShadow: `0px 4px 8px ${t.c.shadow}` },
           ]}
         >
-          <Glyph name="chevron-down" size={14} color="headAccent" style={open ? { transform: [{ rotate: '180deg' }] } : null} />
+          <Turn on={open}>
+            <Glyph name="chevron-down" size={14} color="headAccent" />
+          </Turn>
         </View>
       )}
     </Pressable>

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../../../src/theme';
 import { useAuth } from '../../../../src/store/auth';
@@ -7,22 +7,17 @@ import { useLive } from '../../../../src/store/live';
 import { mayChange } from '../../../../src/store/staff';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
-import { dayTime, plural, staffId } from '../../../../src/lib/format';
+import { clock, dayTime, money, plural, staffId, tableName } from '../../../../src/lib/format';
 import { ROLE_LABEL } from '../../../../src/lib/roles';
 import { accountEvent } from '../../../../src/lib/audit';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
-import { Txt, Small, Title } from '../../../../src/components/Txt';
-import { Icon } from '../../../../src/components/Icon';
-import { Chip } from '../../../../src/components/Chip';
-import { Button } from '../../../../src/components/Button';
-import { Card, Group } from '../../../../src/components/Card';
-import { ListRow } from '../../../../src/components/Rows';
+import { Txt } from '../../../../src/components/Txt';
+import { Glyph } from '../../../../src/components/Glyph';
 import { ConfirmSheet } from '../../../../src/components/ConfirmSheet';
-import { Timeline } from '../../../../src/components/Bits';
-import { Tabs } from '../../../../src/components/Lists';
+import { ArrowDot, IconTile, ListCard, Segments } from '../../../../src/components/Kit';
 import { ListState } from '../../../../src/components/Feedback';
-import { IconTile, Person } from '../../../../src/components/Picture';
+import { Person } from '../../../../src/components/Picture';
 import { ResetPasswordSheet, LoginCodeSheet } from '../../../../src/components/StaffSheets';
 
 const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
@@ -35,40 +30,117 @@ function lastMonth() {
   return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`;
 }
 
-// One fact about the person: an icon, what it is, and its value (a long one stands under it).
-function Fact({ icon, label, value }) {
-  const t = useTheme();
-  const tight = useWindowDimensions().width < 380 || t.text(15).fontSize > 15;
-  const under = String(value).length > (tight ? 18 : 30);
+const PAYMENT = { take: 'Can take payment', close: 'Close table only', none: 'No access' };
+
+// What a request they made says in their activity (board M11d): Asked 10% discount · Table 10.
+function requestTitle(r) {
+  const p = r.payload || {};
+  const qty = p.qty ?? r.item_qty ?? 1;
+  const place = r.table_label ? tableName(r.table_label) : `Order #${r.order_number}`;
+  const what =
+    r.type === 'discount'
+      ? p.value == null && p.pct == null
+        ? 'Asked a discount'
+        : `Asked ${p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} discount`
+      : r.type === 'refund'
+        ? `Asked a refund${p.amount != null ? ` of ${money(p.amount)}` : ''}`
+        : `Asked to ${r.type === 'void' ? 'void' : 'cancel'} ${plural(qty, 'item')}`;
+  return `${what} · ${place}`;
+}
+const REQUEST_LOOK = {
+  discount: { glyph: 'tag', tone: 'primaryTint', color: 'primary' },
+  cancel: { glyph: 'close', tone: 'errorTint', color: 'errorText' },
+  void: { glyph: 'receipt-x', tone: 'voidTint', color: 'voidInk' },
+  refund: { glyph: 'cash', tone: 'errorTint', color: 'errorText' },
+};
+// The square beside an account event: a sign-in plain, a change grey, a lock-out red.
+function accountLook(entry) {
+  const n = entry.new || {};
+  if (entry.action === 'session.login') return { glyph: 'sign-in', tone: 'fill', color: 'text' };
+  if (/logout|revoke/.test(entry.action)) return { glyph: 'sign-out', tone: 'track', color: 'textSecondary' };
+  if (/failed|delete/.test(entry.action) || n.active === false) return { glyph: 'user-off', tone: 'errorTint', color: 'errorText' };
+  if (n.active === true) return { glyph: 'user', tone: 'successTint', color: 'successText' };
+  if (n.password) return { glyph: 'lock', tone: 'track', color: 'textSecondary' };
+  if (n.payment_access || n.can_collect_payment !== undefined) return { glyph: 'money', tone: 'track', color: 'textSecondary' };
+  if (n.access) return { glyph: 'layers', tone: 'track', color: 'textSecondary' };
+  if (n.terminals) return { glyph: 'kitchen', tone: 'track', color: 'textSecondary' };
+  if (n.permissions) return { glyph: 'shield', tone: 'track', color: 'textSecondary' };
+  return { glyph: 'user', tone: 'track', color: 'textSecondary' };
+}
+// Today, Yesterday, 2 Dec
+function dayOf(iso) {
+  const d = new Date(iso);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const days = Math.floor((start.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+// One fact about the person (Overview): a drawing, what it is, and its value on the right.
+function Fact({ glyph, label, value }) {
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 14, minHeight: 54, paddingVertical: 15, paddingHorizontal: 16 }}>
-      <View style={{ height: 22, justifyContent: 'center' }}>
-        <Icon name={icon} size={20} color="textSecondary" />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, flexDirection: under ? 'column' : 'row', gap: under ? 2 : 14 }}>
-        <Txt color="textSecondary" style={{ flexShrink: 1 }}>
-          {label}
-        </Txt>
-        <Txt weight={600} style={under ? null : { flex: 1, textAlign: 'right' }}>
-          {value}
-        </Txt>
-      </View>
+    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingVertical: 10, paddingHorizontal: 14 }}>
+      <Glyph name={glyph} size={20} color="textSecondary" />
+      <Txt size={14} weight={500} color="textSecondary" style={{ flexShrink: 1 }}>
+        {label}
+      </Txt>
+      <Txt size={14} weight={600} style={{ flex: 1, textAlign: 'right' }}>
+        {value}
+      </Txt>
     </View>
   );
 }
 
-// One thing that can be done with the account.
-function Act({ icon, title, color = 'text', tone, disabled, onPress }) {
-  return <ListRow low left={<Icon name={icon} color={disabled ? 'textSecondary' : color} />} title={title} tone={tone} disabled={disabled} chevron={!disabled} onPress={onPress} style={{ minHeight: 60 }} />;
+// One thing that can be done with the account, with the arrow when it can be done now.
+function Act({ glyph, title, color = 'text', disabled, onPress }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: pressed ? t.c.pressed : 'transparent' })}
+    >
+      <Glyph name={glyph} size={20} color={disabled ? 'textSecondary' : color} />
+      <Txt size={15} weight={600} color={disabled ? 'textSecondary' : color} style={{ flex: 1 }}>
+        {title}
+      </Txt>
+      {disabled ? null : <ArrowDot size={32} />}
+    </Pressable>
+  );
 }
 
-const TONE = { success: 'success', error: 'error', warning: 'warning', primary: 'primary' };
-const PAYMENT = { take: 'Can take payment', close: 'Close table only', none: 'No access' };
+// What they may reach (Role & Access): a coloured square, the part, and what it is set to.
+function Access({ glyph, title, sub, onPress }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${title}: ${sub}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: pressed ? t.c.pressed : 'transparent' })}
+    >
+      <IconTile glyph={glyph} glyphSize={19} size={40} radius={11} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Txt size={15} weight={600}>
+          {title}
+        </Txt>
+        <Txt size={12} weight={500} color="textSecondary">
+          {sub}
+        </Txt>
+      </View>
+      {onPress ? <ArrowDot size={32} /> : null}
+    </Pressable>
+  );
+}
 
-// More > Staff > one person: who they are, what they may use, and what has happened to the account.
+// More > Staff > one person (boards M11b, M11c, M11d): who they are, what they may use, and what
+// they and others have done with the account.
 export default function StaffProfile() {
+  const t = useTheme();
   const router = useRouter();
-  const narrow = useWindowDimensions().width < 360;
   const id = Number(useLocalSearchParams().id);
   const me = useAuth((s) => s.user);
   const seesReports = !!me?.permissions?.['reports.view'];
@@ -98,7 +170,7 @@ export default function StaffProfile() {
 
   if (!data) {
     return (
-      <Screen narrow header={<AppHeader title="Staff Profile" back />}>
+      <Screen narrow header={<AppHeader title="Staff profile" back />}>
         <ListState loading={!error} error={error} onRetry={() => load()} rows={4} rowHeight={84} />
       </Screen>
     );
@@ -111,6 +183,7 @@ export default function StaffProfile() {
   const access = data.assigned;
   const payment = PAYMENT[person.payment_access ?? (person.can_collect_payment ? 'take' : 'close')];
   const edit = (step) => () => router.push(`/more/staff/edit?id=${id}${step ? `&step=${step}` : ''}`);
+  const priceSub = person.role === 'waiter' && person.permissions['bills.view'] === false ? 'Never sees prices or bills' : person.permissions['prices.view'] === false ? 'Cannot see prices' : 'Can see prices';
 
   const act = async () => {
     setBusy(true);
@@ -147,108 +220,171 @@ export default function StaffProfile() {
       })
       .catch(fail);
 
-  const editButton = editable ? <Button title="Edit" icon="pencil-outline" variant="secondary" small onPress={edit()} style={narrow ? { alignSelf: 'flex-start' } : null} /> : null;
-  const accessRow = (icon, title, sub, step) => <ListRow key={title} left={<IconTile icon={icon} />} title={title} sub={sub} chevron={editable} onPress={editable ? edit(step) : undefined} />;
+  // Activity: what happened to the account and what they asked for, newest first, a day at a time.
+  const byOther = (entry) => (entry.user_id && entry.user_id !== person.id ? (entry.by_name === ROLE_LABEL[entry.by_role] ? entry.by_name : entry.by_name || ROLE_LABEL[entry.by_role] || 'staff') : null);
+  const events = [
+    ...data.activity.map((entry) => {
+      const n = entry.new || {};
+      const device = entry.action === 'session.login' && n.device && !/unknown/i.test(n.device) ? n.device : null;
+      const base = entry.action === 'user.edit' && n.payment_access ? `Payment set to ${PAYMENT[n.payment_access] ?? n.payment_access}` : accountEvent(entry).title;
+      const by = byOther(entry);
+      return { key: `a${entry.id}`, at: entry.at, title: `${base}${device ? ` on ${device}` : ''}${by ? ` · by ${by}` : ''}`, look: accountLook(entry) };
+    }),
+    ...(data.requests ?? []).map((r) => ({ key: `r${r.id}`, at: r.created_at, title: requestTitle(r), look: REQUEST_LOOK[r.type] ?? REQUEST_LOOK.discount })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const days = [];
+  for (const e of events) {
+    const day = dayOf(e.at);
+    if (days.length && days[days.length - 1].day === day) days[days.length - 1].list.push(e);
+    else days.push({ day, list: [e] });
+  }
 
   return (
-    <Screen narrow header={<AppHeader title="Staff Profile" crumb={person.name} back />}>
-      <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', paddingHorizontal: 4, paddingBottom: 16 }}>
-        <Person name={person.name} imageId={person.image_id} role={person.active ? person.role : null} size={76} online={person.active && online} on="background" />
-        <View style={{ flex: 1, minWidth: 0 }}>
+    <Screen narrow header={<AppHeader title="Staff profile" crumb={person.name} back />}>
+      <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center', paddingBottom: 14 }}>
+        <Person name={person.name} imageId={person.image_id} role={person.active ? person.role : null} size={64} online={person.active && online} on="background" />
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8, flexWrap: 'wrap' }}>
-            <Title accessibilityLabel={`${person.name}, ${person.active ? (online ? 'online' : 'offline') : 'access off'}`}>{person.name}</Title>
-            {person.active ? null : <Chip label="Access off" tone="error" />}
+            <Txt size={20} weight={600} accessibilityRole="header" accessibilityLabel={`${person.name}, ${person.active ? (online ? 'online' : 'offline') : 'access off'}`}>
+              {person.name}
+            </Txt>
+            {person.active ? null : (
+              <View style={{ height: 22, paddingHorizontal: 8, borderRadius: t.radius.pill, justifyContent: 'center', backgroundColor: t.c.errorTint }}>
+                <Txt size={11} weight={600} color="errorText">
+                  Access off
+                </Txt>
+              </View>
+            )}
           </View>
-          <Small>
+          <Txt size={13} weight={500} color="textSecondary">
             {ROLE_LABEL[person.role]} · {staffId(person.login_id)}
-          </Small>
-          {person.phone ? <Small tabular>{person.phone}</Small> : null}
-          {person.email ? <Small>{person.email}</Small> : null}
-          <Small>Joined {new Date(person.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</Small>
-          {narrow && editButton ? <View style={{ paddingTop: 10 }}>{editButton}</View> : null}
+          </Txt>
+          <Txt size={12} weight={500} color="textSecondary">
+            Joined {new Date(person.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}
+          </Txt>
         </View>
-        {narrow ? null : editButton}
+        {editable ? (
+          <Pressable
+            onPress={edit()}
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${person.name}`}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 42, paddingHorizontal: 14, borderRadius: 12, backgroundColor: pressed ? t.c.pressed : t.c.card }, t.edge]}
+          >
+            <Glyph name="pencil" size={16} color="text" />
+            <Txt size={14} weight={600}>
+              Edit
+            </Txt>
+          </Pressable>
+        ) : null}
       </View>
 
-      <Tabs options={[{ value: 'overview', label: 'Overview' }, { value: 'access', label: 'Role & Access' }, { value: 'activity', label: 'Activity' }]} value={tab} onChange={setTab} />
+      <Segments
+        fit
+        options={[
+          { value: 'overview', label: 'Overview' },
+          { value: 'access', label: 'Role & Access' },
+          { value: 'activity', label: 'Activity' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
-      <View style={{ gap: 12, paddingTop: 14 }}>
+      <View style={{ gap: 14, paddingTop: 14 }}>
         {/* Role & Access: what this person may reach, one row per step of Edit. The role itself is
             set once; changing it is a small option at the end, not the first thing offered. */}
         {tab === 'access' ? (
           <>
-            <Group inset={78}>
-              {person.role === 'waiter' ? accessRow('layers-outline', 'Dining Area Access', access.everywhere ? 'All dining areas' : access.areas.map((a) => a.name).join(', '), 'areas') : null}
-              {person.role === 'waiter' ? accessRow('table-furniture', 'Table Access', access.areas.some((a) => a.mode === 'tables') ? 'Chosen tables' : 'All tables', 'tables') : null}
-              {person.role === 'waiter' ? accessRow('cash-multiple', 'Payment Permission', payment, 'payment') : null}
-              {person.role === 'waiter' || person.role === 'cashier'
-                ? accessRow('tag-outline', 'Price Visibility', person.role === 'waiter' && person.permissions['bills.view'] === false ? 'Never sees prices or bills' : person.permissions['prices.view'] === false ? 'Cannot see prices' : 'Can see prices', 'prices')
-                : null}
-              {person.role === 'chef' ? accessRow('pot-steam-outline', 'Kitchen Access', access.terminals.map((k) => k.name).join(', ') || 'None yet', 'terminals') : null}
-              {person.role === 'manager'
-                ? accessRow('chart-bar', 'Business Numbers & Approvals', [person.permissions['reports.view'] === false ? 'No business numbers' : 'Sees business numbers', person.permissions['approvals.decide'] === false ? 'cannot approve' : 'approves with PIN'].join(' · '), 'business')
-                : null}
-              {person.role === 'admin' ? <ListRow left={<IconTile icon="shield-crown-outline" tone="primary" />} title="Full access" sub="An admin can do everything" /> : null}
-            </Group>
-            {editable && person.id !== me?.id ? <Button title="Change role" variant="link" quiet onPress={edit('role')} style={{ alignSelf: 'center' }} /> : null}
+            <ListCard>
+              {person.role === 'waiter' ? <Access glyph="layers" title="Dining area access" sub={access.everywhere ? 'All dining areas' : access.areas.map((a) => a.name).join(', ')} onPress={editable ? edit('areas') : undefined} /> : null}
+              {person.role === 'waiter' ? <Access glyph="table" title="Table access" sub={access.areas.some((a) => a.mode === 'tables') ? 'Chosen tables' : 'All tables'} onPress={editable ? edit('tables') : undefined} /> : null}
+              {person.role === 'waiter' ? <Access glyph="money" title="Payment permission" sub={payment} onPress={editable ? edit('payment') : undefined} /> : null}
+              {person.role === 'waiter' || person.role === 'cashier' ? <Access glyph="tag" title="Price visibility" sub={priceSub} onPress={editable ? edit('prices') : undefined} /> : null}
+              {person.role === 'chef' ? <Access glyph="kitchen" title="Kitchen access" sub={access.terminals.map((k) => k.name).join(', ') || 'None yet'} onPress={editable ? edit('terminals') : undefined} /> : null}
+              {person.role === 'manager' ? (
+                <Access
+                  glyph="bars"
+                  title="Business numbers & approvals"
+                  sub={[person.permissions['reports.view'] === false ? 'No business numbers' : 'Sees business numbers', person.permissions['approvals.decide'] === false ? 'cannot approve' : 'approves with PIN'].join(' · ')}
+                  onPress={editable ? edit('business') : undefined}
+                />
+              ) : null}
+              {person.role === 'admin' ? <Access glyph="shield" title="Full access" sub="An admin can do everything" /> : null}
+            </ListCard>
+            {editable && person.id !== me?.id ? (
+              <Pressable onPress={edit('role')} accessibilityRole="button" hitSlop={6} style={({ pressed }) => ({ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
+                <Txt size={14} weight={600}>
+                  Change role
+                </Txt>
+              </Pressable>
+            ) : null}
           </>
         ) : null}
 
         {tab === 'overview' ? (
           <>
-            <Group inset={50}>
-              <Fact icon="account-outline" label="Role" value={ROLE_LABEL[person.role]} />
-              {person.role === 'waiter' ? <Fact icon="layers-outline" label="Access Floors" value={access.everywhere ? 'All floors' : access.areas.map((a) => a.name).join(', ')} /> : null}
-              {person.role === 'waiter' ? <Fact icon="table-furniture" label="Table Access" value={access.areas.some((a) => a.mode === 'tables') ? access.areas.map((a) => (a.mode === 'tables' ? `${a.tables.join(', ')} (${a.name})` : `All of ${a.name}`)).join('; ') : 'All tables'} /> : null}
-              {person.role === 'waiter' ? <Fact icon="cash-multiple" label="Payment" value={payment} /> : null}
-              {person.role === 'chef' ? <Fact icon="pot-steam-outline" label="Assigned Kitchens" value={access.terminals.map((k) => k.name).join(', ') || 'None yet'} /> : null}
-              {person.role === 'waiter' || person.role === 'cashier' ? <Fact icon="percent-outline" label="Discount Limit" value={`Up to ${person.discount_limit}% without approval`} /> : null}
-              {person.permissions['approvals.decide'] ? <Fact icon="shield-key-outline" label="Approval PIN" value={person.has_pin ? 'Set' : 'Not set yet'} /> : null}
-              <Fact icon="login" label="Last Login" value={person.last_login_at ? dayTime(person.last_login_at) : 'Never'} />
-            </Group>
+            <ListCard>
+              <Fact glyph="user" label="Role" value={ROLE_LABEL[person.role]} />
+              {person.role === 'waiter' ? <Fact glyph="layers" label="Floors" value={access.everywhere ? 'All floors' : access.areas.map((a) => a.name).join(', ')} /> : null}
+              {person.role === 'waiter' ? <Fact glyph="table" label="Tables" value={access.areas.some((a) => a.mode === 'tables') ? access.areas.map((a) => (a.mode === 'tables' ? `${a.tables.join(', ')} (${a.name})` : `All of ${a.name}`)).join('; ') : 'All tables'} /> : null}
+              {person.role === 'waiter' ? <Fact glyph="money" label="Payment" value={payment} /> : null}
+              {person.role === 'chef' ? <Fact glyph="kitchen" label="Kitchens" value={access.terminals.map((k) => k.name).join(', ') || 'None yet'} /> : null}
+              {person.role === 'waiter' || person.role === 'cashier' ? <Fact glyph="percent" label="Discount limit" value={`Up to ${person.discount_limit ?? person.discount_limit_pct ?? 0}% without approval`} /> : null}
+              {person.permissions['approvals.decide'] ? <Fact glyph="shield" label="Approval PIN" value={person.has_pin ? 'Set' : 'Not set yet'} /> : null}
+              {person.phone ? <Fact glyph="phone" label="Phone" value={person.phone} /> : null}
+              {person.email ? <Fact glyph="send" label="Email" value={person.email} /> : null}
+              <Fact glyph="sign-in" label="Last login" value={person.last_login_at ? dayTime(person.last_login_at) : 'Never'} />
+            </ListCard>
 
             {seesReports && ['waiter', 'chef', 'cashier'].includes(person.role) ? (
-              <Group>
-                <Act icon="chart-bar" title="See their numbers in Reports" onPress={() => router.push(`/more/reports/staff/${id}`)} />
-              </Group>
+              <ListCard>
+                <Act glyph="bars" title="See their numbers in Reports" onPress={() => router.push(`/more/reports/staff/${id}`)} />
+              </ListCard>
             ) : null}
 
             {editable ? (
-              <Group inset={54}>
+              <ListCard>
                 {person.id === me?.id ? null : person.active ? (
-                  <Act icon="account-cancel-outline" title="Switch Off Access" onPress={() => setConfirm('revoke')} />
+                  <Act glyph="user-off" title="Switch off access" onPress={() => setConfirm('revoke')} />
                 ) : (
-                  <Act icon="account-check-outline" color="success" title="Restore Access" onPress={restore} />
+                  <Act glyph="user" color="successText" title="Restore access" onPress={restore} />
                 )}
-                <Act icon="logout" title="Log Out from All Devices" disabled={openSessions.length === 0} onPress={() => setConfirm('logout')} />
-                <Act icon="lock-reset" title="Reset Password" onPress={() => setResetting(true)} />
-                {otpRoles?.includes(person.role) ? <Act icon="numeric" title="One-time login code" onPress={makeCode} /> : null}
-                {person.id !== me?.id ? <Act icon="trash-can-outline" color="error" tone="error" title="Delete Staff" onPress={() => setConfirm('delete')} /> : null}
-              </Group>
+                <Act glyph="sign-out" title="Log out from all devices" disabled={openSessions.length === 0} onPress={() => setConfirm('logout')} />
+                <Act glyph="lock" title="Reset password" onPress={() => setResetting(true)} />
+                {otpRoles?.includes(person.role) ? <Act glyph="sign-in" title="One-time login code" onPress={makeCode} /> : null}
+                {person.id !== me?.id ? <Act glyph="trash" color="errorText" title="Delete staff" onPress={() => setConfirm('delete')} /> : null}
+              </ListCard>
             ) : null}
           </>
         ) : null}
 
         {tab === 'activity' ? (
-          data.activity.length === 0 ? (
-            <ListState empty art="slip" title="Nothing recorded yet" text="Sign-ins and changes to this account will appear here." />
+          days.length === 0 ? (
+            <ListState empty art="slip" title="Nothing recorded yet" text="Sign-ins, requests and changes to this account will appear here." />
           ) : (
             <>
-              <Card style={{ paddingTop: 18, paddingBottom: 18 }}>
-                <Timeline
-                  entries={data.activity.map((entry) => {
-                    const event = accountEvent(entry);
-                    return {
-                      key: entry.id,
-                      title: event.title,
-                      sub: `${dayTime(entry.at)}${entry.new?.device ? ` · ${entry.new.device}` : ''}`,
-                      sub2: entry.user_id && entry.user_id !== person.id ? entry.by_name === ROLE_LABEL[entry.by_role] ? `By ${entry.by_name}` : `By ${ROLE_LABEL[entry.by_role] ?? 'staff'} (${entry.by_name})` : null,
-                      tone: TONE[event.tone],
-                    };
-                  })}
-                />
-              </Card>
-              <Small style={{ paddingHorizontal: 8 }}>The latest {plural(data.activity.length, 'entry', 'entries')}. The full record is in Settings, Audit log.</Small>
+              {days.map((d) => (
+                <View key={d.day} style={{ gap: 8 }}>
+                  <Txt size={12} weight={600} color="textSecondary" accessibilityRole="header" style={{ paddingLeft: 4, textTransform: 'uppercase' }}>
+                    {d.day}
+                  </Txt>
+                  <ListCard>
+                    {d.list.map((e) => (
+                      <View key={e.key} accessible accessibilityLabel={`${e.title}, ${clock(e.at)}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 10, paddingHorizontal: 14 }}>
+                        <IconTile glyph={e.look.glyph} glyphSize={17} size={34} radius={10} tone={e.look.tone} color={e.look.color} />
+                        <Txt size={14} weight={600} style={{ flex: 1 }}>
+                          {e.title}
+                        </Txt>
+                        <Txt size={12} weight={500} color="textSecondary" tabular>
+                          {clock(e.at)}
+                        </Txt>
+                      </View>
+                    ))}
+                  </ListCard>
+                </View>
+              ))}
+              <Txt size={12} weight={500} color="textSecondary" style={{ paddingHorizontal: 4 }}>
+                The last 30 days. The full record is in Settings, Audit log.
+              </Txt>
             </>
           )
         ) : null}
