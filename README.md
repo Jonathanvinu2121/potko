@@ -228,6 +228,7 @@ A link anyone can open to try POTKO, apart from the client's server: the `potko-
   restarts (on the free plan, after 15 minutes without visitors; the first visit after that takes about a minute);
 - the web app from the same address (`server/demo-web`, built with
   `EXPO_PUBLIC_API_URL=same-origin npx expo export --platform web --output-dir ../server/demo-web` in `app/`);
+- the landing page and its film at `/welcome` (`server/landing`, plain HTML), only where the web app is served too;
 - one-tap sign-in (developer mode), which a hosted server allows only for this in-memory demo.
 
 The build (`npm install && npm run demo:snapshot`) saves the demo database as `demo-db.tgz`, so each start

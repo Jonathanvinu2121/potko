@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>POTKO for restaurants</title>
+<meta name="claude:search" content="Landing page for POTKO, a restaurant ordering, kitchen and billing app. Visitors follow one table's order from the waiter's phone to the kitchen, the bill and the manager's desk, watch a short film, and open a live demo. Saffron and graphite, with real app screens. Also: restaurant POS website, KOT and billing software page.">
+<meta name="description" content="Waiters, kitchen, billing counter and manager on the same order at the same moment.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light;--saffron:#F4661B;--deep:#DC5714;--ink:#19191C;--paper:#fff;--peach:#FFE3D2;--mist:#F1F1F3;--soft:#5B5B63;--green:#1F9D55;--amber:#F5B63F;--red:#D93A3A}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--saffron);color:var(--ink);font:500 17px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+img,video{display:block;max-width:100%;height:auto}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:800;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+h1{font-size:clamp(40px,5.4vw,72px)}
+h2{font-size:clamp(32px,4vw,52px)}
+h3{font-size:clamp(21px,2vw,26px);font-weight:700;letter-spacing:-.02em;line-height:1.2}
+p{text-wrap:pretty;max-width:60ch}
+a{color:inherit}
+:focus-visible{outline:3px solid currentColor;outline-offset:4px;border-radius:8px}
+.band{padding:clamp(56px,8vw,120px) max(5vw,20px)}
+.in{max-width:1240px;margin-inline:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 26px;border-radius:16px;background:var(--ink);color:#fff;font-weight:700;text-decoration:none;transition:transform .15s}
+.btn:active{transform:scale(.97)}
+.btn.line{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+
+/* first screen */
+.hero{position:relative;overflow:hidden;background:var(--saffron)}
+nav{display:flex;align-items:center;gap:28px;padding:20px max(5vw,20px,calc((100vw - 1240px)/2));position:relative;z-index:2}
+nav .logo{margin-right:auto;display:block}
+nav .logo svg{height:34px;display:block}
+nav a.l{font-weight:600;text-decoration:none;padding:12px 0}
+nav a.l:hover{text-decoration:underline;text-underline-offset:5px}
+nav .btn{min-height:46px;padding:0 20px;border-radius:14px}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,64px);align-items:center;padding:clamp(20px,3vw,44px) 0 clamp(56px,7vw,104px) max(5vw,20px,calc((100vw - 1240px)/2));position:relative;z-index:1}
+.top p{font-size:clamp(18px,1.5vw,20px);margin:22px 0 30px;max-width:34ch}
+.top small{display:block;margin-top:18px;font-size:14px;font-weight:600;max-width:42ch}
+.bowl{position:absolute;right:-8vw;top:-4vw;width:78vw;max-width:1300px;color:var(--deep);opacity:.55;z-index:0}
+.show{position:relative;padding:0 0 5% 13%}
+.desk{border-radius:20px 0 0 20px;overflow:hidden;border:10px solid var(--ink);border-right:0;background:var(--ink);box-shadow:-18px 30px 60px #7a2a0055;width:118%;max-width:none}
+.desk img{width:100%}
+.phone{border-radius:34px;border:8px solid var(--ink);background:var(--ink);overflow:hidden;box-shadow:0 26px 50px #3b140066}
+.phone img{width:100%;border-radius:26px}
+.show .phone{position:absolute;left:0;bottom:0;width:31%;border-radius:clamp(20px,2.6vw,34px)}
+.show .phone img{border-radius:clamp(13px,2vw,26px)}
+@media(prefers-reduced-motion:no-preference){
+ .show .desk{animation:in .9s cubic-bezier(.16,1,.3,1) both}
+ .show .phone{animation:up .9s .25s cubic-bezier(.16,1,.3,1) both}
+ @keyframes in{from{transform:translateX(12%)}}
+ @keyframes up{from{transform:translateY(22%)}}
+}
+
+/* one order */
+.order{background:var(--paper)}
+.order>.in>p{font-size:19px;color:var(--soft);margin-top:18px}
+.walk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);margin-top:20px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{min-height:58vh;display:flex;flex-direction:column;justify-content:center;gap:12px;transition:opacity .3s}
+.steps h3{font-size:clamp(24px,3vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.08}
+.steps p{color:var(--soft);max-width:36ch;font-size:clamp(17px,1.5vw,20px)}
+.steps .phone{display:none}
+.js .steps li:not(.on){opacity:.32}
+.stage{position:sticky;top:0;height:100vh;height:100svh;display:grid;place-items:center;align-self:start}
+.set{position:relative;height:min(82vh,760px);aspect-ratio:390/844}
+.set .phone{position:absolute;inset:0}
+.set img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}
+.set img.on{opacity:1}
+.tile{--c:var(--amber);--t:#FFF6DF;position:absolute;left:-43%;top:16%;width:min(190px,50%);filter:drop-shadow(0 16px 26px #0003)}
+.tile svg{display:block;width:100%;overflow:visible}
+.tile .bg{fill:#fff;stroke:var(--c);stroke-width:3}.tile .seat{fill:var(--c)}.tile .top1{fill:var(--c)}
+.tile *{transition:fill .35s,stroke .35s}
+.tile text{font:700 21px "Plus Jakarta Sans",sans-serif;text-anchor:middle}
+.tile .num{font-size:34px;fill:#fff}.tile .st{fill:var(--ink)}
+
+/* kitchen */
+.kitchen{background:var(--ink);color:#fff}
+.kitchen .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 60px;align-items:end}
+.kitchen .head p{color:#C9C9D0;font-size:19px}
+.tv{margin:clamp(28px,4vw,56px) 0 0;border:12px solid #000;border-radius:22px;overflow:hidden;box-shadow:0 0 0 2px #3a3a40}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:34px;padding:0;list-style:none}
+.keys li{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center}
+.keys b{font-size:20px}.keys span{grid-column:2;color:#C9C9D0}
+.keys i{width:22px;height:22px;border-radius:7px;background:var(--k)}
+
+/* manager */
+.owner{background:var(--peach)}
+.owner .pic{margin:clamp(28px,4vw,52px) 0 0;border-radius:22px;overflow:hidden;border:10px solid var(--ink);background:var(--ink)}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px;margin-top:36px}
+.facts b{display:block;font-size:20px;letter-spacing:-.01em;margin-bottom:4px}
+
+/* film */
+.film{background:var(--saffron)}
+.film video{width:100%;aspect-ratio:16/9;background:var(--ink);border-radius:22px;margin-top:clamp(24px,3vw,44px)}
+
+/* who does what */
+.who{background:var(--paper)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,64px);margin-top:44px}
+.cols ul{list-style:none;margin:16px 0 0;padding:0}
+.cols li{padding:13px 0;border-top:1px solid #DCDCE0}
+.ask{margin-top:clamp(56px,7vw,96px);display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:20px 60px}
+details{border-top:1px solid #DCDCE0}details:last-child{border-bottom:1px solid #DCDCE0}
+summary{cursor:pointer;font-weight:700;font-size:19px;padding:18px 40px 18px 0;list-style:none;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:6px;top:26px;width:10px;height:10px;border:solid var(--saffron);border-width:0 3px 3px 0;transform:rotate(45deg);transition:transform .2s}
+details[open] summary::after{transform:translateY(5px) rotate(225deg)}
+details p{padding:0 0 22px;color:var(--soft)}
+
+.end{background:var(--ink);color:#fff;position:relative;overflow:hidden}
+.end .in{position:relative;z-index:1}
+.end p{color:#C9C9D0;margin:18px 0 30px;font-size:19px}
+.end .btn{background:var(--saffron);color:var(--ink)}
+.end .bowl{color:#26262B;opacity:1;right:-12vw;top:12%;width:64vw}
+footer{background:var(--ink);color:#C9C9D0;padding:26px max(5vw,20px) 34px;font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between;border-top:1px solid #3A3A40;padding-top:22px}
+
+@media(max-width:900px){
+ nav a.l{display:none}
+ .top{grid-template-columns:minmax(0,1fr);padding-bottom:0;gap:34px}
+ .top>div:first-child{padding-right:max(5vw,20px)}
+ .top p{max-width:46ch}
+ .show{padding:5% 0 0 13%;margin-bottom:-6%}
+ .show .phone{bottom:9%}
+ .bowl{top:26%}
+ .walk{display:block}.stage{display:none}
+ .steps li,.js .steps li:not(.on){min-height:0;opacity:1;padding:30px 0;border-top:1px solid #DCDCE0}
+ .steps .phone{display:block;width:min(100%,320px);margin:14px auto 0;box-shadow:0 18px 40px #0003}
+ .kitchen .head,.ask{grid-template-columns:minmax(0,1fr)}
+ .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .tv,.owner .pic{border-width:7px;border-radius:16px}
+}
+@media(max-width:640px){
+ .keys,.cols{grid-template-columns:minmax(0,1fr)}
+ .btn{width:100%}nav .btn{width:auto;padding:0 16px;font-size:15px;white-space:nowrap}nav{gap:14px}nav .logo svg{height:25px}
+ .tv,.owner .pic{overflow-x:auto}.tv img,.owner .pic img{width:760px;max-width:none}
+}
+@media(max-width:420px){.facts{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <mask id="tick" maskUnits="userSpaceOnUse" x="-340" y="-340" width="680" height="680"><rect x="-340" y="-340" width="680" height="680" fill="#fff"/><polyline points="-64.5,-8.5 -17.5,38.5 68,-52.5" fill="none" stroke="#000" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/></mask>
+ <symbol id="mark" viewBox="-306 -161 612 323"><g fill="currentColor" mask="url(#tick)"><rect x="-306" y="-161" width="612" height="61" rx="30.5"/><path d="M-271 -109.5A271 271 0 0 0 271 -109.5Z"/></g></symbol>
+</defs></svg>
+
+<header class="hero" id="top">
+ <svg class="bowl" viewBox="-306 -161 612 323" aria-hidden="true"><use href="#mark" x="-306" y="-161" width="612" height="323"/></svg>
+ <nav aria-label="Main">
+  <a class="logo" href="#top" aria-label="POTKO, top of the page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="60 150 880 135" aria-hidden="true"><g transform="translate(60 60)"><g transform="translate(128 160) scale(0.41830065359477125)"><g>
+    <mask id="tick-l" maskUnits="userSpaceOnUse" x="-340" y="-340" width="680" height="680">
+      <rect x="-340" y="-340" width="680" height="680" fill="#fff"/>
+      <polyline points="-64.5,-8.5 -17.5,38.5 68,-52.5" fill="none" stroke="#000" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <g fill="#19191C" mask="url(#tick-l)">
+      <rect x="-306" y="-161" width="612" height="61" rx="30.5"/>
+      <path d="M-271 -109.5 A271 271 0 0 0 271 -109.5 Z"/>
+    </g>
+  </g></g><path d="M341.57 218.16L317.75 218.16L317.75 101.75L363.14 101.75Q376.42 101.75 385.72 106.79Q395.01 111.83 399.90 120.70Q404.78 129.57 404.78 141.05Q404.78 152.61 399.82 161.40Q394.86 170.19 385.44 175.15Q376.03 180.11 362.59 180.11L333.37 180.11L333.37 160.89L358.76 160.89Q366.11 160.89 370.83 158.36Q375.56 155.82 377.86 151.36Q380.17 146.91 380.17 141.05Q380.17 135.19 377.86 130.78Q375.56 126.36 370.79 123.90Q366.03 121.44 358.68 121.44L341.57 121.44M474.11 219.72Q458.72 219.72 446.42 212.69Q434.11 205.66 426.96 192.30Q419.82 178.94 419.82 160.03Q419.82 141.05 426.96 127.65Q434.11 114.25 446.42 107.22Q458.72 100.19 474.11 100.19Q489.58 100.19 501.85 107.22Q514.11 114.25 521.26 127.65Q528.41 141.05 528.41 160.03Q528.41 178.94 521.26 192.30Q514.11 205.66 501.85 212.69Q489.58 219.72 474.11 219.72M474.11 198.55Q483.17 198.55 489.93 194.14Q496.69 189.72 500.44 181.09Q504.19 172.46 504.19 160.03Q504.19 147.46 500.44 138.82Q496.69 130.19 489.93 125.78Q483.17 121.36 474.11 121.36Q465.13 121.36 458.33 125.82Q451.53 130.27 447.78 138.90Q444.03 147.53 444.03 160.03Q444.03 172.46 447.78 181.05Q451.53 189.64 458.33 194.10Q465.13 198.55 474.11 198.55M578.84 121.52L543.21 121.52L543.21 101.75L638.29 101.75L638.29 121.52L602.74 121.52L602.74 218.16L578.84 218.16M704.50 157.93L673.88 191.83L673.88 170.11Q677.47 163.63 680.91 158.16Q684.34 152.69 688.48 147.18Q692.63 141.68 697.94 135.19L726.45 101.75L755.59 101.75L706.45 158.63L704.50 157.93M680.13 218.16L656.30 218.16L656.30 101.75L680.13 101.75L680.13 133.55L679.73 163.24L680.13 174.88L680.13 218.16M756.84 218.16L728.64 218.16L694.11 165.66L709.19 147.85M824.07 219.72Q808.68 219.72 796.37 212.69Q784.07 205.66 776.92 192.30Q769.77 178.94 769.77 160.03Q769.77 141.05 776.92 127.65Q784.07 114.25 796.37 107.22Q808.68 100.19 824.07 100.19Q839.54 100.19 851.80 107.22Q864.07 114.25 871.22 127.65Q878.37 141.05 878.37 160.03Q878.37 178.94 871.22 192.30Q864.07 205.66 851.80 212.69Q839.54 219.72 824.07 219.72M824.07 198.55Q833.13 198.55 839.89 194.14Q846.65 189.72 850.40 181.09Q854.15 172.46 854.15 160.03Q854.15 147.46 850.40 138.82Q846.65 130.19 839.89 125.78Q833.13 121.36 824.07 121.36Q815.08 121.36 808.29 125.82Q801.49 130.27 797.74 138.90Q793.99 147.53 793.99 160.03Q793.99 172.46 797.74 181.05Q801.49 189.64 808.29 194.10Q815.08 198.55 824.07 198.55" fill="#19191C"/></g></svg></a>
+  <a class="l" href="#order">One order</a><a class="l" href="#kitchen">Kitchen</a><a class="l" href="#manager">Manager</a><a class="l" href="#film">Film</a>
+  <a class="btn" href="https://potko-demo.onrender.com/role">Open the demo</a>
+ </nav>
+ <div class="top">
+  <div>
+   <h1>One order, and the whole restaurant sees it</h1>
+   <p>POTKO puts your waiters, kitchen, billing counter and manager on the same order at the same moment.</p>
+   <div class="row"><a class="btn" href="https://potko-demo.onrender.com/role">Open the live demo</a><a class="btn line" href="#film">Watch the film</a></div>
+   <small>The demo is a made-up restaurant, so tap anything. If nobody has used it for a while, it takes about a minute to wake up.</small>
+  </div>
+  <div class="show">
+   <div class="desk"><img src="img/desk.webp" width="2200" height="1375" alt="The manager's screen in POTKO: today's sales, a chart by hour, the live floor, the kitchen and payments"></div>
+   <div class="phone"><img src="img/w-floor.webp" width="760" height="1645" alt="The waiter's floor plan, each table coloured by what is happening at it"></div>
+  </div>
+ </div>
+</header>
+
+<main>
+<section class="order band" id="order"><div class="in">
+ <h2>Follow Table 7 through dinner</h2>
+ <p>These are the app's own screens, photographed while one order went through it.</p>
+ <div class="walk">
+  <ol class="steps" id="steps"></ol>
+  <div class="stage" aria-hidden="true"><div class="set">
+   <div class="phone" id="screens"></div>
+   <div class="tile" id="tile"><svg viewBox="0 0 180 176"><rect class="bg" x="2" y="2" width="176" height="172" rx="24"/><g class="seat"><rect x="52" y="16" width="32" height="8" rx="4"/><rect x="96" y="16" width="32" height="8" rx="4"/><rect x="52" y="104" width="32" height="8" rx="4"/><rect x="96" y="104" width="32" height="8" rx="4"/></g><rect class="top1" x="38" y="30" width="104" height="68" rx="18"/><text class="num" x="90" y="76">T7</text><text class="st" id="state" x="90" y="146">Free</text></svg></div>
+  </div></div>
+ </div>
+</div></section>
+
+<section class="kitchen band" id="kitchen"><div class="in">
+ <div class="head"><h2>The kitchen sees what to cook, and what is late</h2><p>Put it on any TV with a browser. Every table is a ticket with its own clock, and “Make now” adds up the same dish across all of them.</p></div>
+ <div class="tv"><img src="img/tv.webp" width="1920" height="1080" loading="lazy" alt="The kitchen screen: tickets for eight orders with timers, Table 4 in red, and a list of dishes to make now"></div>
+ <ul class="keys"><li style="--k:#2FB56C"><i></i><b>Green clock</b><span>Cooking, with time to spare</span></li><li style="--k:var(--amber)"><i></i><b>Amber ticket</b><span>Getting close, look at this one next</span></li><li style="--k:var(--red)"><i></i><b>Red ticket</b><span>Past its time, and the manager can see it too</span></li></ul>
+</div></section>
+
+<section class="owner band" id="manager"><div class="in">
+ <h2>The evening on one screen</h2>
+ <p style="margin-top:18px;font-size:19px">When Table 7 paid ₹557, it was already in these numbers.</p>
+ <div class="pic"><img src="img/desk.webp" width="2200" height="1375" loading="lazy" alt="The manager's desk in full: net sales, orders, guests, sales by hour, live floor, kitchen, payments by method, what needs attention and the best-selling dishes"></div>
+ <div class="facts"><div><b>Sales by hour</b>See when the rush really starts, next to orders, guests and the average bill.</div><div><b>Live floor</b>Free, occupied, ready or waiting to pay, for every table.</div><div><b>Attention</b>Late dishes, discount requests and unpaid bills come to you.</div><div><b>Payments</b>Cash, UPI and card, added up as they are taken.</div></div>
+</div></section>
+
+<section class="film band" id="film"><div class="in">
+ <h2>See it move</h2>
+ <video id="movie" controls playsinline preload="metadata" poster="img/film.jpg" src="film.mp4" aria-label="A short film about POTKO, following one order from the table to payment"></video>
+</div></section>
+
+<section class="who band"><div class="in">
+ <h2>Everyone gets their own POTKO</h2>
+ <div class="cols" id="cols"></div>
+ <div class="ask"><h2>Before you ask</h2><div>
+  <details><summary>What do I need to run it?</summary><p>A phone or tablet for each waiter and chef, a computer or tablet for the manager, and an internet connection. For the kitchen screen, any TV that can open a web page.</p></details>
+  <details><summary>Does it work without internet?</summary><p>No. Everyone sees the same order because it goes through the internet. If the connection drops, the app says so and its buttons wait until it is back.</p></details>
+  <details><summary>How do bills and receipts get printed?</summary><p>From the device's own print window, or shared as a PDF. Kitchen orders appear on the chef's phone and the kitchen screen instead of on paper.</p></details>
+  <details><summary>Can I bring my menu in?</summary><p>Yes. Import it from a spreadsheet with your dishes, prices and categories, or type it in.</p></details>
+ </div></div>
+</div></section>
+
+<section class="end band"><svg class="bowl" viewBox="-306 -161 612 323" aria-hidden="true"><use href="#mark" x="-306" y="-161" width="612" height="323"/></svg><div class="in">
+ <h2>Take an order yourself</h2>
+ <p>Open the demo, choose waiter, and send something to the kitchen.</p>
+ <a class="btn" href="https://potko-demo.onrender.com/role">Open the live demo</a>
+</div></section>
+</main>
+<footer><div class="in"><span>POTKO, ordering, kitchen and billing for restaurants</span><span>Screens show a sample restaurant with made-up orders.</span></div></footer>
+
+<script>
+{
+ const STEPS=[
+  ['w-floor','Free','#F0B432','Two guests walk in','Maya sees that Table 7 is free and seats them. While she has the table, no other waiter can take it by mistake.','The floor plan on the waiter\'s phone'],
+  ['w-item','Seated','#F4661B','They order, she taps','Half or full, extra butter, less spicy, an allergy. It is chosen on the screen, so nobody has to read handwriting.','Choosing the size and extras for a butter chicken'],
+  ['w-review','Seated','#F4661B','One tap sends it to three kitchens','The naan goes to the tandoor, the lime soda to the bar and the butter chicken to the main kitchen.','The order for Table 7 before it is sent: ₹530'],
+  ['c-new','Order placed','#F4661B','The chef slides to accept','The order rings in the kitchen the moment it is sent. Accepting it starts the clock.','The new order on the chef\'s phone'],
+  ['w-ready','Ready','#1F9D55','The table turns green','When the food is ready, Table 7 turns green on Maya\'s phone. No shouting across the pass.','The floor plan with Table 7 in green'],
+  ['m-bill','Bill asked','#19191C','The bill adds itself up','₹530 of food, CGST and SGST, rounded to ₹557. Discounts above a waiter\'s limit wait for the manager.','The bill for Table 7: ₹557'],
+  ['m-paid','Paid','#1F9D55','Paid by UPI','Cash, card or UPI, or split between friends. The sale is on the manager\'s screen straight away.','Payment successful: ₹557 by UPI']];
+ const $=i=>document.getElementById(i);
+ $('steps').innerHTML=STEPS.map(s=>`<li><h3>${s[3]}</h3><p>${s[4]}</p><div class="phone"><img src="img/${s[0]}.webp" width="760" height="1645" loading="lazy" alt="${s[5]}"></div></li>`).join('');
+ $('screens').innerHTML=STEPS.map(s=>`<img src="img/${s[0]}.webp" alt="">`).join('');
+ const WHO=[['Waiters',['Floor plan with every table\'s state','Dine-in, takeaway and delivery','Sizes, add-ons, notes and allergies','Split, merge or transfer a table','Told when each dish is ready']],
+  ['Kitchen',['Orders sorted to the right kitchen','Accept, or say why a dish can\'t be made','Tick dishes off one by one','Clocks that show what is late','A big screen for the wall']],
+  ['Managers',['Discounts and cancellations need your PIN','Staff accounts with their own permissions','Menu, tables and kitchens set up by you','Reports for sales, dishes and payments','A record of who changed what']]];
+ $('cols').innerHTML=WHO.map(([h,l])=>`<div><h3>${h}</h3><ul>${l.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+ document.documentElement.classList.add('js');
+ const items=[...$('steps').children],pics=[...$('screens').children];
+ let now=-1;
+ const show=n=>{if(n===now)return;now=n;items.forEach((e,i)=>e.classList.toggle('on',i===n));pics.forEach((e,i)=>e.classList.toggle('on',i===n));$('tile').style.setProperty('--c',STEPS[n][2]);$('state').textContent=STEPS[n][1]};
+ const pick=()=>{const m=innerHeight/2;let best=0,d=1e9;items.forEach((e,i)=>{const r=e.getBoundingClientRect(),q=Math.abs(r.top+r.height/2-m);if(q<d){d=q;best=i}});show(best)};
+ let wait=0;addEventListener('scroll',()=>{if(!wait)wait=requestAnimationFrame(()=>{wait=0;pick()})},{passive:true});addEventListener('resize',pick);pick();
+}
+</script>
+</body>
+</html>
