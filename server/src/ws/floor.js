@@ -104,8 +104,8 @@ const summary = (order) => ({
 // Divides a table by seats into as many parts as wanted: T4 with 6 seats becomes T4.1 (4 seats)
 // and T4.2 (2 seats). The seats of the parts always add up to the table's seats.
 //   First split   the party already at the table (if any) stays together on the first part,
-//                 which keeps exactly their seats; only the free seats make further parts. So
-//                 4 seats with 2 guests becomes 2 + 2 or 2 + 1 + 1, never four parts. (guests on
+//                 which has at least their seats; only the free seats make further parts. So
+//                 4 seats with 2 guests becomes 2 + 2, 3 + 1 or 2 + 1 + 1, never four parts. (guests on
 //                 the first part is only read when the order has no guest count yet.)
 //                 Moving dishes to another part is splitting the bill, not the seating: that part
 //                 gets a bill of its own (the same guests, paying separately), and the guests of
@@ -181,15 +181,15 @@ async function splitFirst(client, user, parent, wanted, seats) {
   });
   const moving = allocation.some((a) => a.size > 0);
   if (!moving && original) {
-    // Splitting the seating: the party stays together on the first part with exactly its seats,
-    // and only the free seats make further parts. An order without a guest count takes the one
+    // Splitting the seating: the party stays together on the first part with at least its seats
+    // (3 guests may keep 4), and only the free seats make further parts. An order without a guest count takes the one
     // given for the first part (the app asks), else counts as one guest.
     const party = original.guests > 0 ? original.guests : guestsOf(wanted[0]) ?? 1;
     const free = parent.seats - party;
     if (free < 1) throw fail('no_free_seats', `The ${plural(party, 'guest')} at ${parent.label} fill all ${plural(parent.seats, 'seat')}, so there are no free seats to split off`, 409);
     const most = Math.min(1 + free, MAX_PARTS);
     if (wanted.length > most) throw fail('bad_parts', `Split ${parent.label} into ${most === 2 ? '2' : `2 to ${most}`} tables: its ${plural(party, 'guest')} stay together on ${parent.label}.1 and the ${plural(free, 'free seat')} make the rest`);
-    if (seats[0] !== party) throw fail('party_seats', `The ${plural(party, 'guest')} at ${parent.label} stay together: ${parent.label}.1 keeps their ${plural(party, 'seat')}`, 409);
+    if (seats[0] < party) throw fail('party_seats', `The ${plural(party, 'guest')} at ${parent.label} stay together: ${parent.label}.1 needs at least ${plural(party, 'seat')}`, 409);
     if (!(original.guests > 0)) await client.query('UPDATE orders SET guests = $1 WHERE id = $2', [party, original.id]);
   } else if (moving && guestsOf(wanted[0])) {
     // Splitting the bill: the people at the party's own part are the ones given.
@@ -494,9 +494,12 @@ ws.on('table.merge', async (user, payload) => {
       mayManage(user, order);
       // A paid bill is history. It is never folded into another bill.
       if (SETTLED.includes(order.status) || order.paid_total > 0) throw fail('paid', `${table.label} already has a payment, so it cannot be merged`, 409);
-      if (order.pending_approvals.length > 0) throw fail('approval_pending', `A manager approval is still pending on ${table.label}`, 409);
       orders.push(order);
     }
+    // A request that waits for a manager is about one bill: it is answered before that bill is folded
+    // into another. A table that only gives its seats changes no bill, so nothing has to wait.
+    const waiting = orders.length > 1 && orders.find((o) => o.pending_approvals.length > 0);
+    if (waiting) throw fail('approval_pending', `A manager approval is still pending on ${waiting.table_label}`, 409);
     const before = orders.map(summary);
     const merge = orders.length > 1 ? await combine(client, orders) : null;
     const survivor = merge ? merge.survivor : orders[0] || null;

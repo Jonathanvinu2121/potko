@@ -20,16 +20,30 @@ const freePort = () => new Promise((resolve) => {
   });
 });
 
+// The migrations up to this number and none after it, noted as the server notes them.
+async function migrateTo(pg, last) {
+  await pg.exec('CREATE TABLE schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+  for (const file of fs.readdirSync(path.join(__dirname, '..', 'sql', 'migrations')).sort()) {
+    if (file.slice(0, 3) > last) break;
+    await pg.exec(sql(`migrations/${file}`));
+    await pg.query('INSERT INTO schema_migrations (name) VALUES ($1)', [file]);
+  }
+}
+
 let running = null;
 
 // Starts everything once per test file.
-async function startAll() {
+//   upTo, fill   an older database: it stops at that migration, gets the demo data and what fill(pg) puts in,
+//                and is brought up to date by the server itself at its start, as a restaurant's database is
+async function startAll({ upTo, fill } = {}) {
   if (running) return running;
   const pg = await PGlite.create(); // in memory
   await pg.exec(sql('schema.sql'));
   const { migrate } = require('../src/migrate');
-  await migrate({ run: (text) => pg.exec(text), rows: async (text) => (await pg.query(text)).rows });
+  if (upTo) await migrateTo(pg, upTo);
+  else await migrate({ run: (text) => pg.exec(text), rows: async (text) => (await pg.query(text)).rows });
   await pg.exec(seed);
+  await fill?.(pg);
   const dbPort = await freePort();
   const socket = new PGLiteSocketServer({ db: pg, port: dbPort, host: '127.0.0.1', maxConnections: 4 });
   await socket.start();

@@ -19,15 +19,17 @@ router.get('/', async (req, res) => {
 
   // A waiter gets their own orders; the kitchen and the office get every order in progress.
   // An order stays here until its table is closed, so a paid table can still be closed or moved.
-  // The chef also gets orders finished during this service, for the board's Done tab.
+  // The chef also gets orders finished during this service, for the board's Done tab; the office those
+  // closed a moment ago, for "Just done" on a kitchen's screen and the latest orders on the dashboard.
   const orders = await db.query(
     `${ORDER_SELECT}
       WHERE o.restaurant_id = $1
         AND o.status NOT IN ('cancelled', 'merged')
-        AND (o.status <> 'closed' OR ($3 AND o.created_at > now() - interval '18 hours'))
+        AND (o.status <> 'closed' OR ($3 AND o.created_at > now() - interval '18 hours')
+                                  OR ($4 AND o.closed_at > now() - interval '15 minutes'))
         AND ($2::int IS NULL OR o.waiter_id = $2)
       ORDER BY o.created_at`,
-    [restaurantId, everyOrder ? null : userId, isChef]
+    [restaurantId, everyOrder ? null : userId, isChef, everyOrder && !isChef]
   );
 
   // People who decide approvals see every waiting request; everyone else sees only their own.

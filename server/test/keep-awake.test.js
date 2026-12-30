@@ -51,7 +51,8 @@ test('within the hours the server asks its own address for /health, and says so 
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
   const timer = keepAwake({ url: `http://127.0.0.1:${site.address().port}/`, hours: '00:00-00:00', every: 25 }); // all day
   try {
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // Waits for the questions themselves, not for a fixed time: a busy computer answers later.
+    for (let n = 0; n < 200 && !(asked >= 2 && status().lastPing); n += 1) await new Promise((resolve) => setTimeout(resolve, 25));
     assert.ok(asked >= 2, `asked ${asked} times`);
     assert.equal(status().hours, '00:00-00:00');
     assert.ok(Date.now() - Date.parse(status().lastPing) < 1000);

@@ -40,5 +40,5 @@ services:
     envVars:
       - key: JWT_SECRET
         generateValue: true
-      - key: NODE_VERSION
+      - key: NODE_VERSION # keep 22: on Node 25 the in-memory database takes 860 MB, this plan has 512 MB
         value: "22"

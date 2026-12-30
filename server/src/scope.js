@@ -48,6 +48,7 @@ function namesInOrder(user, order) {
     ...order,
     waiter_name: nameFor(user, order.waiter_name, order.waiter_role),
     payments: (order.payments || []).map((p) => ({ ...p, by_name: nameFor(user, p.by_name, p.by_role) })),
+    pending_approvals: (order.pending_approvals || []).map((a) => ({ ...a, requested_by_name: nameFor(user, a.requested_by_name, a.requested_by_role) })),
   };
 }
 function namesInApproval(user, approval) {

@@ -1,6 +1,6 @@
 // Splitting a table when guests are already seated. The party stays together on the first part
-// with exactly its seats, and only the free seats make further parts: a table of 4 with 2 guests
-// becomes 2 + 2 or 2 + 1 + 1, never four parts. The order, its dishes, tickets, prices, discount
+// with at least its seats, and only the free seats make further parts: a table of 4 with 2 guests
+// becomes 2 + 2, 3 + 1 or 2 + 1 + 1, never four parts. The order, its dishes, tickets, prices, discount
 // and payments stay exactly as they were. Splitting the bill (moving dishes to another part)
 // keeps its own rules.
 const test = require('node:test');
@@ -44,10 +44,11 @@ test.after(async () => {
   await env.stop();
 });
 
-test('four seats, two guests together: 2 + 2 and 2 + 1 + 1 are allowed, four parts are not', async () => {
+test('four seats, two guests together: 2 + 2, 3 + 1 and 2 + 1 + 1 are allowed, four parts are not', async () => {
   const table = await newTable('S4A', 4);
   const order = await seat(maya, table, 2);
-  for (const seats of [[2, 2], [2, 1, 1]]) {
+  // The party may keep more seats than it needs (3 + 1), as on the design board Split Table.
+  for (const seats of [[2, 2], [3, 1], [2, 1, 1]]) {
     const preview = await maya.send('table.split', { tableId: table.id, parts: parts(...seats), preview: true });
     assert.deepEqual(preview.parts.map((p) => p.seats), seats);
     assert.equal(preview.parts[0].order_id, order.id); // the party and its order on the first part
@@ -57,7 +58,6 @@ test('four seats, two guests together: 2 + 2 and 2 + 1 + 1 are allowed, four par
   assert.equal(four.error, 'bad_parts');
   assert.match(four.message, /2 to 3 tables/);
   assert.equal((await maya.try('table.split', { tableId: table.id, parts: parts(1, 3) })).error, 'party_seats');
-  assert.equal((await maya.try('table.split', { tableId: table.id, parts: parts(3, 1) })).error, 'party_seats');
   // An older app that divided the two people between the parts is refused; the party stays 2.
   const old = await maya.try('table.split', { tableId: table.id, parts: [{ seats: 1, guests: 1 }, { seats: 3, guests: 1 }] });
   assert.equal(old.error, 'party_seats');
@@ -160,7 +160,7 @@ test('an order with no guest count takes the count the app gives, else counts as
   const order = await seat(amit, one, 0);
   assert.equal(order.guests, null);
   assert.deepEqual((await amit.send('table.split', { tableId: one.id, parts: parts(1, 1, 1, 1), preview: true })).parts.length, 4);
-  assert.equal((await amit.try('table.split', { tableId: one.id, parts: parts(2, 2) })).error, 'party_seats');
+  assert.deepEqual((await amit.send('table.split', { tableId: one.id, parts: parts(2, 2), preview: true })).parts.map((p) => p.seats), [2, 2]);
 
   const two = await newTable('S4G', 4);
   const second = await seat(amit, two, 0);
@@ -188,6 +188,31 @@ test('splitting the bill (dishes moved to another part) keeps its own rules', as
   assert.deepEqual(split.parts.map((p) => [p.seats, p.free]), [[1, false], [3, false]]);
   const now = await state();
   assert.equal(now.orders.filter((o) => String(o.table_label).startsWith('S4H')).length, 2); // two bills
+});
+
+test('a discount that waits for a manager: the table is split, put together and joined with a free one, but no second bill', async () => {
+  const table = await newTable('S4W', 4);
+  const free = await newTable('S2W', 2);
+  const other = await newTable('S4X', 4);
+  const order = await seat(maya, table, 2);
+  await maya.send('approval.request', { type: 'discount', orderId: order.id, payload: { type: 'pct', value: 50, reason: 'Regular guest' } });
+  assert.equal((await manager.get(`/orders/${order.id}`)).data.order.pending_approvals.length, 1);
+
+  const cut = await maya.send('table.split', { tableId: table.id, parts: parts(2, 2) });
+  await maya.send('table.merge', { tableIds: cut.parts.map((p) => p.table_id) });
+  let now = await state();
+  assert.equal(partsOf(now.tables, table).length, 0);
+  assert.equal(now.orders.find((o) => o.id === order.id).table_id, table.id);
+
+  await maya.send('table.merge', { tableIds: [table.id, free.id] });
+  now = await state();
+  assert.equal(now.tables.find((x) => x.id === free.id).joined_to_id, table.id);
+  assert.equal((await manager.get(`/orders/${order.id}`)).data.order.pending_approvals.length, 1); // still waiting
+  await maya.send('table.unjoin', { tableId: table.id });
+
+  // Two bills: the request is answered first.
+  await seat(maya, other, 2);
+  assert.equal((await maya.try('table.merge', { tableIds: [table.id, other.id] })).error, 'approval_pending');
 });
 
 test('joining two seated tables makes one party: the guests add up, as the preview showed', async () => {

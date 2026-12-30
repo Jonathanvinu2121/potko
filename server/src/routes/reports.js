@@ -5,6 +5,8 @@
 //   Gross sales  the menu value of what was sold on paid bills, before discounts and tax
 //   Net sales    paid bills after discounts and before tax, with refunds taken off
 //   Collected    money taken, by payment method, less refunds
+//   Before       the same length of time just before, up to the same moment of it: at 3 pm "today" is
+//                compared with yesterday until 3 pm, not with the whole of yesterday
 // Cancelled, removed and voided dishes and cancelled orders are never counted as sales or as work done.
 const express = require('express');
 const db = require('../db');
@@ -12,6 +14,7 @@ const { AppError } = require('../errors');
 const { requirePerm, numbersFor } = require('../permissions');
 const { settingsOf, businessDayStart, zoneParts, zoneTime } = require('../settings');
 const { kpis } = require('./manage');
+const ws = require('../ws/events');
 
 const router = express.Router();
 router.use(requirePerm('reports.view'));
@@ -51,12 +54,15 @@ async function readPeriod(req) {
     label = LABELS[range];
   }
   const days = Math.max(1, Math.round((to - from) / 86400000));
+  const ran = Math.min(to.getTime(), now.getTime()) - from.getTime();
+  const prevFrom = new Date(from.getTime() - (to - from));
   const unit = days <= 1 ? 'hour' : days <= 31 ? 'day' : days <= 92 ? 'week' : 'month';
   return {
     settings, zone, range, label, days, unit, now,
     from, to,
-    prevFrom: new Date(from.getTime() - (to - from)),
+    prevFrom,
     prevTo: from,
+    prevUntil: ran > 0 ? new Date(prevFrom.getTime() + ran) : from,
     offsetMinutes: h * 60 + m,
   };
 }
@@ -69,74 +75,105 @@ function bucketSql(column, unit) {
   return `to_char(date_trunc('${unit}', (${column} AT TIME ZONE $4) - make_interval(mins => $5)), 'YYYY-MM-DD')`;
 }
 
-// Every hour of the day so far, or every day of the period, so quiet times show as zero.
-function emptyBuckets(period) {
+// Every hour of the day so far, and every day, week or month of the period, so quiet times show as zero.
+function emptyBuckets(period, from, to) {
   const keys = [];
-  const p = zoneParts(period.from, period.zone);
+  const p = zoneParts(from, period.zone);
+  const key = (month, day) => {
+    const at = new Date(Date.UTC(p.year, month, day));
+    return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`;
+  };
   if (period.unit === 'hour') {
-    const end = Math.min(period.to.getTime(), period.now.getTime());
-    for (let t = period.from.getTime(); t < end; t += 3600000) {
+    const end = Math.min(to.getTime(), period.now.getTime());
+    for (let t = from.getTime(); t < end; t += 3600000) {
       const q = zoneParts(new Date(t), period.zone);
       keys.push(`${q.year}-${pad(q.month)}-${pad(q.day)} ${pad(q.hour)}:00`);
     }
   } else if (period.unit === 'day') {
-    for (let d = 0; d < period.days; d += 1) {
-      const day = new Date(Date.UTC(p.year, p.month - 1, p.day + d));
-      keys.push(`${day.getUTCFullYear()}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())}`);
-    }
+    for (let d = 0; d < period.days; d += 1) keys.push(key(p.month - 1, p.day + d));
+  } else if (period.unit === 'week') {
+    const monday = p.day - ((new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() + 6) % 7);
+    for (let d = monday; d < p.day + period.days; d += 7) keys.push(key(p.month - 1, d));
+  } else {
+    const last = key(p.month - 1, p.day + period.days - 1);
+    for (let m = p.month - 1; key(m, 1) <= last; m += 1) keys.push(key(m, 1));
   }
   return keys;
 }
 
-function fill(period, rows, blank) {
-  const keys = emptyBuckets(period);
-  if (keys.length === 0) return rows;
+function fill(period, rows, blank, from = period.from, to = period.to) {
   const byKey = new Map(rows.map((r) => [r.bucket, r]));
-  return [...new Set([...keys, ...rows.map((r) => r.bucket)])].sort().map((bucket) => byKey.get(bucket) || { bucket, ...blank });
+  return [...new Set([...emptyBuckets(period, from, to), ...rows.map((r) => r.bucket)])].sort().map((bucket) => ({ ...blank, ...byKey.get(bucket), bucket }));
 }
+
+// Rows of several questions about the same steps, put together step by step.
+function together(...lists) {
+  const all = new Map();
+  for (const row of lists.flat()) all.set(row.bucket, { ...all.get(row.bucket), ...row });
+  return [...all.values()];
+}
+const stepArgs = (restaurantId, period, from, to) => [restaurantId, from, to, period.zone, period.offsetMinutes];
 
 const head = (period) => ({ range: period.range, label: period.label, from: period.from, to: period.to, unit: period.unit, days: period.days, timezone: period.zone });
 const PAID = `o.restaurant_id = $1 AND o.paid_at >= $2 AND o.paid_at < $3 AND o.status IN ('paid', 'closed')`;
 
-// GET /reports/overview — the headline numbers, the same numbers for the period before (only
-// offered when that period had sales to compare with), and the trend.
-router.get('/overview', async (req, res) => {
-  const period = await readPeriod(req);
-  const { restaurantId } = req.user;
-  const args = [restaurantId, period.from, period.to];
-  const current = await kpis(restaurantId, period.from, period.to);
-  const before = await kpis(restaurantId, period.prevFrom, period.prevTo);
-  const sold = (await db.query(
-    `SELECT COALESCE(sum(i.qty), 0)::int AS items FROM order_items i JOIN orders o ON o.id = i.order_id
-      WHERE ${PAID} AND i.status = 'delivered'`,
+// What was sold on paid bills, and the parties served per table per day (table orders only).
+async function soldIn(restaurantId, from, to, days) {
+  const args = [restaurantId, from, to];
+  const items = (await db.query(
+    `SELECT COALESCE(sum(i.qty), 0)::int AS items, COALESCE(sum(i.qty * i.unit_price), 0) AS revenue, count(DISTINCT o.id)::int AS bills
+       FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${PAID} AND i.status = 'delivered'`,
     args
   )).rows[0];
-  // Table turnover: parties served per table per day, counted only from table orders.
   const turns = (await db.query(
     `SELECT count(*)::int AS parties,
             (SELECT count(*)::int FROM tables t WHERE t.restaurant_id = $1 AND t.active AND NOT t.archived AND t.parent_table_id IS NULL) AS tables
        FROM orders o WHERE ${PAID} AND o.type = 'dine_in' AND o.parent_order_id IS NULL`,
     args
   )).rows[0];
-  const trend = (await db.query(
-    `SELECT ${bucketSql('o.paid_at', period.unit)} AS bucket, count(*)::int AS orders, COALESCE(sum(o.taxable), 0) AS net_sales
+  return { ...items, turnover: turns.tables > 0 ? round2(turns.parties / turns.tables / days) : null };
+}
+
+// Paid bills step by step: how many, their value, what was given away, dishes and parties.
+async function paidTrend(restaurantId, period, from = period.from, to = period.to) {
+  const { rows } = await db.query(
+    `SELECT ${bucketSql('o.paid_at', period.unit)} AS bucket, count(*)::int AS orders,
+            COALESCE(sum(o.subtotal), 0) AS gross, COALESCE(sum(o.discount_amount), 0) AS discounts,
+            COALESCE(sum(o.taxable), 0) AS net_sales, COALESCE(sum(o.tax_total), 0) AS tax,
+            COALESCE(sum((SELECT sum(i.qty) FROM order_items i WHERE i.order_id = o.id AND i.status = 'delivered')), 0)::int AS items,
+            count(*) FILTER (WHERE o.type = 'dine_in' AND o.parent_order_id IS NULL)::int AS parties
        FROM orders o WHERE ${PAID} GROUP BY 1 ORDER BY 1`,
-    [...args, period.zone, period.offsetMinutes]
-  )).rows;
+    stepArgs(restaurantId, period, from, to)
+  );
+  return fill(period, rows, { orders: 0, gross: 0, discounts: 0, net_sales: 0, tax: 0, items: 0, parties: 0 }, from, to);
+}
+// The whole period before, for the dashed line of a chart; null when nothing was sold in it.
+async function trendBefore(restaurantId, period) {
+  const rows = await paidTrend(restaurantId, period, period.prevFrom, period.prevTo);
+  return rows.some((r) => r.orders > 0) ? rows : null;
+}
+
+// GET /reports/overview — the headline numbers, the same numbers for the period before (only
+// offered when that period had sales to compare with), and the trend.
+router.get('/overview', async (req, res) => {
+  const period = await readPeriod(req);
+  const { restaurantId } = req.user;
+  const current = await kpis(restaurantId, period.from, period.to);
+  const sold = await soldIn(restaurantId, period.from, period.to, period.days);
+  const before = await kpis(restaurantId, period.prevFrom, period.prevUntil);
+  const soldBefore = before.orders > 0 ? await soldIn(restaurantId, period.prevFrom, period.prevUntil, period.days) : null;
   res.json({
     period: head(period),
-    kpis: { ...current, items_sold: sold.items, table_turnover: turns.tables > 0 ? round2(turns.parties / turns.tables / period.days) : null },
+    kpis: { ...current, items_sold: sold.items, table_turnover: sold.turnover },
     // No made-up growth: without sales in the period before there is nothing to compare with.
-    previous: before.orders > 0 ? before : null,
-    trend: fill(period, trend, { orders: 0, net_sales: 0 }),
+    previous: soldBefore ? { ...before, items_sold: soldBefore.items, table_turnover: soldBefore.turnover } : null,
+    trend: await paidTrend(restaurantId, period),
+    previous_trend: await trendBefore(restaurantId, period),
   });
 });
 
-// GET /reports/sales — revenue step by step, by payment method, by order type and over time.
-router.get('/sales', async (req, res) => {
-  const period = await readPeriod(req);
-  const { restaurantId } = req.user;
-  const args = [restaurantId, period.from, period.to];
+async function moneyIn(restaurantId, from, to) {
+  const args = [restaurantId, from, to];
   const totals = (await db.query(
     `SELECT count(*)::int AS orders,
             COALESCE(sum(o.subtotal), 0) AS gross, COALESCE(sum(o.discount_amount), 0) AS discounts,
@@ -145,8 +182,7 @@ router.get('/sales', async (req, res) => {
        FROM orders o WHERE ${PAID}`,
     args
   )).rows[0];
-  const current = await kpis(restaurantId, period.from, period.to);
-  const byMethod = (await db.query(
+  const methods = (await db.query(
     `SELECT p.method,
             count(*) FILTER (WHERE p.kind = 'payment')::int AS payments,
             COALESCE(sum(p.amount) FILTER (WHERE p.kind = 'payment'), 0) AS amount,
@@ -156,17 +192,26 @@ router.get('/sales', async (req, res) => {
       GROUP BY 1 ORDER BY 3 DESC`,
     args
   )).rows;
+  const { refunds, net_sales } = await kpis(restaurantId, from, to);
+  return { methods, totals: { ...totals, refunds, net_sales, collected: round2(methods.reduce((sum, r) => sum + r.amount - r.refunds, 0)) } };
+}
+
+// GET /reports/sales — revenue step by step, by payment method, by order type and over time.
+router.get('/sales', async (req, res) => {
+  const period = await readPeriod(req);
+  const { restaurantId } = req.user;
+  const args = [restaurantId, period.from, period.to];
+  const { totals, methods } = await moneyIn(restaurantId, period.from, period.to);
+  const before = (await moneyIn(restaurantId, period.prevFrom, period.prevUntil)).totals;
   const byType = (await db.query(
     `SELECT o.type, count(*)::int AS orders, COALESCE(sum(o.taxable), 0) AS net_sales, COALESCE(sum(o.total), 0) AS billed
        FROM orders o WHERE ${PAID} GROUP BY 1 ORDER BY 3 DESC`,
     args
   )).rows;
-  const trend = (await db.query(
-    `SELECT ${bucketSql('o.paid_at', period.unit)} AS bucket, count(*)::int AS orders,
-            COALESCE(sum(o.subtotal), 0) AS gross, COALESCE(sum(o.discount_amount), 0) AS discounts,
-            COALESCE(sum(o.taxable), 0) AS net_sales, COALESCE(sum(o.tax_total), 0) AS tax
-       FROM orders o WHERE ${PAID} GROUP BY 1 ORDER BY 1`,
-    [...args, period.zone, period.offsetMinutes]
+  const collected = (await db.query(
+    `SELECT ${bucketSql('p.created_at', period.unit)} AS bucket, COALESCE(sum(CASE WHEN p.kind = 'refund' THEN -p.amount ELSE p.amount END), 0) AS collected
+       FROM payments p WHERE p.restaurant_id = $1 AND p.created_at >= $2 AND p.created_at < $3 AND p.status = 'successful' GROUP BY 1`,
+    stepArgs(restaurantId, period, period.from, period.to)
   )).rows;
   const taxLines = (await db.query(
     `SELECT line ->> 'label' AS label, sum((line ->> 'amount')::numeric) AS amount
@@ -176,11 +221,13 @@ router.get('/sales', async (req, res) => {
   )).rows;
   res.json({
     period: head(period),
-    totals: { ...totals, refunds: current.refunds, net_sales: current.net_sales, collected: round2(byMethod.reduce((sum, r) => sum + r.amount - r.refunds, 0)) },
-    by_method: byMethod,
+    totals,
+    previous: before.orders > 0 ? before : null,
+    by_method: methods,
     by_type: byType,
     tax_lines: taxLines,
-    trend: fill(period, trend, { orders: 0, gross: 0, discounts: 0, net_sales: 0, tax: 0 }),
+    trend: fill(period, together(await paidTrend(restaurantId, period), collected), { orders: 0, gross: 0, discounts: 0, net_sales: 0, tax: 0, collected: 0 }),
+    previous_trend: await trendBefore(restaurantId, period),
   });
 });
 
@@ -210,6 +257,16 @@ router.get('/menu', async (req, res) => {
       ORDER BY c.sort, m.sort, m.id`,
     args
   )).rows;
+  const onMenu = (await db.query('SELECT count(*)::int AS n FROM menu_items m JOIN categories c ON c.id = m.category_id WHERE m.restaurant_id = $1 AND m.deleted_at IS NULL AND c.deleted_at IS NULL', [restaurantId])).rows[0].n;
+  const trend = (await db.query(
+    `SELECT ${bucketSql('o.paid_at', period.unit)} AS bucket, sum(i.qty)::int AS items, sum(i.qty * i.unit_price) AS revenue,
+            count(DISTINCT o.id)::int AS bills, count(DISTINCT i.menu_item_id)::int AS dishes
+       FROM order_items i JOIN orders o ON o.id = i.order_id
+      WHERE ${PAID} AND i.status = 'delivered' GROUP BY 1`,
+    stepArgs(restaurantId, period, period.from, period.to)
+  )).rows;
+  const now = await soldIn(restaurantId, period.from, period.to, period.days);
+  const before = await soldIn(restaurantId, period.prevFrom, period.prevUntil, period.days);
   const categories = new Map();
   for (const row of sold) {
     const c = categories.get(row.category) || { category: row.category, qty: 0, revenue: 0, items: 0 };
@@ -221,7 +278,10 @@ router.get('/menu', async (req, res) => {
   const by = (key, dir = -1) => (a, b) => dir * (a[key] - b[key]) || a.name.localeCompare(b.name);
   res.json({
     period: head(period),
-    totals: { items_sold: sold.reduce((sum, r) => sum + r.qty, 0), revenue: round2(sold.reduce((sum, r) => sum + r.revenue, 0)), different_items: sold.length },
+    // on_menu: the dishes on the menu now; bills: the paid bills they were sold on
+    totals: { items_sold: sold.reduce((sum, r) => sum + r.qty, 0), revenue: round2(sold.reduce((sum, r) => sum + r.revenue, 0)), different_items: sold.length, on_menu: onMenu, bills: now.bills },
+    previous: before.bills > 0 ? { items_sold: before.items, revenue: before.revenue, bills: before.bills } : null,
+    trend: fill(period, trend, { items: 0, revenue: 0, bills: 0, dishes: 0 }),
     top_by_qty: sold.slice().sort(by('qty')).slice(0, 10),
     top_by_revenue: sold.slice().sort(by('revenue')).slice(0, 10),
     least_ordered: sold.slice().sort(by('qty', 1)).slice(0, 10),
@@ -230,72 +290,171 @@ router.get('/menu', async (req, res) => {
   });
 });
 
-// GET /reports/orders — when orders come, how long the kitchen and the tables take, and the mix.
-router.get('/orders', async (req, res) => {
-  const period = await readPeriod(req);
-  const { restaurantId } = req.user;
-  const args = [restaurantId, period.from, period.to];
-  // Orders are counted when they were taken, whether or not they are paid yet. Cancelled and merged ones are left out.
-  const TAKEN = `o.restaurant_id = $1 AND o.created_at >= $2 AND o.created_at < $3 AND o.status NOT IN ('cancelled', 'merged')`;
-  const byHour = (await db.query(
-    `SELECT extract(hour FROM o.created_at AT TIME ZONE $4)::int AS hour, count(*)::int AS orders
-       FROM orders o WHERE ${TAKEN} GROUP BY 1 ORDER BY 1`,
-    [...args, period.zone]
-  )).rows;
-  const byDay = (await db.query(
-    `SELECT extract(isodow FROM (o.created_at AT TIME ZONE $4) - make_interval(mins => $5))::int AS day, count(*)::int AS orders
-       FROM orders o WHERE ${TAKEN} GROUP BY 1 ORDER BY 1`,
-    [...args, period.zone, period.offsetMinutes]
-  )).rows;
-  const byType = (await db.query(`SELECT o.type, count(*)::int AS orders FROM orders o WHERE ${TAKEN} GROUP BY 1 ORDER BY 2 DESC`, args)).rows;
+// Orders are counted when they were taken, whether or not they are paid yet. Cancelled and merged ones are left out.
+const TAKEN = `o.restaurant_id = $1 AND o.created_at >= $2 AND o.created_at < $3 AND o.status NOT IN ('cancelled', 'merged')`;
+const PREP = 'round(avg(extract(epoch FROM (i.ready_at - i.created_at)) / 60)::numeric, 1)';
+const COOKED = `${TAKEN} AND i.ready_at IS NOT NULL AND i.status IN ('ready', 'delivered')`;
+const TABLE_TIME = 'round(avg(extract(epoch FROM (o.paid_at - o.created_at)) / 60)::numeric, 0)';
+const LEFT_TABLE = `${TAKEN} AND o.type = 'dine_in' AND o.paid_at IS NOT NULL`;
+
+// How many orders were taken and cancelled, and how long the kitchen and the tables took.
+//   Preparation time: from the dish reaching the kitchen to "ready". Dishes without both times
+//   (older orders, or never cooked) are left out rather than guessed.
+//   Table time: from the first dish sent to the bill being paid.
+async function serviceIn(restaurantId, from, to) {
+  const args = [restaurantId, from, to];
   const counts = (await db.query(
     `SELECT count(*) FILTER (WHERE o.status NOT IN ('cancelled', 'merged'))::int AS orders,
             count(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled
        FROM orders o WHERE o.restaurant_id = $1 AND o.created_at >= $2 AND o.created_at < $3`,
     args
   )).rows[0];
-  // Preparation time: from the dish reaching the kitchen to "ready". Dishes without both times
-  // (older orders, or never cooked) are left out rather than guessed.
-  const prep = (await db.query(
-    `SELECT round(avg(extract(epoch FROM (i.ready_at - i.created_at)) / 60)::numeric, 1) AS minutes, count(*)::int AS dishes
-       FROM order_items i JOIN orders o ON o.id = i.order_id
-      WHERE ${TAKEN} AND i.ready_at IS NOT NULL AND i.status IN ('ready', 'delivered')`,
+  const prep = (await db.query(`SELECT ${PREP} AS minutes, count(*)::int AS dishes FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${COOKED}`, args)).rows[0];
+  const table = (await db.query(`SELECT ${TABLE_TIME} AS minutes, count(*)::int AS tables FROM orders o WHERE ${LEFT_TABLE}`, args)).rows[0];
+  return { ...counts, prep: prep.dishes > 0 ? prep : null, table_time: table.tables > 0 ? table : null };
+}
+
+// GET /reports/orders — when orders come, how long the kitchen and the tables take, the mix, and
+// what was taken off or given back.
+router.get('/orders', async (req, res) => {
+  const period = await readPeriod(req);
+  const { restaurantId } = req.user;
+  const args = [restaurantId, period.from, period.to];
+  const steps = stepArgs(restaurantId, period, period.from, period.to);
+  const byMinute = (await db.query(
+    `SELECT (extract(hour FROM o.created_at AT TIME ZONE $4) * 60 + extract(minute FROM o.created_at AT TIME ZONE $4))::int AS minute, count(*)::int AS orders
+       FROM orders o WHERE ${TAKEN} GROUP BY 1`,
+    [...args, period.zone]
+  )).rows;
+  const byDay = (await db.query(
+    `SELECT extract(isodow FROM (o.created_at AT TIME ZONE $4) - make_interval(mins => $5))::int AS day, count(*)::int AS orders
+       FROM orders o WHERE ${TAKEN} GROUP BY 1 ORDER BY 1`,
+    steps
+  )).rows;
+  const byType = (await db.query(
+    `SELECT o.type, count(*)::int AS orders, count(*) FILTER (WHERE o.paid_at IS NOT NULL)::int AS paid,
+            COALESCE(sum(o.taxable) FILTER (WHERE o.paid_at IS NOT NULL), 0) AS net_sales
+       FROM orders o WHERE ${TAKEN} GROUP BY 1 ORDER BY 2 DESC`,
+    args
+  )).rows;
+  const now = await serviceIn(restaurantId, period.from, period.to);
+  const before = await serviceIn(restaurantId, period.prevFrom, period.prevUntil);
+  const trend = together(
+    (await db.query(`SELECT ${bucketSql('o.created_at', period.unit)} AS bucket, count(*)::int AS orders FROM orders o WHERE ${TAKEN} GROUP BY 1`, steps)).rows,
+    (await db.query(`SELECT ${bucketSql('o.created_at', period.unit)} AS bucket, ${PREP} AS prep FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${COOKED} GROUP BY 1`, steps)).rows,
+    (await db.query(`SELECT ${bucketSql('o.created_at', period.unit)} AS bucket, ${TABLE_TIME} AS table_time FROM orders o WHERE ${LEFT_TABLE} GROUP BY 1`, steps)).rows
+  );
+  // Whole orders called off; dishes taken off an order after the kitchen had started; money given back.
+  const cancelled = (await db.query(
+    `SELECT count(DISTINCT o.id)::int AS count, COALESCE(sum(i.qty * i.unit_price), 0) AS amount
+       FROM orders o LEFT JOIN order_items i ON i.order_id = o.id
+      WHERE o.restaurant_id = $1 AND o.created_at >= $2 AND o.created_at < $3 AND o.status = 'cancelled'`,
     args
   )).rows[0];
-  // Table time: from the first dish sent to the bill being paid.
-  const duration = (await db.query(
-    `SELECT round(avg(extract(epoch FROM (o.paid_at - o.created_at)) / 60)::numeric, 0) AS minutes, count(*)::int AS tables
-       FROM orders o WHERE ${TAKEN} AND o.type = 'dine_in' AND o.paid_at IS NOT NULL`,
+  const voided = (await db.query(
+    `SELECT COALESCE(sum(i.qty), 0)::int AS count, COALESCE(sum(i.qty * i.unit_price), 0) AS amount
+       FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${TAKEN} AND i.status = 'cancelled'`,
     args
   )).rows[0];
-  const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: byHour.find((r) => r.hour === hour)?.orders || 0 }));
+  const refunded = (await db.query(
+    `SELECT count(DISTINCT p.order_id)::int AS count, COALESCE(sum(p.amount), 0) AS amount
+       FROM payments p WHERE p.restaurant_id = $1 AND p.created_at >= $2 AND p.created_at < $3 AND p.kind = 'refund' AND p.status = 'successful'`,
+    args
+  )).rows[0];
+  const between = (test) => byMinute.reduce((sum, r) => sum + (test(r.minute) ? r.orders : 0), 0);
+  const minuteOf = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const hours = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: between((m) => Math.floor(m / 60) === hour) }));
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((name, i) => ({ day: name, orders: byDay.find((r) => r.day === i + 1)?.orders || 0 }));
+  const services = period.settings.services.map((s) => {
+    const [a, b] = [minuteOf(s.from), minuteOf(s.to)];
+    return { name: s.name, from: s.from, to: s.to, orders: between((m) => (b > a ? m >= a && m < b : m >= a || m < b)) };
+  });
   const peakHour = hours.slice().sort((a, b) => b.orders - a.orders)[0];
   const peakDay = days.slice().sort((a, b) => b.orders - a.orders)[0];
   res.json({
     period: head(period),
-    totals: { orders: counts.orders, cancelled: counts.cancelled },
+    totals: { orders: now.orders, cancelled: now.cancelled },
+    previous: before.orders > 0 ? before : null,
+    trend: fill(period, trend, { orders: 0, prep: null, table_time: null }),
     peak_hour: peakHour.orders > 0 ? peakHour : null,
     peak_day: peakDay.orders > 0 && period.days > 1 ? peakDay : null,
     by_hour: hours,
     by_day: days,
     by_type: byType,
-    prep: prep.dishes > 0 ? prep : null,
-    table_time: duration.tables > 0 ? duration : null,
+    services,
+    taken_off: { cancelled, voided, refunded },
+    prep: now.prep,
+    table_time: now.table_time,
   });
 });
 
-// Hours signed in during the period, from session records (a session still open counts up to when it was last seen).
-const HOURS_SQL = `
-  SELECT s.user_id, round(sum(extract(epoch FROM (LEAST(COALESCE(s.ended_at, s.last_seen_at), $3::timestamptz) - GREATEST(s.created_at, $2::timestamptz))) / 3600)::numeric, 1) AS hours
-    FROM sessions s
-   WHERE s.restaurant_id = $1 AND s.created_at < $3 AND COALESCE(s.ended_at, s.last_seen_at) > $2
-   GROUP BY 1`;
+// When people were signed in between two moments: id -> [[from, to], …]. Somebody with two phones is
+// signed in once, not twice; a session whose screen is open now lasts until now, any other until it
+// was ended or last seen.
+async function signedIn(restaurantId, from, to, onlyUser = null) {
+  const { rows } = await db.query(
+    `SELECT s.id, s.user_id, s.created_at, s.ended_at, s.last_seen_at FROM sessions s
+      WHERE s.restaurant_id = $1 AND s.created_at < $3 AND ($4::int IS NULL OR s.user_id = $4)
+        AND (s.ended_at IS NULL OR s.ended_at > $2)
+      ORDER BY s.user_id, s.created_at`,
+    [restaurantId, from, to, onlyUser]
+  );
+  const now = Date.now();
+  const people = new Map();
+  for (const s of rows) {
+    const until = s.ended_at ? s.ended_at.getTime() : ws.onlineSessions(s.user_id).has(s.id) ? now : s.last_seen_at.getTime();
+    const a = Math.max(s.created_at.getTime(), from.getTime());
+    const b = Math.min(until, to.getTime());
+    if (b <= a) continue;
+    const list = people.get(s.user_id) || [];
+    const last = list[list.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else list.push([a, b]);
+    people.set(s.user_id, list);
+  }
+  return people;
+}
+// The team step by step: how many waiters and chefs were signed in and for how many hours, the sales
+// for every hour of a waiter, and how long the kitchen took. A step with only a few minutes of a waiter
+// says nothing about sales per hour, so it is left empty.
+async function teamTrend(restaurantId, period, rows) {
+  const ids = (...roles) => rows.filter((r) => roles.includes(r.role)).map((r) => r.id);
+  const here = await signedIn(restaurantId, period.from, period.to);
+  const steps = emptyBuckets(period, period.from, period.to).map((bucket) => {
+    const [y, m, d, h] = bucket.split(/[- :]/).map(Number);
+    const hourly = period.unit === 'hour';
+    return { bucket, at: zoneTime(period.zone, y, m, d, hourly ? h : Math.floor(period.offsetMinutes / 60), hourly ? 0 : period.offsetMinutes % 60).getTime() };
+  });
+  const hours = (id, i) => {
+    const [a, b] = [steps[i].at, steps[i + 1]?.at ?? period.to.getTime()];
+    return (here.get(id) || []).reduce((sum, [x, y]) => sum + Math.max(0, Math.min(y, b) - Math.max(x, a)), 0) / 3600000;
+  };
+  const args = stepArgs(restaurantId, period, period.from, period.to);
+  const sales = new Map((await db.query(
+    `SELECT ${bucketSql('o.created_at', period.unit)} AS bucket, COALESCE(sum(o.taxable), 0) AS sales FROM orders o
+      WHERE o.restaurant_id = $1 AND o.created_at >= $2 AND o.created_at < $3 AND o.paid_at IS NOT NULL
+        AND o.status NOT IN ('cancelled', 'merged') AND o.waiter_id = ANY($6::int[]) GROUP BY 1`,
+    [...args, ids('waiter')]
+  )).rows.map((r) => [r.bucket, Number(r.sales)]));
+  const prep = new Map((await db.query(`SELECT ${bucketSql('o.created_at', period.unit)} AS bucket, ${PREP} AS prep FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${COOKED} GROUP BY 1`, args)).rows.map((r) => [r.bucket, r.prep]));
+  return steps.map(({ bucket }, i) => {
+    const each = ids('waiter', 'chef').map((id) => hours(id, i));
+    const waiters = ids('waiter').reduce((sum, id) => sum + hours(id, i), 0);
+    return {
+      bucket,
+      people: each.filter((h) => h > 0).length,
+      hours: Math.round(each.reduce((a, b) => a + b, 0) * 10) / 10,
+      sales_per_hour: waiters >= 0.25 ? round2((sales.get(bucket) || 0) / waiters) : null,
+      prep: prep.get(bucket) ?? null,
+    };
+  });
+}
+const hoursOf = (list) => (list ? Math.round(list.reduce((sum, [a, b]) => sum + b - a, 0) / 360000) / 10 : null);
 
 async function staffRows(restaurantId, from, to, onlyUser = null) {
   const args = [restaurantId, from, to];
   const people = (await db.query(
-    `SELECT id, name, role, active, deleted_at IS NOT NULL AS deleted FROM users
+    `SELECT id, name, role, active, image_id, deleted_at IS NOT NULL AS deleted FROM users
       WHERE restaurant_id = $1 AND role IN ('waiter', 'chef', 'cashier', 'manager', 'admin') AND ($2::int IS NULL OR id = $2)`,
     [restaurantId, onlyUser]
   )).rows;
@@ -323,26 +482,50 @@ async function staffRows(restaurantId, from, to, onlyUser = null) {
       GROUP BY 1`,
     args
   )).rows;
-  const hours = (await db.query(HOURS_SQL, args)).rows;
+  const here = await signedIn(restaurantId, from, to, onlyUser);
   const find = (list, id) => list.find((r) => r.id === id) || {};
   return people.map((p) => ({
     ...p,
     orders_handled: 0, orders_served: 0, sales_handled: 0, payments_collected: 0, items_prepared: 0, tickets_completed: 0, avg_prep_minutes: null,
     ...find(taken, p.id), ...find(paid, p.id), ...find(cooked, p.id),
-    hours: hours.find((h) => h.user_id === p.id)?.hours ?? null,
+    hours: hoursOf(here.get(p.id)),
   }));
 }
 
 // GET /reports/staff — waiters ranked by the sales they handled, chefs by dishes prepared.
-// Hours signed in are shown next to each, so a short shift is not read as poor work.
+// Hours signed in are shown next to each, so a short shift is not read as poor work; so are the times
+// they were signed in today, and the hours of the last seven days.
 router.get('/staff', async (req, res) => {
   const period = await readPeriod(req);
+  const { restaurantId } = req.user;
   // Nobody reads the numbers of someone above them.
-  const rows = (await staffRows(req.user.restaurantId, period.from, period.to)).filter((r) => numbersFor(req.user, r));
+  const read = async (from, to) => (await staffRows(restaurantId, from, to)).filter((r) => numbersFor(req.user, r));
+  const online = ws.onlineUsers(restaurantId);
+  const starts = Array.from({ length: 7 }, (_, i) => businessDayStart(period.settings, period.now, i - 6));
+  const dayEnd = new Date(starts[6].getTime() + 86400000);
+  const week = await signedIn(restaurantId, starts[0], dayEnd);
+  const inDay = (list, i) => list.map(([a, b]) => [Math.max(a, starts[i].getTime()), Math.min(b, (starts[i + 1] || dayEnd).getTime())]).filter(([a, b]) => b > a);
+  const rows = (await read(period.from, period.to)).map((r) => {
+    const list = week.get(r.id) || [];
+    return { ...r, online: online.has(r.id), today: inDay(list, 6).map((x) => x.map((t) => new Date(t).toISOString())), week: starts.map((_, i) => hoursOf(inDay(list, i))) };
+  });
   const worked = (r) => r.orders_handled > 0 || r.payments_collected > 0 || r.items_prepared > 0;
   const keep = (r) => (r.deleted || !r.active ? worked(r) : true);
+  // The team's own numbers: hours of waiters and chefs, sales for every hour a waiter was signed in.
+  const team = (list, prep) => {
+    const of = (role, key) => list.filter((r) => r.role === role).reduce((sum, r) => sum + (r[key] || 0), 0);
+    const waiterHours = of('waiter', 'hours');
+    return { hours: Math.round((waiterHours + of('chef', 'hours')) * 10) / 10, sales_per_hour: waiterHours > 0 ? round2(of('waiter', 'sales_handled') / waiterHours) : null, prep_minutes: prep?.minutes ?? null };
+  };
+  const before = await read(period.prevFrom, period.prevUntil);
+  const day = (at) => { const p = zoneParts(at, period.zone); return `${p.year}-${pad(p.month)}-${pad(p.day)}`; };
   res.json({
     period: head(period),
+    day: { from: starts[6], to: dayEnd, now: period.now },
+    week_days: starts.map(day),
+    team: team(rows, (await serviceIn(restaurantId, period.from, period.to)).prep),
+    trend: await teamTrend(restaurantId, period, rows),
+    previous: before.some(worked) ? team(before, (await serviceIn(restaurantId, period.prevFrom, period.prevUntil)).prep) : null,
     waiters: rows.filter((r) => r.role === 'waiter' && keep(r)).sort((a, b) => b.sales_handled - a.sales_handled || b.orders_handled - a.orders_handled || a.name.localeCompare(b.name)),
     chefs: rows.filter((r) => r.role === 'chef' && keep(r)).sort((a, b) => b.items_prepared - a.items_prepared || a.name.localeCompare(b.name)),
     counter: rows.filter((r) => ['cashier', 'manager', 'admin'].includes(r.role) && r.payments_collected !== 0).sort((a, b) => b.payments_collected - a.payments_collected),

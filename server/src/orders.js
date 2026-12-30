@@ -9,7 +9,7 @@ const ORDER_SELECT = `
          -- "T3", or "T3+T4" while T4 is joined to T3 for this party.
          t.label || COALESCE((SELECT string_agg('+' || j.label, '' ORDER BY j.sort, j.id)
                                 FROM tables j WHERE j.joined_to_id = t.id AND NOT j.archived), '') AS table_label,
-         COALESCE((SELECT json_agg(to_jsonb(i) || jsonb_build_object('kot_number', k.number) ORDER BY i.id)
+         COALESCE((SELECT json_agg(to_jsonb(i) || jsonb_build_object('kot_number', k.number, 'kot_note', k.note) ORDER BY i.id)
                      FROM order_items i LEFT JOIN kots k ON k.id = i.kot_id WHERE i.order_id = o.id), '[]') AS items,
          COALESCE((SELECT json_agg(json_build_object('id', p.id, 'kind', p.kind, 'method', p.method, 'amount', p.amount,
                                                      'status', p.status, 'reference', p.reference, 'received', p.received,
@@ -17,8 +17,10 @@ const ORDER_SELECT = `
                                                      'created_by', p.created_by, 'by_name', pu.name, 'by_role', pu.role) ORDER BY p.id)
                      FROM payments p LEFT JOIN users pu ON pu.id = p.created_by WHERE p.order_id = o.id), '[]') AS payments,
          COALESCE((SELECT json_agg(json_build_object('id', a.id, 'type', a.type, 'order_item_id', a.order_item_id,
-                                                     'payload', a.payload) ORDER BY a.id)
-                     FROM approvals a WHERE a.order_id = o.id AND a.status = 'pending'), '[]') AS pending_approvals
+                                                     'payload', a.payload, 'requested_by', a.requested_by,
+                                                     'requested_by_name', au.name, 'requested_by_role', au.role,
+                                                     'requested_at', a.created_at) ORDER BY a.id)
+                     FROM approvals a JOIN users au ON au.id = a.requested_by WHERE a.order_id = o.id AND a.status = 'pending'), '[]') AS pending_approvals
     FROM orders o
     LEFT JOIN tables t ON t.id = o.table_id
     LEFT JOIN dining_areas da ON da.id = t.area_id

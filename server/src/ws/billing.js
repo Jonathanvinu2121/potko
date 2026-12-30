@@ -8,7 +8,7 @@ const { loginLimiter } = require('../auth');
 const { getOrder, refreshOrder, audit, allSettled, amountDue, billFor, restaurantSettings, releaseTable, DEAD, SETTLED_SQL, TABLE_STATUS } = require('../orders');
 const { discountPct } = require('../bill');
 const { getApproval } = require('../approvals');
-const { can, need } = require('../permissions');
+const { can, need, nameFor, permissionsOf } = require('../permissions');
 const { approvalFor } = require('../scope');
 const ws = require('./events');
 const { publishOrder } = require('./publish');
@@ -35,16 +35,19 @@ function checkBillable(order) {
 
 // The person's approval PIN, checked on the server. Wrong tries are counted and lock the PIN
 // for longer each time; nothing is approved on a wrong PIN.
-async function verifyPin(user, pin) {
-  const key = `pin:${user.id}`;
+//   owner  whose PIN it is, when a manager types it at somebody else's device (the waiter's tablet).
+//          The wrong tries made there are counted apart, so they never lock the manager's own screen.
+async function verifyPin(user, pin, owner = user) {
+  const own = owner.id === user.id;
+  const key = own ? `pin:${user.id}` : `pin:${owner.id}:${user.id}`;
   const wait = loginLimiter.lockedFor(key);
   if (wait) throw new AppError(429, 'pin_locked', `Too many wrong PINs. Try again in ${wait > 90 ? `${Math.ceil(wait / 60)} minutes` : `${wait} seconds`}.`, { retryAfter: wait });
-  const { rows } = await db.query('SELECT pin_hash FROM users WHERE id = $1', [user.id]);
-  if (!rows[0]?.pin_hash) throw new AppError(409, 'no_pin', 'Set your approval PIN in Settings first');
+  const { rows } = await db.query('SELECT pin_hash FROM users WHERE id = $1', [owner.id]);
+  if (!rows[0]?.pin_hash) throw new AppError(409, 'no_pin', own ? 'Set your approval PIN in Settings first' : `${nameFor(user, owner.name, owner.role)} has not set an approval PIN yet`);
   const ok = await bcrypt.compare(String(pin ?? ''), rows[0].pin_hash);
   if (!ok) {
     const locked = loginLimiter.fail(key);
-    await audit(db, { restaurantId: user.restaurantId, userId: user.id, action: 'pin.failed', entity: 'user', entityId: user.id }).catch(() => {});
+    await audit(db, { restaurantId: user.restaurantId, userId: user.id, action: 'pin.failed', entity: 'user', entityId: owner.id }).catch(() => {});
     if (locked) throw new AppError(429, 'pin_locked', `Too many wrong PINs. Try again in ${locked > 90 ? `${Math.ceil(locked / 60)} minutes` : `${locked} seconds`}.`, { retryAfter: locked });
     throw new AppError(403, 'wrong_pin', `Wrong PIN. ${loginLimiter.left(key)} tries left.`);
   }
@@ -263,10 +266,14 @@ async function insertRefund(client, user, order, { amount, method, reason }, app
 // approval.decide { approvalId, approve, pin?, reason?, override? } — for people who may decide
 // approvals. Approving needs their PIN. For a discount the approver may change what is given:
 // override { type, value }.
+//   by   the id of a manager who types their PIN at the device of the person who asked: the request is
+//        approved in the manager's name, exactly as it was asked for. (A manager says no on their own screen.)
 ws.on('approval.decide', async (user, payload) => {
-  need(user, 'approvals.decide');
+  const visit = payload.by != null && Number(payload.by) !== user.id;
   const approve = payload.approve === true;
-  if (approve) await verifyPin(user, payload.pin);
+  const decider = visit ? await visitingManager(user, payload) : user;
+  need(decider, 'approvals.decide');
+  if (approve) await verifyPin(user, payload.pin, decider);
 
   const { order, approvalId } = await db.tx(async (client) => {
     const found = await client.query(
@@ -281,7 +288,7 @@ ws.on('approval.decide', async (user, payload) => {
     const result = {};
 
     if (approve && approval.type === 'discount') {
-      const given = payload.override ? readDiscount(payload.override) : { type: approval.payload.type || 'pct', value: approval.payload.value ?? approval.payload.pct };
+      const given = payload.override && !visit ? readDiscount(payload.override) : { type: approval.payload.type || 'pct', value: approval.payload.value ?? approval.payload.pct };
       if (given.type === 'amount' && given.value > before.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
       await client.query(
         'UPDATE orders SET discount_type = $1, discount_value = $2, discount_reason = $3, discount_by = $4 WHERE id = $5',
@@ -315,23 +322,23 @@ ws.on('approval.decide', async (user, payload) => {
       }
     }
     if (approve && approval.type === 'refund') {
-      await insertRefund(client, user, before, approval.payload, approval.id);
+      await insertRefund(client, decider, before, approval.payload, approval.id);
     }
     await client.query(
       `UPDATE approvals
           SET status = $2, decided_by = $3, decided_at = now(), payload = payload || $4::jsonb
         WHERE id = $1`,
-      [approval.id, approve ? 'approved' : 'rejected', user.id, JSON.stringify({ ...(decision ? { decision_reason: decision } : {}), ...result })]
+      [approval.id, approve ? 'approved' : 'rejected', decider.id, JSON.stringify({ ...(decision ? { decision_reason: decision } : {}), ...result })]
     );
     const fresh = await refreshOrder(client, user.restaurantId, approval.order_id);
     await audit(client, {
       restaurantId: user.restaurantId,
-      userId: user.id,
+      userId: decider.id,
       action: `${approval.type}.${approve ? 'approved' : 'rejected'}`,
       entity: 'order',
       entityId: approval.order_id,
       old: { total: before.total, discount_type: before.discount_type, discount_value: before.discount_value },
-      new: { ...approval.payload, ...result, total: fresh.total, itemId: approval.order_item_id || undefined, requestedBy: approval.requested_by, decision_reason: decision || undefined },
+      new: { ...approval.payload, ...result, total: fresh.total, itemId: approval.order_item_id || undefined, requestedBy: approval.requested_by, decision_reason: decision || undefined, on_device_of: visit ? user.name : undefined },
       reason: decision || approval.payload.reason || null,
       refs: { order_id: approval.order_id, table_id: before.table_id || undefined, approval_id: approval.id },
     });
@@ -341,6 +348,54 @@ ws.on('approval.decide', async (user, payload) => {
   const approval = await getApproval(db, user.restaurantId, approvalId);
   await publishOrder(order);
   // The person who asked hears at once; so does every approver's screen, to clear the inbox.
+  ws.toEach(user.restaurantId, 'approval.decided', approval, (u, a) => (can(u, 'approvals.decide') || u.id === a.requested_by ? approvalFor(u, a) : null));
+  return approval;
+});
+
+// The manager named in `by`, who may only answer a request of the person signed in at this device.
+async function visitingManager(user, payload) {
+  if (payload.approve !== true) throw new AppError(400, 'approve_only', 'A manager declines a request on their own screen');
+  const { rows } = await db.query('SELECT requested_by, status FROM approvals WHERE id = $1 AND restaurant_id = $2', [Number(payload.approvalId), user.restaurantId]);
+  if (rows[0]?.status !== 'pending') throw new AppError(409, 'already_decided', 'This request was already decided');
+  if (rows[0].requested_by !== user.id) throw new AppError(403, 'not_your_request', 'This request was made on another device');
+  const person = (await db.query('SELECT * FROM users WHERE id = $1 AND restaurant_id = $2 AND active', [Number(payload.by), user.restaurantId])).rows[0];
+  if (!person) throw new AppError(404, 'no_manager', 'Choose the manager who approves this');
+  return { id: person.id, restaurantId: user.restaurantId, name: person.name, role: person.role, perms: permissionsOf(person) };
+}
+
+// approval.deciders {} — who can approve a request right here by typing their PIN: everyone who may
+// decide requests and has set one, the people with a screen open first.
+ws.on('approval.deciders', async (user) => {
+  if (user.role === 'chef') throw new AppError(403, 'forbidden', 'Your role cannot do this');
+  const { rows } = await db.query('SELECT * FROM users WHERE restaurant_id = $1 AND active AND pin_hash IS NOT NULL AND id <> $2 ORDER BY name', [user.restaurantId, user.id]);
+  const here = ws.onlineUsers(user.restaurantId);
+  const people = rows
+    .filter((p) => can({ perms: permissionsOf(p) }, 'approvals.decide'))
+    .map((p) => ({ id: p.id, name: nameFor(user, p.name, p.role), role: p.role, online: here.has(p.id) }));
+  return { people: [...people.filter((p) => p.online), ...people.filter((p) => !p.online)] };
+});
+
+// approval.withdraw { approvalId } — the person who asked takes a request back before it is answered.
+ws.on('approval.withdraw', async (user, payload) => {
+  const { order, approvalId } = await db.tx(async (client) => {
+    const found = await client.query(`SELECT * FROM approvals WHERE id = $1 AND restaurant_id = $2 AND status = 'pending' FOR UPDATE`, [Number(payload.approvalId), user.restaurantId]);
+    const approval = found.rows[0];
+    if (!approval) throw new AppError(409, 'already_decided', 'This request was already decided');
+    if (approval.requested_by !== user.id) throw new AppError(403, 'not_your_request', 'Only the person who asked can take a request back');
+    await client.query(`UPDATE approvals SET status = 'withdrawn', decided_at = now() WHERE id = $1`, [approval.id]);
+    await audit(client, {
+      restaurantId: user.restaurantId,
+      userId: user.id,
+      action: `${approval.type}.withdrawn`,
+      entity: 'order',
+      entityId: approval.order_id,
+      new: { ...approval.payload, itemId: approval.order_item_id || undefined },
+      refs: { order_id: approval.order_id, approval_id: approval.id },
+    });
+    return { order: await getOrder(client, user.restaurantId, approval.order_id), approvalId: approval.id };
+  });
+  const approval = await getApproval(db, user.restaurantId, approvalId);
+  await publishOrder(order);
   ws.toEach(user.restaurantId, 'approval.decided', approval, (u, a) => (can(u, 'approvals.decide') || u.id === a.requested_by ? approvalFor(u, a) : null));
   return approval;
 });
@@ -516,6 +571,7 @@ ws.on('order.close', async (user, payload) => {
 // served, so the bill goes to the counter and the table is free at once for the next guests.
 // From then on the order is locked; only a manager can reopen it (order.reopen) while its table
 // is still free. A takeaway or delivery order goes to the counter the same way ("Close Order").
+//   customerName, customerPhone   who pays it later, when the waiter knows ("Pay later" on the tablet)
 ws.on('order.handover', async (user, payload) => {
   if (!can(user, 'tables.close')) throw new AppError(403, 'forbidden', 'A manager or cashier closes this table');
   const { order, tables } = await db.tx(async (client) => {
@@ -525,9 +581,10 @@ ws.on('order.handover', async (user, payload) => {
     await client.query(
       `UPDATE orders
           SET handed_over_at = now(), handed_over_by = $1, at_counter = true,
-              bill_requested_at = COALESCE(bill_requested_at, now()), bill_requested_by = COALESCE(bill_requested_by, $1)
+              bill_requested_at = COALESCE(bill_requested_at, now()), bill_requested_by = COALESCE(bill_requested_by, $1),
+              customer_name = COALESCE($3, customer_name), customer_phone = COALESCE($4, customer_phone)
         WHERE id = $2`,
-      [user.id, current.id]
+      [user.id, current.id, text(payload.customerName, 80), text(payload.customerPhone, 20)]
     );
     const freed = current.table_id ? await releaseTable(client, current.table_id) : [];
     await audit(client, {

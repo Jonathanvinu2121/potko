@@ -2,8 +2,10 @@ const express = require('express');
 const db = require('../db');
 const { requireRole } = require('../auth');
 const { AppError } = require('../errors');
-const { can } = require('../permissions');
-const { audit } = require('../orders');
+const { can, requirePerm } = require('../permissions');
+const { audit, restaurantSettings, ORDER_SELECT } = require('../orders');
+const { businessDayStart } = require('../settings');
+const { orderFor } = require('../scope');
 
 const router = express.Router();
 
@@ -31,6 +33,19 @@ router.get('/recent-customers', requireRole('waiter', 'manager', 'admin'), async
   res.json({ customers });
 });
 
+// GET /orders/paid-today — the orders of the person signed in whose bills were paid since the business
+// day began, the latest first (the tablet's Bills page, "Paid today").
+router.get('/paid-today', requirePerm('bills.view'), async (req, res) => {
+  const settings = await restaurantSettings(db, req.user.restaurantId);
+  const { rows } = await db.query(
+    `${ORDER_SELECT}
+      WHERE o.restaurant_id = $1 AND o.waiter_id = $2 AND o.paid_at >= $3 AND o.status IN ('paid', 'closed')
+      ORDER BY o.paid_at DESC LIMIT 60`,
+    [req.user.restaurantId, req.user.id, businessDayStart(settings, new Date())]
+  );
+  res.json({ orders: rows.map((o) => orderFor(req.user, o)).filter(Boolean) });
+});
+
 // POST /orders/:id/receipt { kind: 'print' | 'share' } — the app says a bill was printed or sent.
 // Nothing is printed here (the device prints); this keeps the record of who gave out a bill, and when.
 router.post('/:id/receipt', async (req, res) => {
@@ -40,10 +55,12 @@ router.post('/:id/receipt', async (req, res) => {
   const { rows } = await db.query('SELECT id, number, total, table_id, status FROM orders WHERE id = $1 AND restaurant_id = $2', [id, req.user.restaurantId]);
   const order = rows[0];
   if (!order) throw new AppError(404, 'no_order', 'No such order');
-  if (!['paid', 'closed'].includes(order.status)) throw new AppError(409, 'not_paid', 'The bill can be printed after it is paid');
+  if (['cancelled', 'merged'].includes(order.status)) throw new AppError(409, 'no_bill', 'This order has no bill');
+  const settled = ['paid', 'closed'].includes(order.status);
+  if (!settled && !can(req.user, 'payments.collect')) throw new AppError(409, 'not_paid', 'The bill can be printed after it is paid');
   await audit(db, {
     restaurantId: req.user.restaurantId, userId: req.user.id, action: `receipt.${kind}`, entity: 'order', entityId: id,
-    new: { number: order.number, total: order.total },
+    new: { number: order.number, total: order.total, ...(settled ? null : { unpaid: true }) },
     refs: { order_id: id, table_id: order.table_id || undefined },
   });
   res.json({ ok: true });

@@ -4,9 +4,10 @@
 const express = require('express');
 const db = require('../db');
 const { AppError } = require('../errors');
-const { requirePerm } = require('../permissions');
+const { can, requirePerm } = require('../permissions');
 const { forgetUser } = require('../auth');
 const { audit } = require('../orders');
+const { settingsOf, businessDayStart } = require('../settings');
 const { getTable, listTables } = require('../tables');
 const { tableFor } = require('../scope');
 const ws = require('../ws/events');
@@ -48,7 +49,7 @@ async function ownFloor(q, restaurantId, floorId) {
 }
 async function listTerminals(q, restaurantId) {
   const { rows } = await q.query(
-    `SELECT k.id, k.name, k.active, k.is_default, k.sort,
+    `SELECT k.id, k.name, k.active, k.is_default, k.sort, k.icon, k.short_name, k.location, k.target_minutes, k.late_minutes,
             -- Dishes with no terminal of their own are cooked at the default one.
             (SELECT count(*)::int FROM menu_items m
               WHERE m.restaurant_id = k.restaurant_id AND m.deleted_at IS NULL
@@ -422,6 +423,77 @@ router.put('/areas/:id/layout', manage, async (req, res) => {
   res.json({ ok: true });
 });
 
+// PUT /areas/:id/setup { tables: [{ id | null, label, seats, area_id, kind, shape, size, active, x, y }], removed: [id] }
+// The set-up page of a dining area saves all its changes at once: tables added, changed, moved and
+// taken away. Either everything is saved or nothing is.
+router.put('/areas/:id/setup', manage, async (req, res) => {
+  const { restaurantId } = req.user;
+  const area = await ownArea(restaurantId, Number(req.params.id));
+  const given = Array.isArray(req.body?.tables) ? req.body.tables : [];
+  const removed = [...new Set((Array.isArray(req.body?.removed) ? req.body.removed : []).map(Number))];
+  if (given.length > 200 || removed.length > 200) throw bad('Too many tables');
+  const rows = [];
+  for (const row of given) {
+    const id = row.id == null ? null : Number(row.id);
+    const fields = readTable({ ...row, pos_x: row.x, pos_y: row.y }, false);
+    fields.area_id = row.area_id === undefined || Number(row.area_id) === area.id ? area.id : (await ownArea(restaurantId, row.area_id)).id;
+    // A table moved to another area starts unplaced on that area's layout.
+    if (fields.area_id !== area.id) { fields.pos_x = null; fields.pos_y = null; }
+    rows.push({ id, fields });
+  }
+  const ids = [...rows.filter((r) => r.id !== null).map((r) => r.id), ...removed];
+  if (ids.some((id) => !Number.isInteger(id)) || new Set(ids).size !== ids.length) throw bad('A table is listed twice');
+  await db.tx(async (client) => {
+    const found = await client.query('SELECT * FROM tables WHERE id = ANY($1) AND restaurant_id = $2 AND area_id = $3 AND NOT archived AND parent_table_id IS NULL FOR UPDATE', [ids, restaurantId, area.id]);
+    const before = new Map(found.rows.map((x) => [x.id, x]));
+    if (ids.some((id) => !before.has(id))) throw new AppError(409, 'setup_changed', 'A table here was changed or deleted on another screen. Open the page again.');
+    const by = { restaurantId, userId: req.user.id, entity: 'table' };
+    for (const id of removed) {
+      const old = before.get(id);
+      if (old.status !== 'free') throw new AppError(409, 'table_busy', `${old.label} is in use. Close it before deleting it.`);
+      await client.query('UPDATE tables SET archived = true, active = false, locked_by = NULL, locked_at = NULL WHERE id = $1', [id]);
+      await audit(client, { ...by, action: 'table.delete', entityId: id, old: { label: old.label, seats: old.seats, area: area.name }, refs: { table_id: id } });
+    }
+    const changed = rows.filter((r) => r.id !== null).map((r) => {
+      const old = before.get(r.id);
+      return { ...r, old, cols: Object.keys(r.fields).filter((c) => r.fields[c] !== old[c]) };
+    });
+    for (const { old, fields, cols } of changed) {
+      if (old.status !== 'free' && (cols.includes('area_id') || (cols.includes('active') && !fields.active))) {
+        throw new AppError(409, 'table_busy', `${old.label} is in use. Close it before ${cols.includes('area_id') ? 'moving it' : 'switching it off'}.`);
+      }
+    }
+    // Names are freed first, so two tables may swap theirs.
+    for (const { id, cols } of changed) if (cols.includes('label')) await client.query('UPDATE tables SET label = $2 WHERE id = $1', [id, `~${id}`]);
+    for (const { id, fields, old, cols } of changed) {
+      if (!cols.length) continue;
+      await client.query(`UPDATE tables SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => fields[c])]).catch(nameTaken('a table'));
+      const told = cols.filter((c) => c !== 'pos_x' && c !== 'pos_y');
+      const pick = (from) => Object.fromEntries(told.map((c) => [c, from[c]]));
+      if (told.length) await audit(client, { ...by, action: 'table.edit', entityId: id, old: { label: old.label, ...pick(old) }, new: { label: fields.label, ...pick(fields) }, refs: { table_id: id } });
+    }
+    for (const { fields } of rows.filter((r) => r.id === null)) {
+      const cols = ['label', 'seats', 'area_id', 'kind', 'shape', 'size', 'active', 'pos_x', 'pos_y'];
+      const value = { kind: 'normal', shape: 'square', size: 'medium', active: true, pos_x: null, pos_y: null, ...fields };
+      const added = await client
+        .query(
+          `INSERT INTO tables (restaurant_id, ${cols.join(', ')}, sort)
+           VALUES ($1, ${cols.map((_, i) => `$${i + 2}`).join(', ')}, (SELECT COALESCE(max(sort), 0) + 1 FROM tables WHERE restaurant_id = $1)) RETURNING id`,
+          [restaurantId, ...cols.map((c) => value[c])]
+        )
+        .catch(nameTaken('a table'));
+      await audit(client, { ...by, action: 'table.add', entityId: added.rows[0].id, new: { label: value.label, seats: value.seats, area: area.name }, refs: { table_id: added.rows[0].id } });
+    }
+    if (changed.some((r) => r.cols.includes('pos_x') || r.cols.includes('pos_y'))) {
+      await audit(client, { ...by, action: 'layout.edit', entity: 'area', entityId: area.id, new: { area: area.name, tables: rows.length } });
+    }
+  });
+  for (const id of removed) ws.toRestaurant(restaurantId, 'table.removed', { id });
+  ws.toRestaurant(restaurantId, 'tables.changed', {});
+  floorChanged(restaurantId);
+  res.json({ ok: true });
+});
+
 // DELETE /tables/:id — a table that is not in use. It is put away, so old orders still show it.
 router.delete('/tables/:id', manage, async (req, res) => {
   const { restaurantId } = req.user;
@@ -442,6 +514,69 @@ router.get('/terminals', async (req, res) => {
   res.json({ terminals: await listTerminals(db, req.user.restaurantId) });
 });
 
+// GET /terminals/today — how long each kitchen took per dish since the day began: from the dish
+// reaching the kitchen to "ready". A dish cooked at several kitchens counts at each.
+router.get('/terminals/today', menuOrTables, async (req, res) => {
+  const { restaurantId } = req.user;
+  const settings = settingsOf((await db.query('SELECT settings FROM restaurants WHERE id = $1', [restaurantId])).rows[0].settings);
+  const { rows } = await db.query(
+    `SELECT k AS id, round(avg(extract(epoch FROM (i.ready_at - i.created_at)) / 60)::numeric, 0)::int AS minutes, sum(i.qty)::int AS dishes
+       FROM order_items i JOIN orders o ON o.id = i.order_id,
+            unnest(CASE WHEN cardinality(i.terminal_ids) > 0 THEN i.terminal_ids ELSE ARRAY[i.terminal_id] END) AS k
+      WHERE o.restaurant_id = $1 AND i.created_at >= $2 AND i.ready_at IS NOT NULL AND k IS NOT NULL
+      GROUP BY k`,
+    [restaurantId, businessDayStart(settings, new Date())]
+  );
+  res.json({ kitchens: rows });
+});
+
+// GET /terminals/pace?ids=1,2 — how long a ticket takes at these kitchens, from its dishes reaching them to
+// the last one ready: { minutes, tickets } today, and `before` for yesterday up to the same time. For the
+// kitchen TV: a chef sees their own kitchens only, the office any.
+router.get('/terminals/pace', async (req, res) => {
+  const { restaurantId, terminals: own } = req.user;
+  const asked = String(req.query.ids ?? '').split(',').map(Number).filter((id) => Number.isInteger(id) && id > 0);
+  const office = ['tables.manage', 'menu.manage', 'staff.manage'].some((p) => can(req.user, p));
+  const ids = office ? asked : (Array.isArray(own) ? own : []).filter((id) => !asked.length || asked.includes(id));
+  if (!ids.length) return res.json({ minutes: null, tickets: 0, before: null });
+  const settings = settingsOf((await db.query('SELECT settings FROM restaurants WHERE id = $1', [restaurantId])).rows[0].settings);
+  const { rows } = await db.query(
+    `WITH done AS (
+       SELECT min(i.created_at) AS came, max(i.ready_at) AS made
+         FROM order_items i JOIN orders o ON o.id = i.order_id
+        WHERE o.restaurant_id = $1 AND i.created_at >= $3::timestamptz - interval '1 day' AND i.kot_id IS NOT NULL
+          AND i.status NOT IN ('unavailable', 'removed', 'cancelled')
+          AND (i.terminal_id = ANY($2::int[]) OR i.terminal_ids && $2::int[])
+        GROUP BY i.kot_id HAVING bool_and(i.ready_at IS NOT NULL)
+     )
+     SELECT round((avg(extract(epoch FROM (made - came)) / 60) FILTER (WHERE came >= $3))::numeric, 0)::int AS minutes,
+            (count(*) FILTER (WHERE came >= $3))::int AS tickets,
+            round((avg(extract(epoch FROM (made - came)) / 60) FILTER (WHERE came < $3 AND came <= now() - interval '1 day'))::numeric, 0)::int AS before
+       FROM done`,
+    [restaurantId, ids, businessDayStart(settings, new Date())]
+  );
+  res.json(rows[0]);
+});
+
+const KITCHEN_ICONS = ['kitchen', 'chef-hat', 'glass', 'cake'];
+// The details of a kitchen beside its name; an empty one is stored as nothing.
+function readKitchen(body) {
+  const out = {};
+  if (body.icon !== undefined) {
+    if (body.icon !== null && !KITCHEN_ICONS.includes(body.icon)) throw bad('Choose one of the icons');
+    out.icon = body.icon;
+  }
+  if (body.short_name !== undefined) out.short_name = text(body.short_name, 10) || null;
+  if (body.location !== undefined) out.location = text(body.location, 40) || null;
+  for (const [key, most, what] of [['target_minutes', 120, 'The target time'], ['late_minutes', 180, 'The late time']]) {
+    if (body[key] === undefined) continue;
+    const n = body[key] === null ? null : Number(body[key]);
+    if (n !== null && (!Number.isInteger(n) || n < 1 || n > most)) throw bad(`${what} is 1 to ${most} minutes`);
+    out[key] = n;
+  }
+  return out;
+}
+
 // POST /terminals { name }
 router.post('/terminals', menuOrTables, async (req, res) => {
   const { restaurantId } = req.user;
@@ -458,14 +593,20 @@ router.post('/terminals', menuOrTables, async (req, res) => {
   res.status(201).json({ terminals: await listTerminals(db, restaurantId), id: rows[0].id });
 });
 
-// PATCH /terminals/:id { name?, active?, is_default? }
+// PATCH /terminals/:id { name?, active?, is_default?, icon?, short_name?, location?, target_minutes?, late_minutes? }
 router.patch('/terminals/:id', menuOrTables, async (req, res) => {
   const { restaurantId } = req.user;
   const id = Number(req.params.id);
   const before = (await db.query('SELECT * FROM kitchen_terminals WHERE id = $1 AND restaurant_id = $2', [id, restaurantId])).rows[0];
   if (!before) throw new AppError(404, 'no_terminal', 'No such kitchen');
   const body = req.body || {};
+  const details = readKitchen(body);
+  const target = details.target_minutes !== undefined ? details.target_minutes : before.target_minutes;
+  const late = details.late_minutes !== undefined ? details.late_minutes : before.late_minutes;
+  if (target && late && late < target) throw bad('A ticket cannot be late before its target time');
   await db.tx(async (client) => {
+    const cols = Object.keys(details);
+    if (cols.length) await client.query(`UPDATE kitchen_terminals SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => details[c])]);
     if (body.name !== undefined) {
       const name = text(body.name, 40);
       if (!name) throw bad('Give the kitchen a name');

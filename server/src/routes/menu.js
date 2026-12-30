@@ -415,6 +415,16 @@ async function placeCategory(client, restaurantId, id, position) {
   for (let n = 0; n < order.length; n += 1) await client.query('UPDATE categories SET sort = $1 WHERE id = $2', [n + 1, order[n]]);
 }
 
+// The dishes of a category, top to bottom; those of another category move here. A dish always has a
+// category, so none of its own may be missing from the list. Returns the names of those that moved.
+async function setDishes(client, restaurantId, categoryId, input) {
+  const ids = [...new Set((Array.isArray(input) ? input : []).map(Number).filter(Number.isInteger))];
+  const { rows } = await client.query('SELECT id, name, category_id FROM menu_items WHERE restaurant_id = $1 AND deleted_at IS NULL AND (category_id = $2 OR id = ANY($3::int[])) FOR UPDATE', [restaurantId, categoryId, ids]);
+  if (rows.length !== ids.length) throw new AppError(409, 'dishes_changed', 'The dishes of this category changed while you were editing it. Open it again.');
+  for (let n = 0; n < ids.length; n += 1) await client.query('UPDATE menu_items SET sort = $1, category_id = $2 WHERE id = $3', [n + 1, categoryId, ids[n]]);
+  return rows.filter((r) => r.category_id !== categoryId).map((r) => r.name);
+}
+
 async function insertCategory(client, restaurantId, userId, fields, { position = null, action = 'category.add' } = {}) {
   const same = await client.query('SELECT 1 FROM categories WHERE restaurant_id = $1 AND lower(name) = lower($2) AND deleted_at IS NULL', [restaurantId, fields.name]);
   if (same.rows[0]) throw new AppError(409, 'name_taken', `There is already a category named ${fields.name}`);
@@ -439,13 +449,16 @@ router.post('/categories', manage, async (req, res) => {
   res.status(201).json({ category: await oneCategory(db, restaurantId, id) });
 });
 
-// PATCH /menu/categories/:id { name?, code?, description?, active?, position?, image_id? }
+// PATCH /menu/categories/:id { name?, code?, description?, active?, position?, image_id?, items?, terminal_ids? }
+//   items         its dishes, top to bottom; a dish of another category in the list moves here
+//   terminal_ids  the kitchens that cook every dish of it (an empty list: the default one)
 router.patch('/categories/:id', manage, async (req, res) => {
   const { restaurantId } = req.user;
   const id = Number(req.params.id);
   const before = await oneCategory(db, restaurantId, id);
   if (!before) throw new AppError(404, 'no_category', 'No such category');
   const fields = readCategory(req.body || {}, true);
+  const routed = req.body?.terminal_ids !== undefined ? await ownTerminals(db, restaurantId, req.body.terminal_ids) : null;
   await db.tx(async (client) => {
     if (fields.name && fields.name.toLowerCase() !== before.name.toLowerCase()) {
       const same = await client.query('SELECT 1 FROM categories WHERE restaurant_id = $1 AND lower(name) = lower($2) AND deleted_at IS NULL AND id <> $3', [restaurantId, fields.name, id]);
@@ -455,7 +468,13 @@ router.patch('/categories/:id', manage, async (req, res) => {
     if (cols.length) await client.query(`UPDATE categories SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [id, ...cols.map((c) => fields[c])]).catch(idTaken('category'));
     const position = Number(req.body?.position);
     if (Number.isInteger(position) && position > 0) await placeCategory(client, restaurantId, id, position);
-    await audit(client, { restaurantId, userId: req.user.id, action: 'category.edit', entity: 'category', entityId: id, old: Object.fromEntries(cols.map((c) => [c, before[c]])), new: { name: before.name, ...fields } });
+    const moved = req.body?.items !== undefined ? await setDishes(client, restaurantId, id, req.body.items) : [];
+    if (routed) await client.query('UPDATE menu_items SET terminal_id = $1, terminal_ids = $2 WHERE category_id = $3 AND deleted_at IS NULL', [routed.terminal_id, routed.terminal_ids, id]);
+    await audit(client, {
+      restaurantId, userId: req.user.id, action: 'category.edit', entity: 'category', entityId: id,
+      old: Object.fromEntries(cols.map((c) => [c, before[c]])),
+      new: { name: before.name, ...fields, ...(moved.length ? { dishes_moved_here: moved } : null), ...(routed ? { terminal_ids: routed.terminal_ids } : null) },
+    });
   });
   changed(req);
   res.json({ category: await oneCategory(db, restaurantId, id) });

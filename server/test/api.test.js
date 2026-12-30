@@ -602,7 +602,11 @@ test('one of my own devices can be signed out, and a printed bill is recorded', 
   assert.equal((await sanjay.post(`/orders/${paid.id}/receipt`, { kind: 'print' })).status, 403); // a chef gives out no bills
   assert.equal((await neha.post(`/orders/${paid.id}/receipt`, { kind: 'print' })).status, 200);
   const open = (await manager.get('/sync')).data.orders.find((o) => !['paid', 'closed'].includes(o.status));
-  if (open) assert.equal((await neha.post(`/orders/${open.id}/receipt`, { kind: 'print' })).status, 409);
+  // Before it is paid, only somebody who collects payments may print it (the desktop's Print bill).
+  if (open) {
+    assert.equal((await neha.post(`/orders/${open.id}/receipt`, { kind: 'print' })).status, 200);
+    assert.notEqual((await sanjay.post(`/orders/${open.id}/receipt`, { kind: 'print' })).status, 200);
+  }
   const log = (await admin.get('/audit?entity=order')).data.entries;
   const printed = log.find((e) => e.action === 'receipt.print' && e.entity_id === paid.id);
   assert.ok(printed);
@@ -675,8 +679,8 @@ test('a table is split by seats for a second party, re-cut, and is whole again w
   const first = await servedOrder(maya, 'T3', [{ menuItemId: item('STR01').id, qty: 1 }]);
   const t3 = table('T3').id; // six seats
   assert.equal((await maya.try('table.split', { tableId: t3, parts: [{ seats: 4 }, { seats: 1 }] })).error, 'seats_mismatch');
-  // The two guests stay together on T3.1 with their two seats; the four free seats make T3.2.
-  assert.equal((await maya.try('table.split', { tableId: t3, parts: [{ seats: 4 }, { seats: 2 }] })).error, 'party_seats');
+  // The two guests stay together on T3.1, which keeps at least their two seats; the rest makes T3.2.
+  assert.equal((await maya.try('table.split', { tableId: t3, parts: [{ seats: 1 }, { seats: 5 }] })).error, 'party_seats');
   const split = await maya.send('table.split', { tableId: t3, parts: [{ seats: 2 }, { seats: 4 }] });
   assert.deepEqual(split.parts.map((p) => [p.table_label, p.seats, p.free]), [['T3.1', 2, false], ['T3.2', 4, true]]);
   await refreshTables();

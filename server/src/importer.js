@@ -109,7 +109,7 @@ const FIELDS = {
   item_active: { label: 'Item active', also: ['active', 'status', 'item status', 'available', 'availability'] },
   veg: { label: 'Veg / Non-veg', also: ['veg', 'type', 'veg/non-veg', 'food type', 'diet', 'item type'] },
   portion_name: { label: 'Portion name', also: ['portion', 'size', 'portion name', 'variant'] },
-  portion_price: { label: 'Portion price', also: ['price', 'base price', 'portion price', 'rate', 'mrp', 'amount'] },
+  portion_price: { label: 'Price (of the dish or portion)', also: ['price', 'base price', 'portion price', 'rate', 'mrp', 'amount'] },
   portions: { label: 'Portions and prices', also: ['portions', 'sizes', 'variants', 'portions and prices'] },
   open_price: { label: 'Open price', also: ['open price', 'open'] },
   tax_rate: { label: 'Custom tax rate', also: ['tax', 'tax rate', 'gst', 'gst rate', 'tax %', 'gst %', 'custom tax rate', 'custom tax'] },

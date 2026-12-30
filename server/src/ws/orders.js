@@ -2,9 +2,9 @@
 // The edit rules live here, on the server, so a tampered or stale app can never get around them.
 const db = require('../db');
 const { AppError } = require('../errors');
-const { getOrder, refreshOrder, audit, restaurantSettings, SETTLED_SQL } = require('../orders');
+const { getOrder, refreshOrder, audit, billFor, restaurantSettings, SETTLED_SQL } = require('../orders');
 const { tableAllowed } = require('../tables');
-const { can } = require('../permissions');
+const { can, needOrders } = require('../permissions');
 const ws = require('./events');
 const { publishOrder } = require('./publish');
 
@@ -116,8 +116,9 @@ function terminalsFor(line) {
   return [...new Set([line.terminalId, ...ids])];
 }
 
-// Saves new dishes on an order and sends them to the kitchen: one KOT per terminal.
-async function insertItems(client, user, order, items) {
+// Saves new dishes on an order and sends them to the kitchen: one KOT per terminal. note: a word to the
+// kitchen on all of them, on every KOT.
+async function insertItems(client, user, order, items, note = null) {
   const kots = new Map(); // terminal id -> kot id
   for (const i of items) {
     if (!kots.has(i.terminalId)) {
@@ -126,9 +127,9 @@ async function insertItems(client, user, order, items) {
         [user.restaurantId]
       );
       const kot = await client.query(
-        `INSERT INTO kots (restaurant_id, order_id, terminal_id, number, table_label, sent_by)
-         VALUES ($1, $2, $3, $4, (SELECT label FROM tables WHERE id = $5), $6) RETURNING id`,
-        [user.restaurantId, order.id, i.terminalId, numbered.rows[0].number, order.table_id, user.id]
+        `INSERT INTO kots (restaurant_id, order_id, terminal_id, number, table_label, sent_by, note)
+         VALUES ($1, $2, $3, $4, (SELECT label FROM tables WHERE id = $5), $6, $7) RETURNING id`,
+        [user.restaurantId, order.id, i.terminalId, numbered.rows[0].number, order.table_id, user.id, note]
       );
       kots.set(i.terminalId, kot.rows[0].id);
     }
@@ -189,11 +190,12 @@ async function lockOwnItem(client, user, itemId) {
   return rows[0];
 }
 
-// order.create { type, tableId?, guests? (no longer asked for in the app), customerName?, customerPhone?, deliveryAddress?, carNumber?,
+// order.create { type, tableId?, guests?, customerName?, customerPhone?, deliveryAddress?, carNumber?, kitchenNote?,
 //                items: [{ menuItemId, size?, qty, addons?, customisations?, note?, allergyNote? }] }
+// waiterId: someone who manages orders may hand the new order to the waiter who will serve it.
 // The action id doubles as the order's client_id, so a double tap or a retry never makes two orders.
 ws.on('order.create', async (user, payload, actionId) => {
-  ws.need(user, 'waiter');
+  needOrders(user);
   const { restaurantId } = user;
 
   const type = payload.type;
@@ -215,6 +217,15 @@ ws.on('order.create', async (user, payload, actionId) => {
         actionId,
       ]);
       if (existing.rows[0]) return getOrder(client, restaurantId, existing.rows[0].id);
+    }
+
+    // Who serves it: the person sending it, or the waiter a manager names.
+    let waiterId = user.id;
+    if (payload.waiterId != null && Number(payload.waiterId) !== user.id) {
+      if (!can(user, 'orders.manage')) throw new AppError(403, 'forbidden', 'Only a manager can hand an order to someone else');
+      const waiter = await client.query(`SELECT id FROM users WHERE id = $1 AND restaurant_id = $2 AND role = 'waiter' AND active`, [Number(payload.waiterId) || 0, restaurantId]);
+      if (!waiter.rows[0]) throw fail('no_waiter', 'Choose a waiter who is still on the staff');
+      waiterId = waiter.rows[0].id;
     }
 
     // Dine-in: the waiter must hold the table lock, and the table must not already have an order.
@@ -255,11 +266,12 @@ ws.on('order.create', async (user, payload, actionId) => {
         customerPhone,
         type === 'delivery' ? deliveryAddress : null,
         type === 'takeaway' ? carNumber : null,
-        user.id,
+        waiterId,
       ]
     );
     const orderId = inserted.rows[0].id;
-    await insertItems(client, user, inserted.rows[0], items);
+    if (tableId && waiterId !== user.id) await client.query('UPDATE tables SET locked_by = $1 WHERE id = $2', [waiterId, tableId]);
+    await insertItems(client, user, inserted.rows[0], items, text(payload.kitchenNote, 200));
 
     const created = await refreshOrder(client, restaurantId, orderId);
     await audit(client, {
@@ -278,7 +290,7 @@ ws.on('order.create', async (user, payload, actionId) => {
   return order;
 });
 
-// order.addItems { orderId, items, replacesItemId? } — more dishes on an order that is already with
+// order.addItems { orderId, items, replacesItemId?, kitchenNote? } — more dishes on an order that is already with
 // the kitchen. Allowed until the bill is settled. With replacesItemId, the new dishes stand in for a
 // dish the chef could not make, and that dish is taken off the order.
 ws.on('order.addItems', async (user, payload) => {
@@ -294,7 +306,7 @@ ws.on('order.addItems', async (user, payload) => {
     }
     const menu = await loadMenu(client, user.restaurantId, lines);
     const items = lines.map((line) => resolveLine(menu, line));
-    await insertItems(client, user, before, items);
+    await insertItems(client, user, before, items, text(payload.kitchenNote, 200));
     // New dishes mean the bill is open again.
     await client.query('UPDATE orders SET at_counter = false, bill_requested_at = NULL, bill_requested_by = NULL WHERE id = $1', [payload.orderId]);
     const fresh = await refreshOrder(client, user.restaurantId, payload.orderId);
@@ -311,6 +323,27 @@ ws.on('order.addItems', async (user, payload) => {
   });
   await publishOrder(order);
   return order;
+});
+
+// order.estimate { type, items, orderId? } — what the bill would come to if these dishes were sent
+// now: on their own, or on top of what is already on an order. The same sums as the real bill, so
+// the two never differ. Nothing is saved. Somebody who may not see bills gets { bill: null }.
+ws.on('order.estimate', async (user, payload) => {
+  needOrders(user);
+  const lines = readLines(payload);
+  let order = { type: payload.type, items: [], discount_type: 'pct', discount_value: 0, split_adjust: 0 };
+  if (payload.orderId != null) {
+    order = await getOrder(db, user.restaurantId, Number(payload.orderId) || 0);
+    if (!order) throw new AppError(404, 'no_order', 'This order is no longer open');
+    checkOwner(user, order.waiter_id);
+  }
+  if (!can(user, 'bills.view')) return { bill: null };
+  const menu = await loadMenu(db, user.restaurantId, lines);
+  const added = lines.map((line) => {
+    const i = resolveLine(menu, line, { mustBeAvailable: false });
+    return { status: 'sent', qty: i.qty, unit_price: i.unitPrice, tax_rate: i.taxRate, tax_mode: i.taxMode };
+  });
+  return { bill: billFor({ ...order, items: [...order.items, ...added] }, await restaurantSettings(db, user.restaurantId)) };
 });
 
 // item.edit { itemId, size?, qty, addons?, customisations?, note?, allergyNote? }

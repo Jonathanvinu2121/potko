@@ -138,13 +138,30 @@ router.get('/orders/:id', requirePerm('orders.view'), async (req, res) => {
   );
   const approvals = await db.query(`${APPROVAL_SELECT} WHERE a.restaurant_id = $1 AND a.order_id = $2 ORDER BY a.id`, [req.user.restaurantId, id]);
   const kots = await db.query(
-    `SELECT k.id, k.number, k.sent_at, k.table_label, t.name AS terminal_name, s.name AS sent_by_name, s.role AS sent_by_role
+    `SELECT k.id, k.number, k.sent_at, k.table_label, k.note, t.name AS terminal_name, s.name AS sent_by_name, s.role AS sent_by_role
        FROM kots k JOIN kitchen_terminals t ON t.id = k.terminal_id LEFT JOIN users s ON s.id = k.sent_by
       WHERE k.restaurant_id = $1 AND k.id IN (SELECT kot_id FROM order_items WHERE order_id = $2)
       ORDER BY k.number`,
     [req.user.restaurantId, id]
   );
+  // Who cooked and who served its dishes, and what cooking and serving usually take (the last 30 days).
+  const hands = (await db.query(
+    `SELECT DISTINCT 'cooked' AS did, u.id, u.name, u.role FROM order_items i JOIN users u ON u.id = i.ready_by WHERE i.order_id = $1
+     UNION SELECT DISTINCT 'served', u.id, u.name, u.role FROM order_items i JOIN users u ON u.id = i.delivered_by WHERE i.order_id = $1`,
+    [id]
+  )).rows;
+  const usual = (await db.query(
+    `SELECT round(avg(extract(epoch FROM (i.ready_at - i.created_at)) / 60)::numeric, 0) AS cook,
+            round(avg(extract(epoch FROM (i.delivered_at - i.ready_at)) / 60)::numeric, 0) AS serve
+       FROM order_items i JOIN orders o ON o.id = i.order_id
+      WHERE o.restaurant_id = $1 AND o.created_at > now() - interval '30 days' AND i.ready_at IS NOT NULL AND i.status IN ('ready', 'delivered')`,
+    [req.user.restaurantId]
+  )).rows[0];
+  const did = (what) => hands.filter((h) => h.did === what).map((h) => nameFor(req.user, h.name, h.role));
   res.json({
+    cooked_by: did('cooked'),
+    served_by: did('served'),
+    usual,
     order: orderFor(req.user, order),
     audit: trail.rows.map((line) => auditFor(req.user, line)),
     approvals: approvals.rows.map((a) => approvalFor(req.user, a)),
@@ -157,7 +174,7 @@ router.get('/orders/:id', requirePerm('orders.view'), async (req, res) => {
 router.get('/approvals', requirePerm('approvals.decide', 'orders.view'), async (req, res) => {
   const { rows } = await db.query(
     `${APPROVAL_SELECT}
-      WHERE a.restaurant_id = $1 AND a.status <> 'pending' AND a.decided_at > now() - interval '24 hours'
+      WHERE a.restaurant_id = $1 AND a.status IN ('approved', 'rejected') AND a.decided_at > now() - interval '24 hours'
       ORDER BY a.decided_at DESC LIMIT 50`,
     [req.user.restaurantId]
   );

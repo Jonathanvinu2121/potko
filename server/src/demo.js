@@ -10,6 +10,7 @@ const net = require('net');
 const path = require('path');
 const { PGlite } = require('@electric-sql/pglite');
 const { PGLiteSocketServer } = require('@electric-sql/pglite-socket');
+const { bringUpToDate } = require('./demo-history');
 
 const sql = (name) => fs.readFileSync(path.join(__dirname, '..', 'sql', name), 'utf8');
 const freePort = () => new Promise((resolve) => {
@@ -34,10 +35,14 @@ async function demoDatabase() {
 (async () => {
   const started = Date.now();
   const pg = await demoDatabase();
+  const made = await bringUpToDate(pg); // the last two months, up to a while ago
+  // A UPI ID, so that a bill shows its QR code. No bank has the handle "example": a payment app refuses
+  // the code, so nobody can pay a stranger by scanning the demo.
+  await pg.query(`UPDATE restaurants SET settings = settings || '{"devices":{"upi_id":"downtown@example"}}'`);
   // The database engine takes about 300 MB; what setting it up used is handed back before serving
   // (started with node --expose-gc), to stay well inside a small host's memory.
   global.gc?.();
-  console.log(`demo database ready in ${Date.now() - started} ms`);
+  console.log(`demo database ready in ${Date.now() - started} ms, with ${made.orders} orders of the last two months`);
   const dbPort = await freePort();
   const socket = new PGLiteSocketServer({ db: pg, port: dbPort, host: '127.0.0.1', maxConnections: 4 });
   await socket.start();

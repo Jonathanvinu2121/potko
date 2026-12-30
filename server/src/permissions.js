@@ -117,4 +117,9 @@ function readOverrides(role, input) {
   return out;
 }
 
-module.exports = { PAYMENT_LEVELS, paymentLevel, PERMISSIONS, PRESETS, OFFICE_ROLES, RANK, outranks, visibleTo, nameFor, numbersFor, permissionsOf, discountLimit, can, need, requirePerm, readOverrides };
+// Taking a new order (and holding a table for it): waiters, and whoever may change any order.
+function needOrders(user) {
+  if (user.role !== 'waiter' && !can(user, 'orders.manage')) throw new AppError(403, 'forbidden', 'Your role cannot take orders');
+}
+
+module.exports = { needOrders, PAYMENT_LEVELS, paymentLevel, PERMISSIONS, PRESETS, OFFICE_ROLES, RANK, outranks, visibleTo, nameFor, numbersFor, permissionsOf, discountLimit, can, need, requirePerm, readOverrides };

@@ -37,7 +37,18 @@ const web = process.env.POTKO_WEB_DIR;
 if (web && fs.existsSync(path.join(web, 'index.html'))) {
   app.use('/welcome', express.static(path.join(__dirname, '..', 'landing'), { maxAge: '1h' })); // the landing page
   app.use(express.static(web, { index: false, maxAge: '1h' }));
-  app.get(/.*/, (req, res, next) => (/\btext\/html\b/.test(req.headers.accept || '') && !path.extname(req.path) ? res.sendFile(path.join(web, 'index.html')) : next()));
+  // One address, two answers: /overview is a page when the browser opens it and a call when the app asks for it.
+  // The browser is told so, and keeps no answer to a call: when somebody goes back it would show that as the
+  // page, a screen full of JSON. (A picture may be kept; routes/images.js says so itself.)
+  app.use((req, res, next) => {
+    res.set('Vary', 'Accept');
+    next();
+  });
+  app.get(/.*/, (req, res, next) => (/\btext\/html\b/.test(req.headers.accept || '') && !path.extname(req.path) ? res.sendFile('index.html', { root: web }) : next()));
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
 }
 
 app.use('/auth', require('./routes/auth'));
@@ -67,6 +78,10 @@ app.use((err, req, res, next) => {
   }
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'too_large', message: 'That is too large to upload' });
+  }
+  // PostgreSQL was given something that is not a number, or one far too large: a mistyped link.
+  if (req.method === 'GET' && (err.code === '22P02' || err.code === '22003')) {
+    return res.status(404).json({ error: 'not_found', message: 'There is nothing at this address' });
   }
   console.error(err);
   res.status(500).json({ error: 'server_error', message: 'Something went wrong' });

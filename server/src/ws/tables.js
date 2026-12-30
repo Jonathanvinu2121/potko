@@ -1,7 +1,7 @@
 // Table locking: one waiter per table. Tables joined for one party are taken and given back together.
 const db = require('../db');
 const { AppError } = require('../errors');
-const { nameFor } = require('../permissions');
+const { nameFor, needOrders } = require('../permissions');
 const { getTable, tableAllowed } = require('../tables');
 const ws = require('./events');
 
@@ -27,7 +27,7 @@ async function followLead(restaurantId, leadId, inUse, userId) {
 // One atomic UPDATE: if two waiters tap the same table, exactly one of them gets a row back.
 // Tapping a table that is joined to another takes the whole group, through its lead table.
 ws.on('table.lock', async (user, payload) => {
-  ws.need(user, 'waiter');
+  needOrders(user);
   const asked = await getTable(db, user.restaurantId, payload.tableId);
   const tableId = asked?.joined_to_id || payload.tableId;
   const before = asked?.joined_to_id ? await getTable(db, user.restaurantId, tableId) : asked;
@@ -57,7 +57,7 @@ ws.on('table.lock', async (user, payload) => {
 // A table with an order stays mine until it is closed, so this quietly does nothing for those.
 // Tables that were joined to it for this party are separated again.
 ws.on('table.release', async (user, { tableId }) => {
-  ws.need(user, 'waiter');
+  needOrders(user);
   const { rows } = await db.query(
     `UPDATE tables
         SET locked_by = NULL, locked_at = NULL, status = 'free'
