@@ -5,7 +5,7 @@ import { Txt } from './Txt';
 import { Mark } from './Glyph';
 
 const TONES = {
-  neutral: { bg: 'line', fg: 'textSecondary' },
+  neutral: { bg: 'track', fg: 'textSecondary' },
   primary: { bg: 'primaryTint', fg: 'orangeInk' },
   info: { bg: 'infoTint', fg: 'info' },
   success: { bg: 'successTint', fg: 'successText' },

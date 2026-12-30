@@ -1,131 +1,52 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Pressable, ScrollView, View } from 'react-native';
-import { Redirect, useIsFocused, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { Redirect, useRouter } from 'expo-router';
 import { useTheme, breakpoints } from '../../../src/theme';
-import { useMenu } from '../../../src/store/menu';
-import { useDraft, totals } from '../../../src/store/draft';
-import { useAuth } from '../../../src/store/auth';
-import { useLive } from '../../../src/store/live';
-import { toast } from '../../../src/store/toast';
-import { money, orderLabel, plural, tableName } from '../../../src/lib/format';
+import { totals } from '../../../src/store/draft';
+import { money, orderLabel, plural } from '../../../src/lib/format';
 import { usePrices } from '../../../src/lib/prices';
+import { useTablet } from '../../../src/lib/tablet';
 import { TYPE_LABEL } from '../../../src/lib/orders';
-import { categoryGlyph } from '../../../src/lib/categoryIcon';
+import { ALL, TOP, useWaiterMenu } from '../../../src/lib/useWaiterMenu';
+import { TabMenu } from '../../../src/screens/tab/Menu';
 import { Screen, useDockSpace } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
-import { Glyph, Mark } from '../../../src/components/Glyph';
+import { Glyph } from '../../../src/components/Glyph';
 import { SearchField } from '../../../src/components/Lists';
-import { Choices, SwitchRow } from '../../../src/components/Forms';
-import { BottomSheet } from '../../../src/components/BottomSheet';
-import { Picture } from '../../../src/components/Picture';
-import { Count, Head } from '../../../src/components/Rows';
+import { Head } from '../../../src/components/Rows';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Skeleton } from '../../../src/components/Skeleton';
 import { VegMark } from '../../../src/components/VegMark';
-import { ArrowDot, CodeChip, Wash } from '../../../src/components/Kit';
-import { ItemSheet, lineFor, quickAddable } from '../../../src/components/ItemSheet';
+import { CodeChip } from '../../../src/components/Kit';
+import { CategoryCard, MenuFilter } from '../../../src/components/MenuParts';
+import { ItemSheet } from '../../../src/components/ItemSheet';
 import { CartBar, AddedRing } from '../../../src/components/CartBar';
 
-const ALL = { veg: 'all', ready: false }; // no filter
-const TOP = 'top'; // the page of the most ordered dishes, opened like a category
+export default function Menu() {
+  return useTablet() ? <TabMenu /> : <PhoneMenu />;
+}
 
 // The menu opens on a grid of categories; a category opens a grid of its dishes. Search by name or
 // Item ID, the filter and the most-ordered dishes work from either page. A dish's card opens it
 // (sizes, add-ons, a note); its + puts one in the order at once when there is nothing to choose,
 // and once it is in the order the + becomes an orange counter.
-export default function Menu() {
+function PhoneMenu() {
   const t = useTheme();
   const prices = usePrices();
   const router = useRouter();
-  const draft = useDraft();
-  const { categories, items, status, error, load } = useMenu();
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(null); // null = the grid of categories, TOP, or a category's id
-  const [filter, setFilter] = useState(ALL);
+  const menu = useWaiterMenu();
+  const { draft, addedTo, status, error, load, query, setQuery, searching, open, setOpen, category, place, setFilter, filters, grid, ranked, dishes, visible, added, flash, qtyOf, addOne, removeOne, dish, openDish } = menu;
   const [filtering, setFiltering] = useState(false); // the filter's sheet is open
-  const [sheetItem, setSheetItem] = useState(null);
-  const [added, setAdded] = useState(null);
   const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Android's back button steps out of a category first, the same as the trail in the header.
-  // Only while the menu is the screen in front, so it never swallows Back on the review page.
-  const focused = useIsFocused();
-  useEffect(() => {
-    if (!focused || open === null) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setOpen(null);
-      return true;
-    });
-    return () => sub.remove();
-  }, [focused, open]);
-
-  // Dine-in: if the table stops being mine (the lock ran out after 5 idle minutes),
-  // say so and go back to the floor plan. The dishes chosen so far are kept for when it is tapped again.
-  const userId = useAuth((s) => s.user?.id);
-  const tableId = draft.table?.id;
-  const liveTable = useLive((s) => s.tables.find((x) => x.id === tableId));
-  const lostTable = !!liveTable && !draft.addTo && liveTable.locked_by !== userId;
-  useEffect(() => {
-    if (!lostTable) return;
-    toast(`${tableName(liveTable.label)} was released. Tap it again to continue.`, { icon: 'lock-open-outline', tone: 'error', duration: 4000 });
-    router.dismissTo('/new-order/tables');
-  }, [lostTable]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const addedTo = useLive((s) => (draft.addTo ? s.orders.find((o) => o.id === draft.addTo.orderId) : undefined));
-
-  // The dishes the filter lets through.
-  const shown = useMemo(
-    () => items.filter((i) => (filter.veg === 'all' || !!i.veg === (filter.veg === 'veg')) && (!filter.ready || i.available)),
-    [items, filter]
-  );
-  const ranked = useMemo(() => shown.filter((i) => i.available).sort((a, b) => b.order_count - a.order_count), [shown]);
-  // "View All": every dish that has been ordered, the most ordered first.
-  const ordered = useMemo(() => {
-    const once = ranked.filter((i) => i.order_count > 0);
-    return (once.length >= 5 ? once : ranked.slice(0, 5)).slice(0, 30);
-  }, [ranked]);
-
-  // Name or Item ID, upper or lower case: "itm-001" and "paneer" both find it.
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const from = open === TOP ? ordered : shown.filter((i) => open === null || i.category_id === open);
-    return from.filter((i) => !q || i.name.toLowerCase().includes(q) || i.code.toLowerCase().includes(q));
-  }, [shown, ordered, query, open]);
 
   if (!draft.type) return <Redirect href="/new-order" />;
 
   const { count, subtotal } = totals(draft.lines);
-  // The dish just added: the Review order bar says so (board 1b) and its card rings once.
-  const flash = (item, qty) => setAdded({ key: Date.now(), itemId: item.id, name: item.name, qty });
-  const qtyOf = (itemId) => draft.lines.reduce((n, l) => n + (l.itemId === itemId ? l.qty : 0), 0);
-  // One more of a dish: at once when there is nothing to choose, else its sheet opens.
-  const addOne = (item) => {
-    if (!quickAddable(item) || item.sizes?.length > 0) return setSheetItem(item);
-    useDraft.getState().addLine(lineFor(item));
-    flash(item, 1);
-  };
-  // One fewer: from the dish's last line in the order.
-  const removeOne = (item) => {
-    const state = useDraft.getState();
-    const line = [...state.lines].reverse().find((l) => l.itemId === item.id);
-    if (!line) return;
-    if (line.qty > 1) state.updateLine(line.key, { qty: line.qty - 1 });
-    else state.removeLine(line.key);
-  };
-
-  // Two across on a phone, more on a tablet.
+  // Two across on a phone, more when it lies on its side.
   const wide = width >= breakpoints.tablet - 140;
   const columns = wide ? Math.max(3, Math.floor(width / 220)) : 2;
-  const searching = query.trim().length > 0;
-  const category = categories.find((c) => c.id === open);
-  const filters = (filter.veg === 'all' ? 0 : 1) + (filter.ready ? 1 : 0);
-  const place = open === TOP ? 'Most Ordered' : category?.name;
   const popular = (open === null || open === TOP ? ranked : ranked.filter((i) => i.category_id === open)).slice(0, 5);
 
   // The trail: how the order started, who it is for, and where in the menu this is. Inside a
@@ -140,54 +61,7 @@ export default function Menu() {
   const about = draft.addTo && !place ? [addedTo ? `Order #${addedTo.number}` : null, orderLabel(draft), addedTo?.guests ? plural(addedTo.guests, 'guest') : null].filter(Boolean).join(' · ') : null;
 
   // The menu's first page: one card per category, exactly as the manager or admin set them up.
-  const grid = filters ? categories.filter((c) => shown.some((i) => i.category_id === c.id)) : categories;
-  const categoryCard = ({ item: c }) => {
-    const dishes = shown.filter((i) => i.category_id === c.id);
-    const inOrder = draft.lines.reduce((n, l) => n + (items.some((i) => i.id === l.itemId && i.category_id === c.id) ? l.qty : 0), 0);
-    return (
-      <Pressable
-        onPress={() => setOpen(c.id)}
-        accessibilityRole="button"
-        accessibilityLabel={`${c.name}, ${plural(dishes.length, 'dish', 'dishes')}${inOrder > 0 ? `, ${inOrder} in order` : ''}`}
-        style={({ pressed }) => [
-          { flex: 1, maxWidth: `${100 / columns}%`, minHeight: 100, justifyContent: 'space-between', gap: 2, paddingVertical: 11, paddingHorizontal: 12, borderRadius: 20, overflow: 'hidden', backgroundColor: t.c.card },
-          t.edge,
-          t.outline,
-          pressed ? { transform: [{ scale: 0.98 }] } : null,
-        ]}
-      >
-        <Wash />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <View>
-            {c.image_id ? (
-              <Picture imageId={c.image_id} icon="silverware-fork-knife" tone="primary" size={36} radius={10} />
-            ) : (
-              <View style={{ width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primary }}>
-                <Mark name={categoryGlyph(c.name)} size={20} color="onPrimary" />
-              </View>
-            )}
-            {inOrder > 0 ? (
-              <View style={{ position: 'absolute', right: -7, top: -7 }}>
-                <Count value={inOrder} small />
-              </View>
-            ) : null}
-          </View>
-          <ArrowDot size={32} />
-        </View>
-        <View style={{ gap: 3 }}>
-          <Txt size={14} weight={600} numberOfLines={2}>
-            {c.name}
-          </Txt>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Txt size={13} weight={500} color="textMid" tabular>
-              {plural(dishes.length, 'dish', 'dishes')}
-            </Txt>
-            <CodeChip code={c.code ?? c.prefix} tone="peach" />
-          </View>
-        </View>
-      </Pressable>
-    );
-  };
+  const categoryCard = ({ item: c }) => <CategoryCard category={c} dishes={menu.dishesOf(c.id)} inOrder={menu.chosenOf(c.id)} onPress={() => setOpen(c.id)} style={{ maxWidth: `${100 / columns}%` }} />;
 
   // The + of a dish, or once it is in the order an orange counter.
   const adder = (item, inOrder) =>
@@ -226,7 +100,7 @@ export default function Menu() {
     return (
       <View style={[{ flex: 1, maxWidth: `${100 / columns}%`, minHeight: 106, paddingTop: 12, paddingBottom: 12, paddingLeft: 13, paddingRight: 12, borderRadius: 20, overflow: 'hidden' }, t.edge, inOrder > 0 ? { borderColor: t.c.primaryRing } : null, t.outline]}>
         <Pressable
-          onPress={() => setSheetItem(item)}
+          onPress={() => openDish(item)}
           disabled={!item.available}
           accessibilityRole="button"
           accessibilityLabel={`${item.name}, ${item.code}${price ? `, ${money(item.price)}` : ''}${item.available ? '' : ', unavailable'}${inOrder > 0 ? `, ${inOrder} in order` : ''}`}
@@ -264,11 +138,11 @@ export default function Menu() {
 
   // The most ordered dishes, as white pills that run off the side: the pill opens the dish, its + adds one.
   const pills = (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
       {popular.map((item) => (
         <View key={item.id} style={[{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46, paddingLeft: 14, paddingRight: 6, borderRadius: 999, overflow: 'hidden' }, t.edge, t.outline]}>
           <Pressable
-            onPress={() => setSheetItem(item)}
+            onPress={() => openDish(item)}
             accessibilityRole="button"
             accessibilityLabel={`${item.name}${prices.show ? `, ${money(item.price)}` : ''}`}
             style={({ pressed }) => ({ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, backgroundColor: pressed ? t.c.fill : t.c.card })}
@@ -298,7 +172,6 @@ export default function Menu() {
   );
 
   // What stands above the cards and scrolls away with them.
-  const dishes = open === TOP ? ordered : open === null ? [] : shown.filter((i) => i.category_id === open);
   const top = (
     <View style={{ paddingBottom: open === null && !searching ? 4 : 2 }}>
       <Txt size={24} weight={600} accessibilityRole="header">
@@ -385,21 +258,21 @@ export default function Menu() {
           data={grid}
           keyExtractor={(c) => `category-${c.id}`}
           renderItem={categoryCard}
-          key={`categories-${columns}`}
+          key={`${open ?? 'all'}-${columns}`} // not by searching: the search field in its header must stay while typed in
           numColumns={columns}
           columnWrapperStyle={{ gap: 10 }}
           gap={10}
-          extraData={[draft.lines, shown]}
+          extraData={[draft.lines, menu.shown]}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={top}
-          ListEmptyComponent={categories.length ? nothing : <EmptyState art="plate" title="The menu is empty" text="Ask your manager to add categories and dishes." />}
+          ListEmptyComponent={!menu.empty ? nothing : <EmptyState art="plate" title="The menu is empty" text="Ask your manager to add categories and dishes." />}
         />
       ) : (
         <List
           data={visible}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={(item) => `d${item.id}`}
           renderItem={dishCard}
-          key={`dishes-${columns}`}
+          key={`${open ?? 'all'}-${columns}`}
           numColumns={columns}
           columnWrapperStyle={{ gap: 12 }}
           gap={12}
@@ -410,27 +283,8 @@ export default function Menu() {
         />
       )}
 
-      <ItemSheet item={sheetItem} onClose={() => setSheetItem(null)} onDone={(message, dish) => dish && flash(dish, dish.qty)} />
-
-      <BottomSheet
-        visible={filtering}
-        onClose={() => setFiltering(false)}
-        title="Filter dishes"
-        footer={
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Clear" variant="secondary" disabled={!filters} onPress={() => setFilter(ALL)} style={{ flex: 1 }} />
-            <Button title={`Show ${plural(shown.length, 'dish', 'dishes')}`} onPress={() => setFiltering(false)} style={{ flex: 2 }} />
-          </View>
-        }
-      >
-        <Choices
-          label="Type"
-          options={[{ value: 'all', label: 'All' }, { value: 'veg', label: 'Veg' }, { value: 'non', label: 'Non-veg' }]}
-          value={filter.veg}
-          onChange={(veg) => setFilter((f) => ({ ...f, veg }))}
-        />
-        <SwitchRow plain title="Available now" text="Leaves out dishes that are unavailable" value={filter.ready} onChange={(ready) => setFilter((f) => ({ ...f, ready }))} />
-      </BottomSheet>
+      <ItemSheet item={dish} onClose={() => openDish(null)} onDone={(message, put) => put && flash(put, put.qty)} />
+      <MenuFilter menu={menu} visible={filtering} onClose={() => setFiltering(false)} />
     </Screen>
   );
 }

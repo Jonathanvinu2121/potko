@@ -29,6 +29,8 @@ export function makeTheme({ fontSize, theme, density }) {
     // Groups, fields and chips have no outline, except in the high contrast theme.
     borderWidth: strong ? 1.5 : 0,
     outline: strong ? { borderWidth: 1.5, borderColor: c.ink } : null,
+    // The chosen card of a list there, written after the outline (elsewhere its edge is orange).
+    picked: strong ? { borderWidth: 3, borderColor: c.ink } : null,
     hair: strong ? 1.5 : 1, // dividers between rows
     size: (px) => Math.round(px * scale),
     // Size, line height and letter spacing of one of the design's text sizes.
@@ -41,7 +43,7 @@ export function makeTheme({ fontSize, theme, density }) {
     shadow: null,
     // White blocks on the page: a fine grey edge and a soft shadow under it (the edge alone in the
     // dark; the black outline of the contrast theme instead).
-    lift: strong ? null : name === 'dark' ? { borderWidth: 1, borderColor: c.cardLine } : { borderWidth: 1, borderColor: c.cardLine, boxShadow: `0px 4px 12px ${c.lift}` },
+    lift: strong ? { borderWidth: 1.5, borderColor: c.ink } : name === 'dark' ? { borderWidth: 1, borderColor: c.cardLine } : { borderWidth: 1, borderColor: c.cardLine, boxShadow: `0px 4px 12px ${c.lift}` },
     // The same edge without the shadow: fields, and blocks inside a card or a sheet.
     edge: strong ? { borderWidth: 1.5, borderColor: c.ink } : { borderWidth: 1, borderColor: c.cardLine },
     // Things that float over the page: the main button, a toast, a table being dragged.

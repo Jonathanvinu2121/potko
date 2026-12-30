@@ -12,23 +12,23 @@ export function stepAside() {
   if (current && !current.action && current.tone !== 'error') hideToast();
 }
 
-// Draws the current toast above the tab bar and the main button. Mounted once in the root layout.
+// Draws the current toast above the tab bar and the main button (on a desktop, under the top bar). Mounted once in the root layout.
 // Every toast is dark; its icon says what kind it is (and is red when something went wrong).
 // A plain message lets touches through to what is under it (and steps aside); one with Undo or a
 // mistake can be tapped, which closes it.
 export function ToastHost() {
   const t = useTheme();
-  const bottom = useToastRoom((s) => s.bottom);
+  const { top, bottom, left } = useToastRoom();
   const current = useToast((s) => s.current);
   if (!current) return null;
   const stays = !!current.action || current.tone === 'error';
 
   return (
     <View
-      style={{ pointerEvents: 'box-none', position: 'absolute', left: 0, right: 0, bottom, alignItems: 'center', paddingHorizontal: t.space.screen }}
+      style={{ pointerEvents: 'box-none', position: 'absolute', left, right: 0, ...(top == null ? { bottom } : { top }), alignItems: 'center', paddingHorizontal: t.space.screen }}
     >
-      {/* Each new message rises 8 px into place (the boards’ toast, 0.22 s). */}
-      <Enter key={current.key} from="below" style={{ width: '100%', alignItems: 'center', pointerEvents: 'box-none' }}>
+      {/* Each new message moves 8 px into place (the boards’ toast, 0.22 s). */}
+      <Enter key={current.key} from={top == null ? 'below' : 'above'} style={{ width: '100%', alignItems: 'center', pointerEvents: 'box-none' }}>
       <Pressable
         onPress={hideToast}
         accessibilityRole="alert"

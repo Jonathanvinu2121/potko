@@ -13,6 +13,7 @@ import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
 import { Notice } from '../../src/components/Feedback';
 import { ServerLine } from '../../src/components/ServerSheet';
+import { isStill } from '../../src/theme/motion';
 
 const countdown = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -52,6 +53,7 @@ export default function Login() {
   if (!role) return <Redirect href="/role" />;
 
   const shakeOnce = () => {
+    if (isStill()) return;
     const step = (toValue) => Animated.timing(shake, { toValue, duration: 50, useNativeDriver: Platform.OS !== 'web' });
     Animated.sequence([step(8), step(-8), step(6), step(-6), step(0)]).start();
   };

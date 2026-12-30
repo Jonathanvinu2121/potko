@@ -1,179 +1,106 @@
 import { useState } from 'react';
-import { View } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useTheme } from '../theme';
 import { useAuth, useCan } from '../store/auth';
 import { useLive } from '../store/live';
-import { send } from '../lib/ws';
 import { toast } from '../store/toast';
-import { tableAllowed } from '../lib/access';
+import { tellFloor } from '../store/floorNote';
+import { areaAllowed, tableAllowed } from '../lib/access';
+import { useLeave } from '../lib/desk';
 import { groupLabel } from '../lib/units';
-import { usePrices } from '../lib/prices';
-import { money, plural, tableName } from '../lib/format';
-import { itemCount } from '../lib/orders';
+import { moveParty, named, partsOf, seatsOf } from '../lib/tableMoves';
+import { plural } from '../lib/format';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
-import { Txt, H, Small } from '../components/Txt';
-import { Icon } from '../components/Icon';
-import { Card, Group } from '../components/Card';
-import { Head, ListRow, Sec } from '../components/Rows';
-import { Button } from '../components/Button';
 import { EmptyState } from '../components/EmptyState';
-import { Success } from '../components/Feedback';
-import { TableCard } from '../components/TableCard';
-import { TableArt } from '../components/TableGraphic';
-import { useManyFloors } from '../components/AreaPicker';
+import { AreaPicker, useAreaChoice } from '../components/AreaPicker';
+import { MoveFoot, MovePage } from '../components/MoveFoot';
 
-// 'T1 + T2' -> 'Table 1 + Table 2': the words a guest would use, never 'Table T1'.
-const names = (label) => String(label).split(' + ').map(tableName).join(' + ');
-
-// Transfer Table, in three steps:
-//   Select   the free table to move to, drawn as on the floor
-//   Preview  From T3 (4 people · 6 items · ₹1,300) -> To T5 (empty table · 4 seats)
-//   Success  "Table Transferred Successfully!", with View Order and Done
-// A party can move at any point: while ordering, while the kitchen is cooking, while eating, or
-// after paying. The order, its dishes and its kitchen tickets go with them, and the kitchen sees the
-// new table at once. The old table is free again.
-//   orderPath(id)  where "View Order" leads for this role (left out: no View Order button)
-export function TransferTable({ orderId, orderPath }) {
-  const t = useTheme();
-  const router = useRouter();
+// Move a party to another table (board TableTransfer, Mark 2): the floor plan with every table faded
+// except the free ones that have room for the party. A tap picks one, the button moves them, and the
+// floor says so with Undo. A table that is too small can still be picked (a child, an extra chair):
+// the foot says how many seats it has.
+// A party can move at any point: while ordering, while the kitchen is cooking, while eating, or after
+// paying. The order, its dishes, its kitchen tickets and its bill go with them.
+//   above  the page to go back to when this one was opened from a link
+export function TransferTable({ orderId, above }) {
   const access = useAuth((s) => s.user?.access);
   const manageAll = useCan('orders.manage');
-  const prices = usePrices();
   const order = useLive((s) => s.orders.find((o) => o.id === orderId));
   const tables = useLive((s) => s.tables);
-  const areas = useLive((s) => s.areas);
-  const manyFloors = useManyFloors();
+  const allAreas = useLive((s) => s.areas);
+  const leave = useLeave(above);
   const [to, setTo] = useState(null);
-  const [step, setStep] = useState('select'); // select | preview
-  const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [width, setWidth] = useState(0);
+  const from = order?.table_id ? tables.find((x) => x.id === order.table_id) : null;
+  const areas = allAreas.filter((a) => a.active !== false && (manageAll || areaAllowed(access, a.id)));
+  const choice = useAreaChoice(areas, { start: from?.area_id });
+  const area = choice.area;
 
-  const facts = (o) => [o.guests ? plural(o.guests, 'person', 'people') : null, plural(itemCount(o), 'item')].filter(Boolean).join(' · ');
-
-  // ---------- Success ----------
-  if (result) {
+  if (!order || !from || ['closed', 'cancelled', 'merged'].includes(order.status)) {
     return (
-      <Screen
-        narrow
-        header={<AppHeader crumb="Transfer Table" />}
-        footer={
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            {orderPath ? <Button title="View Order" variant="secondary" onPress={() => router.replace(orderPath(result.order.id))} style={{ flex: 1 }} /> : null}
-            <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
-          </View>
-        }
-      >
-        <Success title="Table Transferred Successfully!" text={`${names(result.from)} has been moved to ${names(result.to)}.`}>
-          <Group>
-            <ListRow title={result.to} sub={facts(result.order)} right={prices.show ? <H tabular>{money(result.order.total)}</H> : null} style={{ minHeight: 76 }} />
-          </Group>
-        </Success>
+      <Screen header={<AppHeader crumb="Transfer" title="Move Table" back onBack={leave} />}>
+        <EmptyState art="table" title="Nothing to move" text="This table has no order any more." />
       </Screen>
     );
   }
 
-  if (!order || !order.table_id || ['closed', 'cancelled', 'merged'].includes(order.status)) {
-    return (
-      <Screen header={<AppHeader title="Transfer Table" back />}>
-        <EmptyState art="table" title="Nothing to transfer" text="This table has no order any more." />
-      </Screen>
-    );
-  }
+  // Free tables this person may use: whole tables, the free parts of a split table, and tables joined
+  // ahead of time (one long table).
+  const free = (x) => x.active && x.status === 'free' && !x.locked_by && !x.joined_to_id && (manageAll || tableAllowed(access, x));
+  const guests = order.guests || 0;
+  const fits = (x) => seatsOf(x) >= guests;
+  const chosen = tables.find((x) => x.id === to && free(x)) ?? null;
+  const tight = chosen && !fits(chosen);
+  const here = tables.filter((x) => x.active && x.area_id === area?.id);
+  const freeIn = (a) => tables.filter((x) => x.area_id === a.id && free(x) && fits(x)).length;
 
-  // Free tables this person may use: whole tables, the free parts of a split table, and tables
-  // joined ahead of time (shown as one).
-  const free = tables.filter((x) => x.active && x.status === 'free' && !x.locked_by && !x.joined_to_id && (manageAll || tableAllowed(access, x)));
-  const chosen = free.find((x) => x.id === to);
-  const seatsOf = (x) => x.seats + (x.joined || []).reduce((n, j) => n + j.seats, 0);
-  const subtitle = `Order #${order.number} · ${names(order.table_label)}`;
+  const tile = (x) => ({
+    role: 'radio',
+    state: chosen?.id === x.id ? 'on' : fits(x) ? 'can' : 'small',
+    note: plural(seatsOf(x), 'seat'),
+    said: `${named(groupLabel(x))}, free, ${plural(seatsOf(x), 'seat')}${fits(x) ? '' : ', too small'}`,
+    onPress: () => setTo(chosen?.id === x.id ? null : x.id),
+  });
+  const pick = (picked) => {
+    const x = (picked.joined_to_id && here.find((y) => y.id === picked.joined_to_id)) || picked;
+    if (x.id === from.id) return { state: 'start', note: 'Now', role: 'radio' };
+    if (x.status === 'split') {
+      // Drawn whole, for want of room: its free part that suits the party best.
+      const parts = partsOf(tables, x.id).filter(free).sort((a, b) => a.seats - b.seats);
+      const best = parts.find((p) => p.id === chosen?.id) ?? parts.find(fits) ?? parts[parts.length - 1];
+      return best ? { ...tile(best), note: `${best.label} · ${plural(best.seats, 'seat')}` } : { state: 'off', note: 'Occupied', role: 'radio' };
+    }
+    return free(x) ? tile(x) : { state: 'off', note: 'Occupied', role: 'radio' };
+  };
 
-  const confirm = async () => {
+  const move = async () => {
     setBusy(true);
     try {
-      setResult(await send('table.transfer', { orderId: order.id, toTableId: to }));
+      const told = await moveParty({ orderId: order.id, from, to: chosen });
+      leave();
+      tellFloor(told);
     } catch (err) {
-      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
-    } finally {
       setBusy(false);
+      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     }
   };
 
-  // ---------- Preview ----------
-  if (step === 'preview' && chosen) {
-    const from = tables.find((x) => x.id === order.table_id);
-    const side = (title, art, lines) => (
-      <View style={{ flex: 1, alignItems: 'center' }}>
-        {art}
-        <Txt size={13} weight={600} style={{ paddingTop: 6 }}>
-          {title}
-        </Txt>
-        {lines.filter(Boolean).map((words) => (
-          <Small key={words} center tabular>
-            {words}
-          </Small>
-        ))}
-      </View>
-    );
-    return (
-      <Screen
-        header={<AppHeader title="Transfer Table" subtitle={subtitle} back onBack={() => setStep('select')} />}
-        footer={
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button title="Back" variant="secondary" disabled={busy} onPress={() => setStep('select')} />
-            <Button title="Transfer Table" loading={busy} onPress={confirm} style={{ flex: 1 }} />
-          </View>
-        }
-      >
-        <Head title="Move this table to" icon="swap-horizontal" />
-        <Card style={{ marginTop: 18, paddingVertical: 30, borderRadius: t.radius.big, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {side('From', <TableArt label={order.table_label} seats={from?.seats ?? 4} shape={from?.parent_table_id ? 'square' : from?.shape} status={from?.status ?? 'occupied'} guests={order.guests || undefined} width={104} />, [
-            facts(order),
-            prices.show ? money(order.total) : null,
-          ])}
-          <Icon name="arrow-right" size={24} color="textSecondary" />
-          {side('To', <TableArt label={groupLabel(chosen)} seats={seatsOf(chosen)} shape={chosen.shape} status="chosen" width={104} />, ['Empty table', plural(seatsOf(chosen), 'seat')])}
-        </Card>
-        <Txt color="textSecondary" style={{ paddingHorizontal: 8, paddingTop: 16 }}>
-          All order history, items and payment details will be moved to {names(groupLabel(chosen))}. The kitchen is told at once.
-        </Txt>
-      </Screen>
-    );
-  }
-
-  // ---------- Select ----------
-  const gapX = 8;
-  const columns = width >= 560 ? Math.max(t.d.columns, Math.floor(width / 150)) : t.d.columns;
-  const cell = width ? Math.floor((width - gapX * (columns - 1)) / columns) : 0;
+  const label = named(order.table_label);
   return (
-    <Screen header={<AppHeader title="Transfer Table" subtitle={subtitle} back />} footer={free.length === 0 ? null : <Button title="Next" disabled={!chosen} onPress={() => setStep('preview')} />}>
-      {free.length === 0 ? (
-        <EmptyState art="table" title="No free table" text="Every table is in use right now." />
-      ) : (
-        <View onLayout={(e) => setWidth(Math.floor(e.nativeEvent.layout.width))}>
-          <Head title="Select destination table" icon="swap-horizontal" />
-          {areas.map((area) => {
-            const here = free.filter((x) => x.area_id === area.id);
-            if (here.length === 0) return null;
-            return (
-              <View key={area.id}>
-                <Sec title={`${manyFloors && area.floor_name ? `${area.floor_name} · ` : ''}${area.name}`} style={{ paddingTop: 18, paddingBottom: 8 }} />
-                <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gapX, rowGap: 6 }}>
-                  {cell
-                    ? here.map((x) => (
-                        <View key={x.id} style={{ width: cell }}>
-                          <TableCard table={{ ...x, label: groupLabel(x), seats: seatsOf(x) }} width={cell} selected={to === x.id} onPress={() => setTo(x.id)} />
-                        </View>
-                      ))
-                    : null}
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
-    </Screen>
+    <MovePage
+      header={<AppHeader crumb="Transfer" title={`Move ${label}`} subtitle={guests ? `${plural(guests, 'guest')} · showing tables with ${guests}+ seats` : 'Tap the free table they move to'} back onBack={leave} />}
+      picker={<AreaPicker {...choice.picker} free={freeIn} />}
+      plan={{ tables: here, pick }}
+      foot={
+        <MoveFoot
+          what={chosen ? `${groupLabel(from)} → ${groupLabel(chosen)}` : 'Tap a free table'}
+          sum={tight ? `Only ${plural(seatsOf(chosen), 'seat')} for ${plural(guests, 'guest')}` : 'Order and bill move too'}
+          warn={tight}
+          title={chosen ? `Move to ${named(groupLabel(chosen))}` : `Move ${label}`}
+          disabled={!chosen}
+          busy={busy}
+          onPress={move}
+        />
+      }
+    />
   );
 }

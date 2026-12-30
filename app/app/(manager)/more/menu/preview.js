@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../../../src/store/auth';
+import { useDesk } from '../../../../src/lib/desk';
 import { useLive } from '../../../../src/store/live';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { money } from '../../../../src/lib/format';
@@ -41,10 +42,15 @@ function Block({ label, rows }) {
   );
 }
 
-// Item Preview: everything about one dish, view only. "Edit" opens the dish form.
+// Item Preview: everything about one dish, view only. "Edit" opens the dish form. On a desktop the
+// form itself shows the dish as the waiter sees it, so that opens.
 export default function ItemPreview() {
-  const router = useRouter();
   const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <Redirect href={`/more/menu/item?id=${id}`} /> : <Preview id={id} />;
+}
+
+function Preview({ id }) {
+  const router = useRouter();
   const tax = useAuth((s) => s.restaurant?.settings?.tax) ?? { rate: 5, mode: 'exclusive' };
   const terminals = useLive((s) => s.terminals);
   const { categories, items, status, error, load } = useMenuAdmin();

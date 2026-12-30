@@ -7,6 +7,7 @@ import { Txt } from './Txt';
 import { VegMark } from './VegMark';
 import { Glyph } from './Glyph';
 import { StateWord } from './Rows';
+import { LineAct } from './LineAct';
 
 // One dish of an order, as a row of a white block: how many, veg or not, the dish and what it costs,
 // and under it what explains it and what can be done with it. (Group inset for these rows: LINE_INSET.)
@@ -73,9 +74,10 @@ export const extrasOf = (item) => [...(item.addons || []).map((a) => a.name), ..
 // What a dish is: its portion, add-ons and changes, in one line.
 export const detailsOf = (item) => [item.size, ...(item.addons || []).map((a) => a.name), ...(item.customisations || [])].filter(Boolean).join(' · ');
 
-function Line({ order, item, showStatus, showKot, cancel }) {
+function Line({ order, item, showStatus, showKot, cancel, onTake }) {
   const prices = usePrices();
   const dead = DEAD.includes(item.status);
+  const asked = !!cancel && cancelRequested(order, item.id);
   const status = ITEM_STATUS[item.status];
   const details = [prices.show ? money(item.unit_price) : null, detailsOf(item), showKot && item.kot_number ? `KOT #${item.kot_number}` : null].filter(Boolean).join(' · ');
   return (
@@ -94,10 +96,15 @@ function Line({ order, item, showStatus, showKot, cancel }) {
           {dead && item.unavailable_reason ? `${status.label} · ${item.unavailable_reason}` : status.label}
         </StateWord>
       ) : null}
-      {cancel && cancelRequested(order, item.id) ? (
+      {asked ? (
         <StateWord tone="warning" icon="clock-outline" style={{ marginTop: 4 }}>
           {item.status === 'delivered' ? 'Void requested' : 'Cancel requested'}
         </StateWord>
+      ) : null}
+      {onTake && !dead && !asked ? (
+        <View style={{ flexDirection: 'row', marginTop: 8 }}>
+          <LineAct title="Take off" label={`Take ${item.name_snapshot} off the order`} glyph="close" onPress={() => onTake(item)} />
+        </View>
       ) : null}
     </OrderLine>
   );
@@ -106,8 +113,9 @@ function Line({ order, item, showStatus, showKot, cancel }) {
 // The dishes of an order as rows for a <Group inset={LINE_INSET}>: price, portion, add-ons and notes
 // under the name, the line's total at the right. With showStatus each dish also carries its kitchen
 // state. Dishes that were removed, cancelled or could not be made are struck through and not charged.
-export function orderRows({ order, showStatus, showDead = true, showKot, cancel }) {
-  return order.items.filter((i) => showDead || !DEAD.includes(i.status)).map((item) => <Line key={item.id} order={order} item={item} showStatus={showStatus} showKot={showKot} cancel={cancel} />);
+//   onTake  (item) takes a dish off the order: a small button under each one that is still on it
+export function orderRows({ order, showStatus, showDead = true, showKot, cancel, onTake }) {
+  return order.items.filter((i) => showDead || !DEAD.includes(i.status)).map((item) => <Line key={item.id} order={order} item={item} showStatus={showStatus} showKot={showKot} cancel={cancel} onTake={onTake} />);
 }
 
 // The dishes on a bill: the dish with its portion and what the line comes to, and under it any

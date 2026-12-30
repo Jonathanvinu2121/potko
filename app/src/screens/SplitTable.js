@@ -1,35 +1,38 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import { useTheme } from '../theme';
 import { useLive } from '../store/live';
-import { send } from '../lib/ws';
 import { toast } from '../store/toast';
+import { tellFloor } from '../store/floorNote';
+import { useLeave } from '../lib/desk';
+import { useTablet } from '../lib/tablet';
+import { named, partsOf, splitTable } from '../lib/tableMoves';
 import { plural, tableName } from '../lib/format';
-import { TABLE_STATUS } from '../lib/orders';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
-import { Txt, H, Small } from '../components/Txt';
-import { Icon } from '../components/Icon';
-import { Group, Card } from '../components/Card';
-import { Head, ListRow, Tile } from '../components/Rows';
-import { Button } from '../components/Button';
+import { Txt, H } from '../components/Txt';
+import { Glyph } from '../components/Glyph';
+import { Group } from '../components/Card';
+import { Segments } from '../components/Kit';
 import { Stepper } from '../components/Stepper';
 import { EmptyState } from '../components/EmptyState';
-import { Notice, Success } from '../components/Feedback';
-import { TablePiece } from '../components/TableGraphic';
+import { Notice } from '../components/Feedback';
+import { PartsOnFloor } from '../components/FloorPlan';
+import { MoveFoot } from '../components/MoveFoot';
+import { Press } from '../theme/motion';
 
 const MAX_PARTS = 12;
 const numberOf = (label) => Number(String(label).slice(String(label).lastIndexOf('.') + 1)) || 0;
+const add = (list) => list.reduce((a, b) => a + b, 0);
 
 // Shares `total` out over `count` parts as evenly as possible: 5 over 2 = [3, 2].
 const even = (total, count) => Array.from({ length: count }, (_, i) => Math.floor(total / count) + (i < total % count ? 1 : 0));
 
 // The names the parts will have: kept parts keep theirs, new ones take the lowest free number.
-function namesFor(parent, parts) {
-  const used = new Set(parts.filter((p) => p.label).map((p) => numberOf(p.label)));
-  return parts.map((p) => {
-    if (p.label) return p.label;
+function namesFor(parent, parts, count) {
+  const used = new Set(parts.slice(0, count).map((p) => numberOf(p.label)));
+  return Array.from({ length: count }, (_, i) => {
+    if (parts[i]) return parts[i].label;
     let n = 1;
     while (used.has(n)) n += 1;
     used.add(n);
@@ -39,292 +42,194 @@ function namesFor(parent, parts) {
 
 // What can be split, from who sits where (the server checks the same):
 //   nobody seated     every part gets at least one seat: 2 parts up to the table's seats
-//   a party seated    the party stays together on the first part with exactly its seats, and
-//                     only the free seats make further parts: 4 seats with 2 guests can be
-//                     2 + 2 or 2 + 1 + 1, never four parts; a full table cannot be split
+//   a party seated    the party stays together on the first part, which has at least their seats, and
+//                     only the free seats make further parts: 4 seats with 2 guests can be 2 + 2 or
+//                     2 + 1 + 1, never four parts; a full table cannot be split
 //   already split     a part with guests keeps at least their seats; the free seats are shared again
-function seatingOf(parent, existing, party) {
-  if (existing.length > 0) {
-    const need = existing.map((p) => (p.order_id ? Math.max(1, p.order_guests || 1) : 1));
-    const lastHeld = existing.reduce((last, p, i) => (p.order_id || p.locked_by ? i : last), -1);
-    const least = Math.max(2, lastHeld + 1);
-    const most = Math.min(MAX_PARTS, existing.length + parent.seats - need.reduce((a, b) => a + b, 0));
-    return { least, most, minOf: (i) => need[i] ?? 1 };
+function seatingOf(parent, parts, party) {
+  if (parts.length > 0) {
+    const need = parts.map((p) => (p.order_id ? Math.max(1, p.order_guests || 1) : 1));
+    const lastHeld = parts.reduce((last, p, i) => (p.order_id || p.locked_by ? i : last), -1);
+    return { least: Math.max(2, lastHeld + 1), most: Math.min(MAX_PARTS, parts.length + parent.seats - add(need)), minOf: (i) => need[i] ?? 1 };
   }
   if (party > 0) return { least: 2, most: Math.min(MAX_PARTS, 1 + parent.seats - party), minOf: (i) => (i === 0 ? party : 1) };
   return { least: 2, most: Math.min(MAX_PARTS, parent.seats), minOf: () => 1 };
 }
 
-// Split Table, in three steps:
-//   1 Choose count   "How many tables do you want to split into?", each choice with its seats
-//                    (2 + 1 + 1), and the chosen one drawn seat by seat
-//   2 Seats          the seats of each new table: the party's table is fixed, the free seats
-//                    can be moved between the others; "Free seats assigned: 2 of 2"
-//   3 Success        "Table Split Successfully!", each new table with View Order or Take Order
-// The dishes already ordered stay with the party on the first part (T2.1).
-// Opened on a table that is already split, it re-cuts the parts by seats.
-//   orderPath(id)   where "View Order" leads for this role
-//   onSeat(table)   waiter screens: take the order for a new party at a free part
-export function SplitTable({ tableId, orderPath, onSeat }) {
+// The seats each part starts with. A party gets its seats in pairs (3 guests: 4 seats) while that
+// leaves a seat for every other part; the rest is shared evenly. On a table that is split already the
+// parts keep their seats, and seats come from or go to the free ones.
+function seatsFor(parent, parts, party, count, minOf) {
+  if (!parts.length) {
+    if (!party) return even(parent.seats, count);
+    const own = Math.max(party, Math.min(party + (party % 2), parent.seats - (count - 1)));
+    return [own, ...even(parent.seats - own, count - 1)];
+  }
+  const list = Array.from({ length: count }, (_, i) => parts[i]?.seats ?? 1);
+  let diff = parent.seats - add(list);
+  for (let i = count - 1; i >= 0 && diff !== 0; i -= 1) {
+    if (diff > 0) {
+      if (!parts[i]?.order_id || i === 0) {
+        list[i] += diff;
+        diff = 0;
+      }
+    } else {
+      const take = Math.min(-diff, list[i] - minOf(i));
+      list[i] -= take;
+      diff += take;
+    }
+  }
+  if (diff > 0) list[count - 1] += diff;
+  return list;
+}
+
+// Split a table by seats (board TableSplit, Mark 2): how many tables, and the seats of each. A seat
+// given to one table is taken from another, so they always add up to the table's own seats. The party
+// stays together with its order on the first table; the others are free for new guests. The floor then
+// shows the new tables, with Undo. On a tablet they are drawn beside the list while the seats are shared.
+// Opened on a table that is already split, it shares the seats out again.
+//   above  the page to go back to when this one was opened from a link
+export function SplitTable({ tableId, above }) {
   const t = useTheme();
-  const router = useRouter();
+  const held = useTablet();
   const tables = useLive((s) => s.tables);
   const synced = useLive((s) => s.synced);
+  const leave = useLeave(above);
+  const [wanted, setWanted] = useState(null); // how many tables; null until chosen
+  const [given, setGiven] = useState(null); // their seats, once somebody changed them
+  const [told, setTold] = useState(1); // how many guests, for an order that does not say
+  const [busy, setBusy] = useState(false);
   const asked = tables.find((x) => x.id === tableId);
   const parent = asked?.parent_table_id ? tables.find((x) => x.id === asked.parent_table_id) : asked;
-  const existing = useMemo(
-    () => (parent?.status === 'split' ? tables.filter((x) => x.parent_table_id === parent.id).sort((a, b) => numberOf(a.label) - numberOf(b.label)) : []),
-    [tables, parent]
-  );
-  const again = existing.length > 0;
-  // The party at the table now. An order without a guest count asks for it here.
-  const seated = !again && !!parent?.order_id;
-  const counted = seated && parent.order_guests > 0;
-  const [told, setTold] = useState(1);
-  const party = !seated ? 0 : counted ? parent.order_guests : told;
-  const plan = parent ? seatingOf(parent, existing, party) : null;
-  const options = plan ? Array.from({ length: Math.max(0, plan.most - plan.least + 1) }, (_, i) => plan.least + i) : [];
-
-  const [step, setStep] = useState('count');
-  const [count, setCount] = useState(null);
-  const [shares, setShares] = useState([]);
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (count !== null || !parent) return;
-    setCount(again ? existing.length : 2);
-  }, [count, parent, again, existing]);
 
   if (!parent || parent.seats < 2) {
     return (
-      <Screen header={<AppHeader title="Split Table" back />}>
+      <Screen header={<AppHeader crumb="Split" title="Split Table" back onBack={leave} />}>
         {synced ? <EmptyState art="table" title={parent ? 'This table has one seat' : 'This table is no longer there'} text="Go back to the tables." /> : null}
       </Screen>
     );
   }
 
-  const chosen = options.includes(count) ? count : options[0] ?? 2;
-  const names = namesFor(parent, Array.from({ length: chosen }, (_, i) => (again && existing[i] ? { label: existing[i].label } : {})));
-  const guestsAt = (i) => (again ? (existing[i]?.order_id ? existing[i].order_guests || 0 : 0) : i === 0 ? party : 0);
-  const heldAt = (i) => (again ? !!existing[i]?.order_id : i === 0 && seated);
-  const statusAt = (i) => (again ? existing[i]?.status ?? 'free' : i === 0 && seated ? parent.status : 'free');
+  const parts = parent.status === 'split' ? partsOf(tables, parent.id) : [];
+  const again = parts.length > 0;
+  const seated = !again && !!parent.order_id;
+  const counted = seated && parent.order_guests > 0;
+  const party = !seated ? 0 : counted ? parent.order_guests : told;
+  const { least, most, minOf } = seatingOf(parent, parts, party);
+  const full = most < least;
+  const count = Math.max(least, Math.min(most, wanted ?? (again ? parts.length : 2)));
+  const fresh = full ? [] : seatsFor(parent, parts, party, count, minOf);
+  const seats = given?.length === count && given.every((n, i) => n >= minOf(i)) ? given : fresh;
+  const names = namesFor(parent, parts, count);
+  const changed = !again || count !== parts.length || seats.some((n, i) => n !== parts[i].seats);
 
-  // The seats each part starts with: the party's exactly, the free seats shared evenly; on a split
-  // table the parts keep their seats, and seats are taken from or given to the free parts.
-  const startFor = (n) => {
-    if (!again) return party > 0 ? [party, ...even(parent.seats - party, n - 1)] : even(parent.seats, n);
-    const list = Array.from({ length: n }, (_, i) => existing[i]?.seats ?? 1);
-    let diff = parent.seats - list.reduce((a, b) => a + b, 0);
-    for (let i = n - 1; i >= 0 && diff !== 0; i -= 1) {
-      if (diff > 0) {
-        if (!existing[i]?.order_id || i === 0) { list[i] += diff; diff = 0; }
-      } else {
-        const take = Math.min(-diff, list[i] - plan.minOf(i));
-        list[i] -= take;
-        diff += take;
-      }
-    }
-    if (diff > 0) list[n - 1] += diff;
-    return list;
+  // A seat more here is a seat less at the next table that can spare one, and the other way round.
+  const others = (i) => Array.from({ length: count - 1 }, (_, k) => (i + 1 + k) % count);
+  const giver = (i) => others(i).find((k) => seats[k] > minOf(k));
+  const change = (i, n) => {
+    const step = n > seats[i] ? 1 : -1;
+    const other = step > 0 ? giver(i) : others(i)[0];
+    if (other !== undefined) setGiven(seats.map((v, k) => (k === i ? v + step : k === other ? v - step : v)));
+  };
+  const choose = (n) => {
+    setWanted(n);
+    setGiven(null);
   };
 
-  const assigned = shares.reduce((a, b) => a + b, 0);
-  const ok = assigned === parent.seats && shares.length === chosen && shares.every((n, i) => n >= plan.minOf(i)) && (again || party === 0 || shares[0] === party);
-
-  const toAssign = () => {
-    setShares(startFor(chosen));
-    setStep('assign');
+  const what = (i) => {
+    const part = parts[i];
+    if (again && part) return part.order_id ? `${part.order_guests ? plural(part.order_guests, 'guest') : 'Guests'} seated` : part.locked_by ? `Taken by ${part.locked_by_name}` : 'Free';
+    return i === 0 && seated ? 'Keeps the current order' : 'Free for new guests';
   };
 
-  const create = async () => {
+  const split = async () => {
     setBusy(true);
     try {
-      const parts = shares.map((n, i) => ({ ...(again && existing[i] ? { id: existing[i].id } : {}), seats: n }));
-      if (seated && !counted) parts[0].guests = party;
-      const answer = await send('table.split', { tableId: parent.id, parts });
-      setResult(answer);
-      setStep('done');
+      const list = seats.map((n, i) => ({ ...(parts[i] ? { id: parts[i].id } : {}), seats: n }));
+      if (seated && !counted) list[0].guests = party;
+      const done = await splitTable({ parent, parts: list, before: parts });
+      leave();
+      tellFloor(done);
     } catch (err) {
-      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
-    } finally {
       setBusy(false);
+      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
     }
   };
 
-  const subtitle = [tableName(parent.label), plural(parent.seats, 'seat'), party ? plural(party, 'guest') : again ? `split into ${plural(existing.length, 'part')}` : null].filter(Boolean).join(' · ');
-
-  // The new tables, drawn seat by seat. `under(i)` puts something under each.
-  const drawing = (seats, under) => (
-    <Card style={{ borderRadius: t.radius.big, paddingVertical: 24, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 10, rowGap: 22 }}>
-      {names.map((name, i) => {
-        const guests = guestsAt(i);
-        return (
-          <View key={name} style={{ flexGrow: 1, flexBasis: names.length > 2 ? 92 : 120, maxWidth: 220, alignItems: 'center', gap: 12 }}>
-            <TablePiece
-              loose
-              label={name}
-              seats={seats[i] ?? 0}
-              status={statusAt(i)}
-              guests={heldAt(i) ? guests || undefined : 0}
-              note={under ? undefined : guests ? plural(guests, 'guest') : plural(seats[i] ?? 0, 'free seat')}
-              height={78}
-              room={names.length > 2 ? 92 : 130}
-            />
-            {under ? under(i) : null}
-          </View>
-        );
-      })}
-    </Card>
-  );
-
-  // ---------- 3 Success ----------
-  if (step === 'done' && result) {
-    // The answer names each part by table_id; the live table (with its guests) is used when it is there.
-    const made = (result.parts || []).map((p) => tables.find((x) => x.id === p.table_id) ?? { id: p.table_id, label: p.table_label, seats: p.seats, order_id: p.order_id ?? null });
-    return (
-      <Screen narrow header={<AppHeader crumb="Split Table" />} footer={<Button title="Done" onPress={() => router.back()} />}>
-        <Success title="Table Split Successfully!" text={`${tableName(parent.label)} has been split into ${plural(made.length, 'table')}.`}>
-          <Group inset={78}>
-            {made.map((part) => {
-              const open = part.order_id ? () => router.push(orderPath(part.order_id)) : onSeat ? () => onSeat(part) : undefined;
-              const word = part.order_id ? 'View Order' : 'Take Order';
-              return (
-                <ListRow
-                  key={part.id}
-                  left={<Tile text={part.label} tone={part.order_id ? (TABLE_STATUS[part.status] ?? TABLE_STATUS.order_placed).tile : 'plain'} />}
-                  title={part.label}
-                  sub={part.order_id && part.order_guests ? `${plural(part.order_guests, 'guest')} · ${plural(part.seats, 'seat')}` : part.order_id ? plural(part.seats, 'seat') : plural(part.seats, 'free seat')}
-                  right={
-                    open ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Txt weight={600}>{word}</Txt>
-                        <Icon name="chevron-right" size={18} />
-                      </View>
-                    ) : null
-                  }
-                  label={open ? `${part.label}. ${word}` : part.label}
-                  onPress={open}
-                />
-              );
-            })}
-          </Group>
-        </Success>
-      </Screen>
-    );
-  }
-
-  // ---------- 2 Seats ----------
-  if (step === 'assign') {
-    const free = parent.seats - (party > 0 && !again ? party : 0);
-    const shared = party > 0 && !again ? assigned - shares[0] : assigned;
-    return (
-      <Screen
-        header={<AppHeader title="Split Table" subtitle={subtitle} back onBack={() => setStep('count')} />}
-        footer={<Button title="Create Split Tables" disabled={!ok} loading={busy} onPress={create} />}
-      >
-        <Txt color="textSecondary" style={{ paddingHorizontal: 4, paddingBottom: 16 }}>
-          {party > 0 && !again ? 'The guests keep their table. Share the free seats between the new tables.' : 'Assign number of seats to each new table.'}
-        </Txt>
-        {drawing(shares, (i) => {
-          const guests = guestsAt(i);
-          const fixed = !again && party > 0 && i === 0;
-          return (
-            <View style={{ alignItems: 'center', justifyContent: 'center', gap: fixed ? 2 : 6, minHeight: 70 }}>
-              {fixed ? (
-                <H color="primary" tabular>
-                  {plural(party, 'guest')}
-                </H>
-              ) : (
-                <Stepper compact name={`seats at ${names[i]}`} value={shares[i] ?? 1} min={plan.minOf(i)} max={parent.seats} onChange={(n) => setShares((list) => list.map((v, x) => (x === i ? n : v)))} />
-              )}
-              <Small center>{fixed ? 'seated together' : guests ? `seats · ${plural(guests, 'guest')} here` : 'seats'}</Small>
-            </View>
-          );
-        })}
-        <View accessible accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingTop: 16 }}>
-          <Icon name={ok ? 'check' : 'alert-outline'} size={20} color={ok ? 'success' : 'warning'} />
-          <Txt weight={600} color={ok ? 'success' : 'warning'} tabular style={{ flex: 1 }}>
-            {party > 0 && !again ? `Free seats assigned: ${shared} of ${free}` : `Seats assigned: ${assigned} of ${parent.seats}`}
-          </Txt>
-        </View>
-        <Small style={{ paddingHorizontal: 8, paddingTop: 8 }}>
-          {party > 0 && !again
-            ? `The ${plural(party, 'guest')} stay together on ${tableName(names[0])} with their order. The free seats become new tables for other guests.`
-            : again
-              ? 'A table with guests keeps at least as many seats as its guests. Every part needs at least one seat.'
-              : 'Every part needs at least one seat.'}
-        </Small>
-      </Screen>
-    );
-  }
-
-  // ---------- 1 Choose count ----------
-  const full = options.length === 0;
-  const start = full ? [] : startFor(chosen);
-  return (
-    <Screen header={<AppHeader title="Split Table" subtitle={subtitle} back />} footer={<Button title="Next" disabled={full} onPress={toAssign} />}>
+  // Two or three tables are one tap away; more are added below the list.
+  const tabs = Array.from({ length: Math.min(3, most) - least + 1 }, (_, i) => least + i);
+  if (!tabs.includes(count)) tabs.push(count);
+  const fine = [plural(parent.seats, 'seat'), party ? `${plural(party, 'guest')} seated` : again ? `split into ${parts.length}` : null].filter(Boolean).join(' · ');
+  const header = <AppHeader crumb="Split" title={`Split ${named(parent.label)}`} subtitle={fine} back onBack={leave} />;
+  const foot = full ? null : <MoveFoot what={names.join(' + ')} sum={`${add(seats)} of ${plural(parent.seats, 'seat')}`} title={again && count === parts.length ? 'Save the seats' : `Split into ${count} tables`} disabled={!changed} busy={busy} onPress={split} />;
+  const form = (
+    <>
       {seated && !counted ? (
-        <Group style={{ marginBottom: 20 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingLeft: 16, paddingRight: 10 }}>
-            <Icon name="account-group-outline" size={20} color="textSecondary" />
+        <Group style={{ marginBottom: 16 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, paddingLeft: 20, paddingRight: 16 }}>
             <H style={{ flex: 1 }}>How many guests are seated?</H>
-            <Stepper name="guests" value={told} min={1} max={parent.seats} onChange={setTold} />
+            <Stepper apart name="guests" value={told} min={1} max={parent.seats} onChange={setTold} />
           </View>
         </Group>
       ) : null}
       {full ? (
-        <>
-          <Notice tone="warning" icon="account-group-outline" title="No free seats to split off" text={`The ${plural(party, 'guest')} at ${tableName(parent.label)} fill all ${plural(parent.seats, 'seat')}. A table can be split only when some of its seats are free.`} />
-          <Small style={{ paddingHorizontal: 8, paddingTop: 12 }}>Move the party to a bigger table, or free a seat first.</Small>
-        </>
+        <Notice
+          tone="warning"
+          icon="account-group-outline"
+          title="No free seats to split off"
+          text={`The ${plural(party, 'guest')} at ${tableName(parent.label)} fill all ${plural(parent.seats, 'seat')}. Move them to a bigger table, or free a seat first.`}
+        />
       ) : (
         <>
-          <Head title="How many tables do you want to split into?" icon="call-split" />
-          <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 18, paddingBottom: 20 }}>
-            {options.map((n) => {
-              const selected = n === chosen;
-              const seats = startFor(n);
-              return (
-                <Pressable
-                  key={n}
-                  onPress={() => setCount(n)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
-                  aria-checked={selected}
-                  accessibilityLabel={`${n} tables, ${seats.join(' plus ')} seats`}
-                  style={({ pressed }) => ({
-                    flexGrow: 1,
-                    flexBasis: 96,
-                    paddingVertical: 14,
-                    paddingHorizontal: 14,
-                    borderRadius: t.radius.button,
-                    borderWidth: 2.5,
-                    borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
-                    backgroundColor: pressed ? t.c.fill : t.c.card,
-                  })}
-                >
-                  <Txt size={30} weight={700} tabular>
-                    {n}
+          {tabs.length > 1 ? <Segments tall options={tabs.map((n) => ({ value: n, label: `${n} tables` }))} value={count} onChange={choose} /> : null}
+          <View style={[{ marginTop: tabs.length > 1 ? 16 : 4, borderRadius: 24, borderWidth: 1, borderColor: t.c.track, backgroundColor: t.c.card }, t.outline]}>
+            {names.map((name, i) => (
+              <View key={name} style={{ minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 14, marginLeft: 20, paddingRight: 16, borderTopWidth: i ? 1 : 0, borderTopColor: t.c.line }}>
+                <View style={{ flex: 1, minWidth: 0, gap: 4, paddingVertical: 12 }}>
+                  <Txt size={17} weight={600} numberOfLines={1}>
+                    {name}
                   </Txt>
-                  <Small>tables</Small>
-                  <Small tabular>{seats.join(' + ')}</Small>
-                </Pressable>
-              );
-            })}
+                  <Txt size={13} weight={500} color="hint" numberOfLines={2}>
+                    {what(i)}
+                  </Txt>
+                </View>
+                <Stepper apart name={`seats at ${name}`} value={seats[i]} min={minOf(i)} max={giver(i) === undefined ? seats[i] : parent.seats} onChange={(n) => change(i, n)} />
+              </View>
+            ))}
+            {count >= 3 && count < most ? (
+              <Press onPress={() => choose(count + 1)} accessibilityRole="button" style={({ pressed }) => ({ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderTopWidth: 1, borderTopColor: t.c.line, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, backgroundColor: pressed ? t.c.fill : 'transparent' })}>
+                <Glyph name="plus" size={15} color="orangeInk" />
+                <Txt size={14} weight={600} color="orangeInk">
+                  Add a table
+                </Txt>
+              </Press>
+            ) : null}
           </View>
-          {drawing(start)}
         </>
       )}
-      {full ? null : (
-        <Small style={{ paddingHorizontal: 8, paddingTop: 14 }}>
-          {party > 0
-            ? `The ${plural(party, 'guest')} stay together on ${tableName(`${parent.label}.1`)}. The ${plural(parent.seats - party, 'free seat')} can make ${plan.most === 2 ? 'one more table' : `up to ${plan.most - 1} more tables`}.`
-            : again
-              ? 'Tables with guests keep at least their seats; the free seats can be shared out again.'
-              : `You can split up to ${plural(plan.most, 'table')} based on the table capacity (${parent.seats}).`}
-        </Small>
-      )}
+    </>
+  );
+
+  if (held) {
+    // How the floor will look: who sits where stays as it is, every other part is free.
+    const drawn = full ? [{ ...parent, id: 'whole' }] : names.map((name, i) => ({ ...(again && parts[i]) || (i === 0 && seated ? { ...parent, order_guests: party } : { status: 'free' }), id: name, label: name, seats: seats[i] }));
+    return (
+      <Screen fixed header={header}>
+        <View style={{ flex: 1, minHeight: 0, gap: 16, flexDirection: held === 'wide' ? 'row' : 'column' }}>
+          <View aria-hidden importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={{ flex: 1, minHeight: held === 'wide' ? 0 : 180 }}>
+            <PartsOnFloor parts={drawn} />
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={held === 'wide' ? { width: 440, flexGrow: 0, flexShrink: 0 } : { flexGrow: 0, flexShrink: 1 }}>
+            {form}
+          </ScrollView>
+        </View>
+        {foot ? <View style={{ marginTop: 12 }}>{foot}</View> : null}
+      </Screen>
+    );
+  }
+  return (
+    <Screen narrow near header={header} footer={foot}>
+      {form}
     </Screen>
   );
 }

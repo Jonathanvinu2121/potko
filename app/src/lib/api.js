@@ -26,7 +26,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, timeout = 20000 } = {}) {
+// Resolves the server's answer if it said yes, and throws an ApiError with its message if it did not.
+async function ask(path, { method = 'GET', body, timeout = 20000 } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   let res;
@@ -46,10 +47,12 @@ export async function api(path, { method = 'GET', body, timeout = 20000 } = {}) 
     clearTimeout(timer);
   }
 
+  if (res.ok) return res;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (res.status === 401 && data.error === 'unauthorized' && token) onUnauthorized?.();
-    throw new ApiError(res.status, data.error || 'error', data.message || 'Something went wrong', data);
-  }
-  return data;
+  if (res.status === 401 && data.error === 'unauthorized' && token) onUnauthorized?.();
+  throw new ApiError(res.status, data.error || 'error', data.message || 'Something went wrong', data);
 }
+
+export const api = async (path, options) => (await ask(path, options)).json().catch(() => ({}));
+// A file the server makes (a browser saves it, lib/files.js).
+export const apiFile = async (path) => (await ask(path, { timeout: 60000 })).blob();

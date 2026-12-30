@@ -14,7 +14,7 @@ const PILL = {
   discount: ['primaryTint', 'link', 'tag'],
   unavailable: ['errorTint', 'errorText', 'alert'],
   'part-paid': ['warningTint', 'warningText', 'cash'],
-  bill: ['line', 'text', 'receipt'],
+  bill: ['track', 'text', 'receipt'],
   sent: ['fill', 'textSecondary', 'send'],
   accepted: ['fill', 'textSecondary', 'check'],
   served: ['fill', 'textSecondary', 'check-double'],

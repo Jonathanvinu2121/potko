@@ -6,6 +6,9 @@ import { useLive } from '../../../../src/store/live';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
+import { cleanCode, dishBody, dishProblems, filled, onlyNumber, rateOk, startDish } from '../../../../src/lib/dishForm';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskDish } from '../../../../src/screens/desk/Dish';
 import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
@@ -23,7 +26,6 @@ import { VegMark } from '../../../../src/components/VegMark';
 import { Choices, SwitchRow, NumberRow } from '../../../../src/components/Forms';
 import { DragList } from '../../../../src/components/DragList';
 
-const onlyNumber = (text) => text.replace(/[^0-9.]/g, '');
 const STEPS = [
   { value: 'price', label: 'Pricing & Tax' },
   { value: 'portions', label: 'Portions' },
@@ -31,14 +33,6 @@ const STEPS = [
   { value: 'pairs', label: 'Goes Well With' },
   { value: 'terminals', label: 'Kitchens' },
 ];
-// The same rule as the server and the menu file.
-const CODE = /^[A-Z0-9_-]{1,12}$/;
-const ADDONS = 'Add-ons';
-
-// The add-ons are one simple list (the design). Older dishes may have had several groups: the
-// first is edited here, the others are kept as they were.
-const splitGroups = (groups = []) => ({ main: groups[0] ?? null, rest: groups.slice(1) });
-
 // Rows of name + price that can be dragged into order and removed: portions and add-ons.
 function PricedList({ rows, onChange, addLabel, namePlaceholder, max }) {
   const set = (key, changes) => onChange(rows.map((r) => (r.key === key ? { ...r, ...changes } : r)));
@@ -78,7 +72,13 @@ function PricedList({ rows, onChange, addLabel, namePlaceholder, max }) {
 // Opened with ?id= to edit a dish, or ?category= to add one to that category (the category is then
 // not asked again). The row of step names is on every step, as in the staff form: when editing any
 // step can be opened, when adding the steps already done.
-export default function ItemForm() {
+export default function ItemPage() {
+  const { id } = useLocalSearchParams();
+  // Another dish (or a new one after an edited one) starts a form of its own.
+  return useDesk() ? <DeskDish key={id ?? 'new'} /> : <ItemForm key={id ?? 'new'} />;
+}
+
+function ItemForm() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const itemId = params.id ? Number(params.id) : null;
@@ -100,31 +100,7 @@ export default function ItemForm() {
     if (form || status !== 'ready') return;
     if (itemId && !item) return;
     const category = item?.category_id ?? (Number(params.category) || categories[0]?.id);
-    const inCategory = items.filter((i) => i.category_id === category);
-    const { main, rest } = splitGroups(item?.modifier_groups);
-    let n = 0;
-    const keyed = (list) => list.map((r) => ({ key: `k${(n += 1)}`, name: r.name ?? r.label, price: r.price === undefined || r.price === null ? '' : String(r.price) }));
-    setForm({
-      name: item?.name ?? '',
-      code: item?.code ?? '',
-      addonIds: item?.addon_ids ?? [],
-      description: item?.description ?? '',
-      category_id: category,
-      position: item ? inCategory.findIndex((i) => i.id === item.id) + 1 : inCategory.length + 1,
-      available: item?.available ?? true,
-      veg: item?.veg ?? true,
-      image_id: item?.image_id ?? null,
-      price: item && !item.open_price ? String(item.price) : '',
-      open_price: item?.open_price ?? false,
-      ownTax: item ? item.tax_rate !== null || item.tax_mode !== null : false,
-      tax_rate: String(item?.tax_rate ?? tax.rate),
-      inclusive: (item?.tax_mode ?? tax.mode) === 'inclusive',
-      portions: keyed(item?.sizes ?? []),
-      addonName: main?.name ?? ADDONS,
-      addons: keyed(main?.options ?? []),
-      otherGroups: rest,
-      terminal_ids: item?.terminal_ids ?? [],
-    });
+    setForm(startDish({ item, category, items, tax }));
   }, [status, item]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!form) {
@@ -136,33 +112,13 @@ export default function ItemForm() {
   }
 
   const set = (changes) => setForm((f) => ({ ...f, ...changes }));
-  const portions = form.portions.filter((p) => p.name.trim() || p.price);
-  const addons = form.addons.filter((a) => a.name.trim() || a.price);
-  const portionsOk = portions.every((p) => p.name.trim() && p.price !== '' && Number(p.price) >= 0);
-  const priceOk = form.open_price || portions.length > 0 || (form.price !== '' && Number(form.price) >= 0);
-  const rateOk = !form.ownTax || (form.tax_rate !== '' && Number(form.tax_rate) >= 0 && Number(form.tax_rate) <= 100);
-  const addonsOk = addons.every((a) => a.name.trim());
+  const portions = filled(form.portions);
   const inCategory = items.filter((i) => i.category_id === form.category_id && i.id !== itemId).length + 1;
 
   // What still needs doing, and on which step.
   // A new dish may be given its Item ID; afterwards only an admin changes it (other files point at it).
-  const code = form.code.trim().toUpperCase();
   const codeEditable = !item || isAdmin;
-  const problem = !form.name.trim()
-    ? ['details', 'Enter the item name.']
-    : code && codeEditable && !CODE.test(code)
-      ? ['details', 'An Item ID is 1 to 12 letters, digits, hyphens or underscores.']
-    : !form.category_id
-      ? ['details', 'Choose a category.']
-      : !priceOk
-        ? ['price', 'Enter the base price, or tick Open Price.']
-        : !rateOk
-          ? ['price', 'Enter a tax rate from 0 to 100.']
-          : !portionsOk
-            ? ['portions', 'Every portion needs a name and a price.']
-            : !addonsOk
-              ? ['addons', 'Every add-on needs a name.']
-              : null;
+  const problem = dishProblems(form, codeEditable)[0];
 
   const save = async () => {
     if (problem) {
@@ -171,26 +127,7 @@ export default function ItemForm() {
     }
     setBusy(true);
     try {
-      const groups = addons.length ? [{ name: form.addonName || ADDONS, required: false, min: 0, max: 0, options: addons.map((a) => ({ name: a.name.trim(), price: Number(a.price) || 0 })) }] : [];
-      const body = {
-        name: form.name,
-        description: form.description,
-        category_id: form.category_id,
-        position: form.position,
-        veg: form.veg,
-        available: form.available,
-        image_id: form.image_id,
-        open_price: form.open_price,
-        sizes: form.open_price ? [] : portions.map((p) => ({ label: p.name.trim(), price: Number(p.price) })),
-        price: form.open_price ? 0 : Number(form.price) || (portions.length ? Number(portions[portions.length - 1].price) : 0),
-        tax_rate: form.ownTax ? Number(form.tax_rate) : null,
-        tax_mode: form.ownTax ? (form.inclusive ? 'inclusive' : 'exclusive') : null,
-        modifier_groups: [...groups, ...form.otherGroups],
-        terminal_ids: form.terminal_ids,
-        addonIds: form.addonIds,
-        ...(code && codeEditable && code !== item?.code ? { code } : {}),
-      };
-      if (!item) body.customisations = [];
+      const body = dishBody(form, item, codeEditable);
       const result = item ? await api(`/menu/items/${item.id}`, { method: 'PATCH', body }) : await api('/menu/items', { method: 'POST', body });
       toast(item ? `${result.item.name} saved` : `${result.item.name} added`, { tone: 'success' });
       await load();
@@ -244,7 +181,7 @@ export default function ItemForm() {
             <TextField
               label="Item ID"
               value={form.code}
-              onChangeText={(value) => set({ code: value.toUpperCase().replace(/[^A-Z0-9_-]/g, '') })}
+              onChangeText={(value) => set({ code: cleanCode(value) })}
               placeholder="Made for you if empty"
               autoCapitalize="characters"
               maxLength={12}
@@ -284,7 +221,7 @@ export default function ItemForm() {
             </View>
             {form.ownTax ? (
               <>
-                <TextField label="Tax rate (%)" icon="percent-outline" value={form.tax_rate} onChangeText={(tax_rate) => set({ tax_rate: onlyNumber(tax_rate) })} keyboardType="decimal-pad" maxLength={5} error={rateOk ? undefined : 'Enter a tax rate from 0 to 100.'} />
+                <TextField label="Tax rate (%)" icon="percent-outline" value={form.tax_rate} onChangeText={(tax_rate) => set({ tax_rate: onlyNumber(tax_rate) })} keyboardType="decimal-pad" maxLength={5} error={rateOk(form) ? undefined : 'Enter a tax rate from 0 to 100.'} />
                 <Group>
                   <SwitchRow title="Price includes tax" text={form.inclusive ? 'The guest pays the price shown' : 'Tax is added on top of the price'} value={form.inclusive} onChange={(inclusive) => set({ inclusive })} />
                 </Group>

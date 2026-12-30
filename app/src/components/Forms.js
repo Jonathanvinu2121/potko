@@ -1,9 +1,9 @@
 // Form pieces: a menu of actions for one row, a labelled group of choices, an on/off row with its
 // explanation, a labelled number, and the switch itself.
 import { useEffect, useRef } from 'react';
-import { Animated, Platform, View } from 'react-native';
+import { Animated, View } from 'react-native';
 import { useTheme } from '../theme';
-import { Press } from '../theme/motion';
+import { Press, glide } from '../theme/motion';
 import { BottomSheet } from './BottomSheet';
 import { Txt, H, Small } from './Txt';
 import { Icon } from './Icon';
@@ -91,7 +91,7 @@ export function SwitchMark({ value, disabled, accent }) {
   const knob = h - 6;
   const at = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => {
-    Animated.timing(at, { toValue: value ? 1 : 0, duration: 160, useNativeDriver: Platform.OS !== 'web' }).start();
+    glide(at, value ? 1 : 0, { duration: 160 }).start();
   }, [value, at]);
   return (
     <View

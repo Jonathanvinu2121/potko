@@ -16,16 +16,19 @@ Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo start              # start the dev server
 npx expo lint               # lint
+npm test                    # the app's rules and links, a few seconds (test/, Node 22.15+); run it after every change
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Build phases and run steps are in `../README.md`. Colours, radii and font sizes come from `src/theme/tokens.js` via `useTheme()` — never hardcode them in a screen.
+Build phases and run steps are in `../README.md`. Colours, radii and font sizes come from `src/theme/tokens.js` via `useTheme()` — never hardcode them in a screen. Rules (sums, words, states) belong in `src/lib`, without JSX, where `npm test` can reach them.
 
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. This project is JavaScript (no TypeScript). Routes live in `app/` — every file there is a screen, `_layout.js` files define navigators. Keep non-route code (components, stores, lib, theme) in `src/`.
 - Import `Stack`, `Redirect`, `Link`, `router` and `useLocalSearchParams` from `expo-router`; import `Tabs` from `expo-router/js-tabs`.
+- The router keeps hidden pages loaded. Every navigator with pages has `screenLayout={whileShown}` (`src/lib/shown.js`), so live data rests in them. An effect that must run at any time (a sound, a badge, a message) goes into the `_layout.js`, not into a page. `Tabs` also take `backBehavior={backBehavior}` (`src/lib/tabBar.js`), or the browser's Back skips pages and can leave the app.
+- On the demo the app and the server share one address, so a page and a call can have the same name (`/overview`). Never open an address of the server in the browser: it would open the app. Files are saved with `saveServerFile` (`src/lib/files.js`).
 - Route groups do not add a URL segment, so two groups must not contain the same file path (e.g. `(waiter)/order/[id].js` and `(chef)/order/[id].js` would clash).
 - Docs: https://docs.expo.dev/router/introduction.md
 

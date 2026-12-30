@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { api } from '../../../../src/lib/api';
 import { count, duration, money, money2, plural } from '../../../../src/lib/format';
 import { TYPE_LABEL, methodLabel } from '../../../../src/lib/orders';
-import { bucketLabel, bucketName, change, hourName, periodQuery } from '../../../../src/lib/reports';
+import { bucketLabel, bucketName, change, hourName, periodDates, periodQuery } from '../../../../src/lib/reports';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
 import { H, Small } from '../../../../src/components/Txt';
@@ -17,6 +17,8 @@ import { ListState } from '../../../../src/components/Feedback';
 import { Avatar } from '../../../../src/components/Picture';
 import { Bars, RankBars, ShareBars } from '../../../../src/components/Charts';
 import { RangeBar, Kpis, Kpi, Panel, Empty } from '../../../../src/components/ReportBits';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskReports } from '../../../../src/screens/desk/Reports';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
@@ -40,10 +42,10 @@ function OverviewReport({ data }) {
   return (
     <>
       <Kpis>
-        <Kpi label="Net Sales" value={money(k.net_sales)} compared move={change(k.net_sales, p?.net_sales)} />
+        <Kpi label="Net Sales" value={money(Math.round(k.net_sales))} compared move={change(k.net_sales, p?.net_sales)} />
         <Kpi label="Orders" value={count(k.orders)} compared move={change(k.orders, p?.orders)} />
         <Kpi label="Avg Order Value" value={money(Math.round(k.average_order))} compared move={change(k.average_order, p?.average_order)} />
-        <Kpi label="Discounts Given" value={money(k.discounts)} compared less move={change(k.discounts, p?.discounts)} />
+        <Kpi label="Discounts Given" value={money(Math.round(k.discounts))} compared less move={change(k.discounts, p?.discounts)} />
         <Kpi label="Items Sold" value={count(k.items_sold)} hint="Dishes on paid bills" />
         <Kpi label="Table Turnover" value={k.table_turnover == null ? '—' : `${k.table_turnover}×`} hint={k.table_turnover == null ? 'No tables set up' : 'Parties per table per day'} />
       </Kpis>
@@ -66,8 +68,8 @@ function SalesReport({ data }) {
   return (
     <>
       <Kpis>
-        <Kpi label="Net Sales" value={money(s.net_sales)} hint="After discounts, before tax" />
-        <Kpi label="Collected" value={money(s.collected)} hint="Money taken, less refunds" />
+        <Kpi label="Net Sales" value={money(Math.round(s.net_sales))} hint="After discounts, before tax" />
+        <Kpi label="Collected" value={money(Math.round(s.collected))} hint="Money taken, less refunds" />
       </Kpis>
       <Panel title="How the bills add up" icon="calculator-variant-outline" note={`${plural(s.orders, 'paid bill')}. Gross sales is the menu value of what was sold; cancelled and voided dishes are not in it.`}>
         <View>
@@ -105,7 +107,7 @@ function MenuReport({ data }) {
     <>
       <Kpis>
         <Kpi label="Items Sold" value={count(data.totals.items_sold)} hint={plural(data.totals.different_items, 'different dish', 'different dishes')} />
-        <Kpi label="Menu Revenue" value={money(data.totals.revenue)} hint="Before discounts and tax" />
+        <Kpi label="Menu Revenue" value={money(Math.round(data.totals.revenue))} hint="Before discounts and tax" />
       </Kpis>
       <Panel
         title="Top items"
@@ -180,7 +182,7 @@ function PersonRow({ rank, person, role, line, value, onPress }) {
           <H tabular style={{ minWidth: 16 }}>
             {rank}
           </H>
-          <Avatar name={person.name} role={person.deleted ? null : role} size={40} />
+          <Avatar name={person.name} imageId={person.image_id} role={person.deleted ? null : role} size={40} />
         </View>
       }
       title={
@@ -242,6 +244,10 @@ function StaffReport({ data, open }) {
 // More > Reports: five reports over one chosen period. The server adds everything up, on the
 // restaurant's business day and time zone.
 export default function Reports() {
+  return useDesk() ? <DeskReports /> : <PhoneReports />;
+}
+
+function PhoneReports() {
   const router = useRouter();
   const [tab, setTab] = useState('overview');
   const [period, setPeriod] = useState({ range: 'today' });
@@ -260,7 +266,7 @@ export default function Reports() {
   useEffect(load, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Screen header={<AppHeader title="Reports" subtitle={data ? data.period.label : 'Sales, orders, menu and staff'} back />}>
+    <Screen header={<AppHeader title="Reports" subtitle={data ? periodDates(data.period) : 'Sales, orders, menu and staff'} back />}>
       <RangeBar period={period} onChange={setPeriod} />
       <WordTabs options={TABS} value={tab} onChange={setTab} style={{ marginTop: 6 }} />
       <View style={{ gap: 12, paddingTop: 10 }}>

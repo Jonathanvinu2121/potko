@@ -5,17 +5,16 @@ import { useAuth, useCan } from '../../../../src/store/auth';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { METHODS } from '../../../../src/lib/orders';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { Pair, SettingsScreen, useAfterSave } from '../../../../src/components/SettingsScreen';
+import { useDraft } from '../../../../src/components/DeskForm';
 import { Txt, H } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
 import { Group } from '../../../../src/components/Card';
 import { Chip } from '../../../../src/components/Chip';
 import { ListRow } from '../../../../src/components/Rows';
-import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { Check, RadioCard } from '../../../../src/components/Lists';
-import { Notice, Why } from '../../../../src/components/Feedback';
+import { Notice } from '../../../../src/components/Feedback';
 import { IconTile } from '../../../../src/components/Picture';
 import { ReadRow } from '../../../../src/components/Bits';
 import { SwitchRow, FormSection } from '../../../../src/components/Forms';
@@ -35,7 +34,8 @@ export default function PosDevices() {
   const router = useRouter();
   const editable = useCan('settings.manage');
   const settings = useAuth((s) => s.restaurant?.settings) ?? {};
-  const [form, setForm] = useState({
+  const afterSave = useAfterSave();
+  const { form, set, changed, revert, begin } = useDraft({
     kot_printer: settings.devices?.kot_printer ?? '',
     bill_printer: settings.devices?.bill_printer ?? '',
     upi_id: settings.devices?.upi_id ?? '',
@@ -47,7 +47,6 @@ export default function PosDevices() {
     round_off: settings.round_off !== false,
   });
   const [busy, setBusy] = useState(false);
-  const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   const problem = form.methods.length === 0 ? 'Keep at least one payment method' : !inRange(form.rate, 100) ? 'The tax rate is between 0 and 100' : !inRange(form.service, 30) ? 'The service charge is between 0 and 30 percent' : null;
 
   const save = async () => {
@@ -64,7 +63,8 @@ export default function PosDevices() {
         },
       });
       toast('POS and device settings saved', { tone: 'success' });
-      router.back();
+      begin(form);
+      afterSave();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -72,6 +72,7 @@ export default function PosDevices() {
     }
   };
 
+  const page = { title: 'POS & Devices', subtitle: 'Printers, payments, tax and billing' };
   const half = Number(form.rate) / 2;
   const splitText = inRange(form.rate, 100) ? `The bill shows CGST ${half}% and SGST ${half}% instead of one tax line` : 'The bill shows two equal halves instead of one tax line';
   const accountant = <Notice icon="scale-balance" text="Check your tax rate, GSTIN and what is printed on bills with your accountant before real use." />;
@@ -87,7 +88,7 @@ export default function PosDevices() {
 
   if (!editable) {
     return (
-      <Screen narrow header={<AppHeader title="POS & Devices" subtitle="Printers, payments, tax and billing" back />}>
+      <SettingsScreen {...page}>
         <View style={{ gap: 20 }}>
           <Notice icon="lock-outline" text="Only an admin can change these. You can see how the restaurant is set up." />
           <FormSection title="Printers" icon="printer-outline">
@@ -116,25 +117,18 @@ export default function PosDevices() {
           </FormSection>
           {devices}
         </View>
-      </Screen>
+      </SettingsScreen>
     );
   }
 
   return (
-    <Screen
-      narrow
-      header={<AppHeader title="POS & Devices" subtitle="Printers, payments, tax and billing" back />}
-      footer={
-        <View>
-          <Why>{problem}</Why>
-          <Button title="Save Changes" disabled={!!problem} loading={busy} onPress={save} />
-        </View>
-      }
-    >
+    <SettingsScreen {...page} changes={changed.length} onRevert={revert} why={problem} action={{ title: 'Save Changes', disabled: !!problem, loading: busy, onPress: save }}>
       <View style={{ gap: 24 }}>
         <FormSection title="Printers" icon="printer-outline" text="Printing goes through this device’s own print dialog, so any printer set up on the phone or tablet works. The names here tell staff which one to pick.">
-          <TextField label="Kitchen (KOT) printer" icon="printer-outline" value={form.kot_printer} onChangeText={(kot_printer) => set({ kot_printer })} placeholder="e.g. Kitchen thermal printer" autoCapitalize="sentences" maxLength={80} />
-          <TextField label="Bill / receipt printer" icon="printer-outline" value={form.bill_printer} onChangeText={(bill_printer) => set({ bill_printer })} placeholder="e.g. Counter receipt printer" autoCapitalize="sentences" maxLength={80} />
+          <Pair>
+            <TextField label="Kitchen (KOT) printer" icon="printer-outline" value={form.kot_printer} onChangeText={(kot_printer) => set({ kot_printer })} placeholder="e.g. Kitchen thermal printer" autoCapitalize="sentences" maxLength={80} />
+            <TextField label="Bill / receipt printer" icon="printer-outline" value={form.bill_printer} onChangeText={(bill_printer) => set({ bill_printer })} placeholder="e.g. Counter receipt printer" autoCapitalize="sentences" maxLength={80} />
+          </Pair>
         </FormSection>
 
         <FormSection title="Payment methods" icon="cash-multiple" text="The ways a bill can be paid. Staff confirm each payment themselves; a reference number can be noted.">
@@ -166,6 +160,6 @@ export default function PosDevices() {
 
         {devices}
       </View>
-    </Screen>
+    </SettingsScreen>
   );
 }

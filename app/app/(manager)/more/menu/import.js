@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMenuAdmin } from '../../../../src/store/menu';
-import { api } from '../../../../src/lib/api';
-import { pickSpreadsheet, saveServerFile, XLSX_MIME } from '../../../../src/lib/files';
-import { toast } from '../../../../src/store/toast';
-import { money, plural } from '../../../../src/lib/format';
+import { useDesk } from '../../../../src/lib/desk';
+import { INCLUDES, RESULT, ROW_STATUS as STATUS, foundWords, importTotals, rowPrice, useMenuImport } from '../../../../src/lib/useMenuImport';
+import { plural } from '../../../../src/lib/format';
+import { DeskImport } from '../../../../src/screens/desk/Import';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
 import { Txt, H, Small, Title } from '../../../../src/components/Txt';
@@ -21,117 +20,31 @@ import { SelectRow } from '../../../../src/components/AreaPicker';
 import { Success, Notice, Why } from '../../../../src/components/Feedback';
 import { IconTile } from '../../../../src/components/Picture';
 
-// One import for the whole menu, whether it is started from Add Category or from Add Items in a
-// category: the combined file has one row per dish with its category in the same row.
-const WORDS = {
-  title: 'Import Menu',
-  many: 'categories and dishes',
-  includes: [
-    'One row per dish, with its Category ID, Category Name and Category Description',
-    'Item Name and Category Name (required); Item ID is made for you if empty, and updates the dish when the file is imported again',
-    'Base Price, or Portions and Prices as Half:180|Full:280',
-    'Add-ons and Prices as Extra Gravy:30|Extra Paneer:50',
-    'Open Price, Tax Mode (Restaurant, Custom or None), Item Status, Display Order',
-    'Kitchen Terminals as Main Kitchen|Tandoor, and Suggested Item IDs for Go Well With',
-    'Existing categories and kitchens are reused, never duplicated; new ones are created with their dishes',
-  ],
-};
-const STATUS = {
-  new: { label: 'New', tone: 'success' },
-  update: { label: 'Already on menu', tone: 'warning' },
-  error: { label: 'Error', tone: 'error' },
-};
-const RESULT = { created: 'Created', updated: 'Updated', skipped: 'Skipped', failed: 'Not imported' };
-
-// Import the menu (categories and dishes) from a CSV or Excel file:
-// template, choose the file, match the columns if the headings differ, preview every row with
-// its problems, choose "create new only" or "update matching", import, summary.
-// Nothing on the menu is ever overwritten without that choice.
+// Import the menu (categories and dishes) from a CSV or Excel file. What it does, step by step, is in
+// lib/useMenuImport; this draws the steps for a phone, screens/desk/Import for a desktop.
 export default function MenuImport() {
-  const router = useRouter();
   const kind = useLocalSearchParams().kind === 'categories' ? 'categories' : 'items';
-  const words = WORDS;
-  const [step, setStep] = useState('choose'); // choose -> map -> preview -> done
-  const [file, setFile] = useState(null); // { name, data }
-  const [preview, setPreview] = useState(null);
-  const [mapping, setMapping] = useState({});
-  const [mode, setMode] = useState('create');
-  const [filter, setFilter] = useState('all');
-  const [result, setResult] = useState(null);
-  const [busy, setBusy] = useState(null);
+  return useDesk() ? <DeskImport kind={kind} /> : <PhoneImport kind={kind} />;
+}
+
+function PhoneImport({ kind }) {
+  const router = useRouter();
+  const { step, setStep, file, preview, mapping, map, fieldsFor, missing, matched, mode, setMode, filter, setFilter, result, busy, willImport, choose, template, report, commit } = useMenuImport(kind);
   const [picking, setPicking] = useState(null); // the column whose meaning is being chosen
 
-  const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 6000 });
-
-  const check = async (picked, chosen) => {
-    setBusy('check');
-    try {
-      const answer = await api('/menu/import/preview', { method: 'POST', body: { kind, filename: picked.name, data: picked.data, mapping: chosen }, timeout: 60000 });
-      setPreview(answer);
-      if (answer.needs_mapping) {
-        setMapping(Object.fromEntries(answer.columns.map((c) => [c.header, c.field])));
-        setStep('map');
-      } else {
-        setMode(answer.counts.update > 0 && answer.counts.new === 0 ? 'update' : 'create');
-        setFilter(answer.counts.error > 0 ? 'error' : 'all');
-        setStep('preview');
-      }
-    } catch (err) {
-      fail(err);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const choose = async () => {
-    try {
-      const picked = await pickSpreadsheet();
-      if (!picked) return;
-      setFile(picked);
-      await check(picked, null);
-    } catch (err) {
-      fail(err);
-    }
-  };
-
-  const template = (format) => {
-    setBusy(`template-${format}`);
-    saveServerFile(`/menu/import/template?kind=${kind}&format=${format}`, `POTKO_Menu_Import_Template.${format}`, format === 'csv' ? 'text/csv' : XLSX_MIME)
-      .catch(fail)
-      .finally(() => setBusy(null));
-  };
-
-  const commit = async () => {
-    setBusy('import');
-    try {
-      setResult(await api(`/menu/import/${preview.id}/commit`, { method: 'POST', body: { mode }, timeout: 120000 }));
-      useMenuAdmin.getState().load();
-      setStep('done');
-    } catch (err) {
-      fail(err);
-    } finally {
-      setBusy(null);
-    }
-  };
-
   // ---------- Summary ----------
-  // Every number is the server's count of what was saved, never worked out here.
   if (step === 'done' && result) {
     const s = result.summary;
-    const dishes = s.items ?? { created: s.created, updated: s.updated, skipped: s.skipped, failed: s.failed };
-    const notImported = s.rows_failed ?? s.failed;
-    const duplicates = s.duplicates ?? dishes.skipped;
-    const clean = notImported === 0;
+    const { dishes, notImported, duplicates, clean, created, reused, hasReport } = importTotals(result);
     const stat = (value, label, tone, names) => <ListRow key={label} low left={<Tile text={String(value)} tone={value ? tone : 'plain'} />} title={label} sub={names?.length ? names.join(', ') : undefined} style={{ minHeight: 60 }} />;
-    const created = s.categories_created;
-    const reused = s.categories_reused;
     return (
       <Screen
+        key="done" // every step opens at its top
         narrow
-        header={<AppHeader title={words.title} back onBack={() => router.back()} />}
+        header={<AppHeader title="Import Menu" back onBack={() => router.back()} />}
         footer={
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {s.failed + s.skipped + s.warnings > 0 ? <Button title="Error Report" icon="tray-arrow-down" variant="secondary" loading={busy === 'report'} onPress={() => { setBusy('report'); saveServerFile(`/menu/import/${result.id}/errors.csv`, 'potko-import-report.csv', 'text/csv').catch(fail).finally(() => setBusy(null)); }} /> : null}
+            {hasReport ? <Button title="Error Report" icon="tray-arrow-down" variant="secondary" loading={busy === 'report'} onPress={report} /> : null}
             <Button title="Done" onPress={() => router.back()} style={{ flex: 1 }} />
           </View>
         }
@@ -176,21 +89,21 @@ export default function MenuImport() {
 
   // ---------- Match the columns ----------
   if (step === 'map' && preview) {
-    const missing = preview.fields.filter((f) => f.required && !Object.values(mapping).includes(f.key));
     const wordsOf = (f) => `${f.label}${f.required ? ' *' : ''}`;
-    const free = preview.fields.filter((f) => !Object.entries(mapping).some(([header, field]) => field === f.key && header !== picking));
+    const free = picking === null ? [] : fieldsFor(picking);
     const pick = (field) => {
-      setMapping((m) => ({ ...m, [picking]: field }));
+      map(picking, field);
       setPicking(null);
     };
     return (
       <Screen
+        key="map"
         narrow
         header={<AppHeader title="Match the Columns" subtitle={file?.name} crumb="Columns" back onBack={() => setStep('choose')} />}
         footer={
           <View>
             <Why>{missing.length ? `Still needed: ${missing.map((f) => f.label).join(', ')}` : null}</Why>
-            <Button title="Continue" disabled={missing.length > 0} loading={busy === 'check'} onPress={() => check(file, mapping)} />
+            <Button title="Continue" disabled={missing.length > 0} loading={busy === 'check'} onPress={matched} />
           </View>
         }
       >
@@ -225,18 +138,16 @@ export default function MenuImport() {
   if (step === 'preview' && preview) {
     const c = preview.counts;
     const rows = preview.records.filter((r) => filter === 'all' || r.status === filter);
-    const willCreate = c.new;
-    const newCategories = c.new_categories ?? c.categories;
     const errorRows = c.error_rows ?? c.error;
-    const willUpdate = mode === 'update' ? c.update : 0;
     return (
       <Screen
+        key="preview"
         narrow
         header={<AppHeader title="Import Preview" subtitle="Review your data before importing" crumb="Preview" back onBack={() => setStep('choose')} />}
         footer={
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button title="Back" variant="secondary" disabled={!!busy} onPress={() => setStep('choose')} style={{ paddingHorizontal: 24 }} />
-            <Button title={`Import (${willCreate + willUpdate})`} disabled={willCreate + willUpdate === 0} loading={busy === 'import'} onPress={commit} style={{ flex: 1 }} />
+            <Button title={`Import (${willImport})`} disabled={willImport === 0} loading={busy === 'import'} onPress={commit} style={{ flex: 1 }} />
           </View>
         }
       >
@@ -244,7 +155,7 @@ export default function MenuImport() {
           <ListRow
             left={<IconTile icon="file-table-outline" tone="success" />}
             title={preview.filename}
-            sub={`${[newCategories ? plural(newCategories, 'new category', 'new categories') : null, c.items ? plural(c.items, 'dish', 'dishes') : null].filter(Boolean).join(' and ') || 'Nothing new'} found${preview.sheet && preview.sheet !== 'CSV' ? ` on sheet ${preview.sheet}` : ''}${c.rows ? ` · ${plural(c.rows, 'row')} read` : ''}`}
+            sub={`${foundWords(preview)} found${preview.sheet && preview.sheet !== 'CSV' ? ` on sheet ${preview.sheet}` : ''}${c.rows ? ` · ${plural(c.rows, 'row')} read` : ''}`}
             sub2={preview.reused?.length ? `${preview.reused.length === 1 ? 'Existing category reused' : 'Existing categories reused'}: ${preview.reused.join(', ')}` : undefined}
           />
         </Group>
@@ -281,7 +192,7 @@ export default function MenuImport() {
                       : [
                           r.category,
                           r.code,
-                          r.open_price ? 'Open price' : r.portions ? r.portions.map((p) => `${p.label} ${money(p.price)}`).join(', ') : r.price !== undefined && r.price !== null ? money(r.price) : null,
+                          rowPrice(r),
                           r.addons?.length ? plural(r.addons.length, 'add-on') : null,
                           r.kitchens?.length ? r.kitchens.join(' + ') : null,
                           r.active === false ? 'Inactive' : null,
@@ -327,7 +238,7 @@ export default function MenuImport() {
 
   // ---------- Choose a file ----------
   return (
-    <Screen narrow header={<AppHeader title={words.title} subtitle={`Add many ${words.many} at once from a file`} back />} footer={<Button title="Choose File" icon="tray-arrow-up" loading={busy === 'check'} onPress={choose} />}>
+    <Screen narrow header={<AppHeader title="Import Menu" subtitle="Add many categories and dishes at once from a file" back />} footer={<Button title="Choose File" icon="tray-arrow-up" loading={busy === 'check'} onPress={choose} />}>
       <View style={{ gap: 12 }}>
         <Card style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 24 }}>
           <IconTile icon="tray-arrow-up" tone="primary" size={72} />
@@ -355,7 +266,7 @@ export default function MenuImport() {
 
         <Section title="File Format Includes" icon="table-large" style={{ paddingTop: 8 }}>
           <Card style={{ gap: 10 }}>
-            {words.includes.map((line) => (
+            {INCLUDES.map((line) => (
               <View key={line} style={{ flexDirection: 'row', gap: 10 }}>
                 <Icon name="check" size={20} color="success" />
                 <Txt style={{ flex: 1 }}>{line}</Txt>

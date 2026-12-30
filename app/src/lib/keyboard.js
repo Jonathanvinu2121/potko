@@ -122,11 +122,17 @@ export function useWebKeyboardFit() {
 
 // Keeps the field being typed in on screen. Spread the result on the ScrollView that holds the
 // fields: when the keyboard comes up and the list gets shorter, it scrolls the focused field
-// back into view. A field in some other scroll view (a sheet above this page) is left alone.
-export function useKeepInputVisible(margin = 16) {
-  const ref = useRef(null);
+// back into view, and so does going on to the next field while the keyboard stays open. A field in
+// some other scroll view (a sheet above this page) is left alone.
+//   foot   how much of the list's end lies behind something (a page's main buttons)
+//   into   a ref of the owner's, when it scrolls the list too
+export function useKeepInputVisible({ margin = 16, foot = 0, into } = {}) {
+  const own = useRef(null);
+  const ref = into ?? own;
   const offset = useRef(0);
   const height = useRef(0);
+  const covered = useRef(foot);
+  covered.current = foot;
   const keyboardUp = useRef(false);
 
   const reveal = () => {
@@ -145,12 +151,8 @@ export function useKeepInputVisible(margin = 16) {
       inner,
       (x, y, w, h) => {
         const top = offset.current;
-        const bottom = top + height.current;
-        if (y + h + margin > bottom)
-          ref.current?.scrollTo({
-            y: y + h + margin - height.current,
-            animated: true,
-          });
+        const seen = height.current - covered.current;
+        if (y + h + margin > top + seen) ref.current?.scrollTo({ y: y + h + margin - seen, animated: true });
         else if (y - margin < top) ref.current?.scrollTo({ y: Math.max(0, y - margin), animated: true });
       },
       () => {}, // not inside this scroll view
@@ -192,5 +194,7 @@ export function useKeepInputVisible(margin = 16) {
       height.current = e.nativeEvent.layout.height;
       if (keyboardUp.current) setTimeout(reveal, 50);
     },
+    // A field's focus reaches the list that holds it. (A browser scrolls to the next field by itself.)
+    onFocus: web ? undefined : () => { if (keyboardUp.current) setTimeout(reveal, 80); },
   };
 }

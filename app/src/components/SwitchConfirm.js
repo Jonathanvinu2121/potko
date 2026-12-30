@@ -5,6 +5,7 @@ import { ConfirmSheet } from './ConfirmSheet';
 // first, in the same sheet: what switching it off or on means, then Switch Off / Switch On.
 //   const switcher = useSwitchConfirm();
 //   switcher.ask({ name, on, text, apply })   on: the state being switched to; apply(): does it
+//                                             verb: another word for it (Pause, Hide); title: the whole question
 //   {switcher.sheet}                          placed once on the screen
 //   switcher.busy                             true while apply() runs
 export function useSwitchConfirm() {
@@ -24,9 +25,9 @@ export function useSwitchConfirm() {
   const sheet = (
     <ConfirmSheet
       visible={!!asking}
-      title={asking ? `${asking.on ? 'Switch on' : 'Switch off'} ${asking.name}?` : ''}
+      title={asking?.title ?? (asking ? `${asking.verb ?? (asking.on ? 'Switch on' : 'Switch off')} ${asking.name}?` : '')}
       text={asking?.text}
-      confirmLabel={asking?.on ? 'Switch On' : 'Switch Off'}
+      confirmLabel={asking?.verb ?? (asking?.on ? 'Switch On' : 'Switch Off')}
       destructive={asking ? !asking.on : false}
       busy={busy}
       onConfirm={confirm}

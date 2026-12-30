@@ -201,7 +201,7 @@ export function TickRow({ title, sub, checked, onChange, disabled }) {
 //   big    24 with a soft grey edge, as in the filter sheets of the design
 export function Box({ checked, mixed, round, disabled, big }) {
   const t = useTheme();
-  const edge = t.name === 'contrast' ? t.c.ink : big ? t.c.floorDot : t.c.headSoft;
+  const edge = t.name === 'contrast' ? t.c.ink : big ? t.c.floorDot : t.c.quiet;
   const fill = disabled ? t.c.off : t.c.primary;
   const size = big ? 24 : 22;
   if (round && big) {
@@ -230,8 +230,9 @@ export function RadioCard({ title, text, icon, selected, onPress, disabled, chil
   return (
     <View
       style={[
-        { borderRadius: t.radius.card, borderWidth: 2.5, borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent', backgroundColor: surface === 'card' && !selected ? t.c.fill : t.c.card, overflow: 'hidden', opacity: disabled ? 0.5 : 1 },
-        surface === 'card' ? null : t.lift,
+        { borderRadius: t.radius.card, borderWidth: 1, borderColor: 'transparent', backgroundColor: surface === 'card' && !selected ? t.c.fill : t.c.card, overflow: 'hidden', opacity: disabled ? 0.5 : 1 },
+        surface === 'card' ? t.outline : (t.lift ?? t.outline),
+        selected ? (t.picked ?? { borderWidth: 2, borderColor: t.c.primary }) : null,
       ]}
     >
       <Press scale={0.98}
@@ -337,7 +338,7 @@ export function WordTabs({ options, value, onChange, style, edge = 16 }) {
     if (x !== undefined) row.current?.scrollTo({ x: Math.max(0, x - 60), animated: true });
   }, [value]);
   return (
-    <ScrollView
+    <ScrollView keyboardShouldPersistTaps="handled"
       ref={row}
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -381,18 +382,5 @@ export function ChipRow({ children, edge = 16, style }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={[{ flexGrow: 0, marginHorizontal: -edge }, style]} contentContainerStyle={{ paddingHorizontal: edge, gap: 8 }}>
       {children}
     </ScrollView>
-  );
-}
-
-// A green dot and "Online", or grey and "Offline". The word is always there.
-export function Presence({ online }) {
-  const t = useTheme();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
-      <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: online ? t.c.online : t.c.off }} />
-      <Txt size={13} weight={600} color={online ? 'successText' : 'textSecondary'}>
-        {online ? 'Online' : 'Offline'}
-      </Txt>
-    </View>
   );
 }

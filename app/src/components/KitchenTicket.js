@@ -2,7 +2,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useTheme, Surface } from '../theme';
 import { minutesSince } from '../lib/useNow';
 import { plural, orderLabel, elapsed, ago } from '../lib/format';
-import { kotLabel, isWaiting, newItems, acceptedItems, cookingItems, liveItems, progress, servings, kitchenStage, ticketTone, finished, changesOf } from '../lib/kitchen';
+import { kotLabel, newItems, acceptedItems, cookingItems, liveItems, progress, servings, kitchenStage, ticketTone, useKitchenLimits, finished, changesOf, kotNotes } from '../lib/kitchen';
 import { TYPE_LABEL } from '../lib/orders';
 import { Txt } from './Txt';
 import { Glyph } from './Glyph';
@@ -11,10 +11,10 @@ import { Button } from './Button';
 import { SlideButton } from './SlideButton';
 
 // The pill at the right of a ticket: how long it has waited, green, then amber, then red.
-const TONE = { fresh: ['madeTint', 'made'], slow: ['amberTint', 'amberText'], late: ['errorTint', 'errorText'], quiet: ['line', 'textSecondary'] };
+const TONE = { fresh: ['madeTint', 'made'], slow: ['amberTint', 'amberText'], late: ['errorTint', 'errorText'], quiet: ['track', 'textSecondary'] };
 export function KitchenTimer({ since, now }) {
   const minutes = minutesSince(since, now);
-  return <Pill tone={ticketTone(minutes)} text={elapsed(minutes)} said={`Waiting ${elapsed(minutes)}`} />;
+  return <Pill tone={ticketTone(minutes, useKitchenLimits())} text={elapsed(minutes)} said={`Waiting ${elapsed(minutes)}`} />;
 }
 export function Pill({ tone, text, said }) {
   const t = useTheme();
@@ -149,6 +149,27 @@ export function DishRow({ item, right, badge, quiet, fade, plain, rule, pad = 11
         </View>
       </View>
       {right}
+    </View>
+  );
+}
+
+// The waiter's note on everything sent together, above the dishes of a ticket.
+export function KotNotes({ items, style }) {
+  const t = useTheme();
+  const notes = kotNotes(items);
+  if (!notes.length) return null;
+  return (
+    <View style={[{ gap: 6 }, style]}>
+      {notes.map((note) => (
+        <View key={note} accessible accessibilityLabel={`Waiter note for the order: ${note}`} style={[{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: t.c.warningTint }, t.outline]}>
+          <View style={{ height: t.text(13).lineHeight, justifyContent: 'center' }}>
+            <Glyph name="note" size={14} color="warningText" stroke={2.2} />
+          </View>
+          <Txt size={13} weight={600} color="warningText" style={{ flex: 1 }}>
+            {note}
+          </Txt>
+        </View>
+      ))}
     </View>
   );
 }
@@ -305,6 +326,7 @@ export function KitchenTicket({ order, now, busy, online, held, onOpen, onAccept
           {green ? <Pill tone="fresh" text={elapsed(minutesSince(order.created_at, now))} said={`Took ${elapsed(minutesSince(order.created_at, now))}`} /> : stage === 'done' ? end ? <Pill tone="quiet" text={ago(end.at, now)} /> : null : <KitchenTimer since={order.created_at} now={now} />}
         </Pressable>
 
+        {plain ? null : <KotNotes items={live} style={{ marginTop: 10 }} />}
         {bar ? <MarkAll count={cooking.length} all={allMade} working={busy === `${order.id}:all`} disabled={blocked} onPress={() => (allMade ? cooking.forEach((i) => onItemUndo(i)) : onAllReady?.())} /> : null}
 
         <View style={{ marginTop: bar ? 0 : 10 }}>

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 import { useTheme, useSurface, fonts } from '../theme';
 import { Txt, Small } from './Txt';
 import { Icon } from './Icon';
+import { PlainFields } from '../lib/desk';
 
 // A labelled input. `secure` hides the text and adds a show/hide eye.
 //   icon      a quiet icon at the left
@@ -13,8 +14,9 @@ import { Icon } from './Icon';
 //   right     something inside the field at the right
 //   plain  the quieter field of the staff form (board M12): 48 high with a fine grey edge, its label
 //          small and grey, the text 15
-export function TextField({ label, required, optional, secure, error, hint, icon, prefix, right, style, large, plain, ...inputProps }) {
+export function TextField({ label, required, optional, secure, error, hint, icon, prefix, right, style, large, plain: fine, ...inputProps }) {
   const t = useTheme();
+  const plain = useContext(PlainFields) || fine;
   const surface = useSurface();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
@@ -66,7 +68,7 @@ export function TextField({ label, required, optional, secure, error, hint, icon
           autoCapitalize="none"
           autoCorrect={false}
           {...inputProps}
-          accessibilityLabel={label ?? inputProps.placeholder}
+          accessibilityLabel={label ?? inputProps.accessibilityLabel ?? inputProps.placeholder}
           accessibilityHint={typeof error === 'string' ? error : hint ?? inputProps.accessibilityHint}
           secureTextEntry={secure && hidden}
           onFocus={(e) => {
@@ -80,7 +82,8 @@ export function TextField({ label, required, optional, secure, error, hint, icon
           style={{
             flex: 1,
             minWidth: 0,
-            minHeight: plain ? 48 - 2 * edge : t.d.control - 5,
+            // It fills its box: a tap anywhere in it types there, and the whole box is kept above the keyboard.
+            minHeight: (inputProps.multiline ? 92 : plain ? 48 : t.d.control) - 2 * (plain ? edge : 2.5),
             paddingHorizontal: 0,
             paddingVertical: 0,
             // A box of several lines starts its text at the top, with the same inset as a one-line box.

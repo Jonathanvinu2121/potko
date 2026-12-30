@@ -19,7 +19,7 @@ import { SlideButton } from '../../../src/components/SlideButton';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { ListState, Notice, Why } from '../../../src/components/Feedback';
 import { DenySheet } from '../../../src/components/DenySheet';
-import { TicketLines, KitchenTimer } from '../../../src/components/KitchenTicket';
+import { KotNotes, TicketLines, KitchenTimer } from '../../../src/components/KitchenTicket';
 
 const PREP_TIMES = [10, 15, 20, 30];
 
@@ -29,7 +29,7 @@ const PILL = {
   accepted: { bg: 'primaryTint', fg: 'link', glyph: 'check' },
   preparing: { bg: 'amberTint', fg: 'amberText', glyph: 'pot' },
   done: { bg: 'madeTint', fg: 'made', glyph: 'check-double' },
-  none: { bg: 'line', fg: 'textSecondary', glyph: 'close' },
+  none: { bg: 'track', fg: 'textSecondary', glyph: 'close' },
 };
 function StagePill({ look, text }) {
   const t = useTheme();
@@ -197,6 +197,7 @@ export default function KitchenOrder() {
 
         <View style={{ gap: 8 }}>
           <Heading title="Items" right={plural(count, 'item')} />
+          <KotNotes items={liveItems(order)} />
           <View style={[{ paddingHorizontal: 16, borderRadius: 20, backgroundColor: t.c.card }, t.edge, t.name === 'light' ? { boxShadow: '0px 4px 12px rgba(24, 24, 27, 0.04)' } : null, t.outline]}>
             <TicketLines items={order.items} busy={busy} blocked={blocked} begun={begun} accepted={accepted.length > 0} onItemReady={(item) => actions.itemReady(order, item)} onItemUndo={(item) => actions.itemUndo(order, item)}>
               {(item) =>

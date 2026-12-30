@@ -7,9 +7,11 @@ import { useLive } from '../../../../src/store/live';
 import { mayChange } from '../../../../src/store/staff';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
-import { clock, dayTime, money, plural, staffId, tableName } from '../../../../src/lib/format';
+import { clock, dayTime, staffId } from '../../../../src/lib/format';
 import { ROLE_LABEL } from '../../../../src/lib/roles';
-import { accountEvent } from '../../../../src/lib/audit';
+import { activityDays, lastMonth, PAYMENT } from '../../../../src/lib/staffActivity';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskPerson } from '../../../../src/screens/desk/Person';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
 import { Txt } from '../../../../src/components/Txt';
@@ -21,60 +23,6 @@ import { Person } from '../../../../src/components/Picture';
 import { ResetPasswordSheet, LoginCodeSheet } from '../../../../src/components/StaffSheets';
 
 const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
-
-// The last 30 days, in the phone's own time.
-function lastMonth() {
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-  from.setDate(from.getDate() - 29);
-  return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(new Date().toISOString())}`;
-}
-
-const PAYMENT = { take: 'Can take payment', close: 'Close table only', none: 'No access' };
-
-// What a request they made says in their activity (board M11d): Asked 10% discount · Table 10.
-function requestTitle(r) {
-  const p = r.payload || {};
-  const qty = p.qty ?? r.item_qty ?? 1;
-  const place = r.table_label ? tableName(r.table_label) : `Order #${r.order_number}`;
-  const what =
-    r.type === 'discount'
-      ? p.value == null && p.pct == null
-        ? 'Asked a discount'
-        : `Asked ${p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} discount`
-      : r.type === 'refund'
-        ? `Asked a refund${p.amount != null ? ` of ${money(p.amount)}` : ''}`
-        : `Asked to ${r.type === 'void' ? 'void' : 'cancel'} ${plural(qty, 'item')}`;
-  return `${what} · ${place}`;
-}
-const REQUEST_LOOK = {
-  discount: { glyph: 'tag', tone: 'primaryTint', color: 'primary' },
-  cancel: { glyph: 'close', tone: 'errorTint', color: 'errorText' },
-  void: { glyph: 'receipt-x', tone: 'voidTint', color: 'voidInk' },
-  refund: { glyph: 'cash', tone: 'errorTint', color: 'errorText' },
-};
-// The square beside an account event: a sign-in plain, a change grey, a lock-out red.
-function accountLook(entry) {
-  const n = entry.new || {};
-  if (entry.action === 'session.login') return { glyph: 'sign-in', tone: 'fill', color: 'text' };
-  if (/logout|revoke/.test(entry.action)) return { glyph: 'sign-out', tone: 'track', color: 'textSecondary' };
-  if (/failed|delete/.test(entry.action) || n.active === false) return { glyph: 'user-off', tone: 'errorTint', color: 'errorText' };
-  if (n.active === true) return { glyph: 'user', tone: 'successTint', color: 'successText' };
-  if (n.password) return { glyph: 'lock', tone: 'track', color: 'textSecondary' };
-  if (n.payment_access || n.can_collect_payment !== undefined) return { glyph: 'money', tone: 'track', color: 'textSecondary' };
-  if (n.access) return { glyph: 'layers', tone: 'track', color: 'textSecondary' };
-  if (n.terminals) return { glyph: 'kitchen', tone: 'track', color: 'textSecondary' };
-  if (n.permissions) return { glyph: 'shield', tone: 'track', color: 'textSecondary' };
-  return { glyph: 'user', tone: 'track', color: 'textSecondary' };
-}
-// Today, Yesterday, 2 Dec
-function dayOf(iso) {
-  const d = new Date(iso);
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const days = Math.floor((start.getTime() - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
-  return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-}
 
 // One fact about the person (Overview): a drawing, what it is, and its value on the right.
 function Fact({ glyph, label, value }) {
@@ -138,7 +86,12 @@ function Access({ glyph, title, sub, onPress }) {
 
 // More > Staff > one person (boards M11b, M11c, M11d): who they are, what they may use, and what
 // they and others have done with the account.
-export default function StaffProfile() {
+export default function StaffPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <DeskPerson key={id} id={id} /> : <StaffProfile key={id} />;
+}
+
+function StaffProfile() {
   const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
@@ -220,24 +173,7 @@ export default function StaffProfile() {
       })
       .catch(fail);
 
-  // Activity: what happened to the account and what they asked for, newest first, a day at a time.
-  const byOther = (entry) => (entry.user_id && entry.user_id !== person.id ? (entry.by_name === ROLE_LABEL[entry.by_role] ? entry.by_name : entry.by_name || ROLE_LABEL[entry.by_role] || 'staff') : null);
-  const events = [
-    ...data.activity.map((entry) => {
-      const n = entry.new || {};
-      const device = entry.action === 'session.login' && n.device && !/unknown/i.test(n.device) ? n.device : null;
-      const base = entry.action === 'user.edit' && n.payment_access ? `Payment set to ${PAYMENT[n.payment_access] ?? n.payment_access}` : accountEvent(entry).title;
-      const by = byOther(entry);
-      return { key: `a${entry.id}`, at: entry.at, title: `${base}${device ? ` on ${device}` : ''}${by ? ` · by ${by}` : ''}`, look: accountLook(entry) };
-    }),
-    ...(data.requests ?? []).map((r) => ({ key: `r${r.id}`, at: r.created_at, title: requestTitle(r), look: REQUEST_LOOK[r.type] ?? REQUEST_LOOK.discount })),
-  ].sort((a, b) => new Date(b.at) - new Date(a.at));
-  const days = [];
-  for (const e of events) {
-    const day = dayOf(e.at);
-    if (days.length && days[days.length - 1].day === day) days[days.length - 1].list.push(e);
-    else days.push({ day, list: [e] });
-  }
+  const days = activityDays(data);
 
   return (
     <Screen narrow header={<AppHeader title="Staff profile" crumb={person.name} back />}>
@@ -245,7 +181,7 @@ export default function StaffProfile() {
         <Person name={person.name} imageId={person.image_id} role={person.active ? person.role : null} size={64} online={person.active && online} on="background" />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', columnGap: 8, flexWrap: 'wrap' }}>
-            <Txt size={20} weight={600} accessibilityRole="header" accessibilityLabel={`${person.name}, ${person.active ? (online ? 'online' : 'offline') : 'access off'}`}>
+            <Txt size={20} weight={600} accessibilityRole="header" accessibilityLabel={`${person.name}, ${person.active ? (online ? 'online' : 'offline') : 'access off'}`} style={{ flexShrink: 1, minWidth: 0 }}>
               {person.name}
             </Txt>
             {person.active ? null : (

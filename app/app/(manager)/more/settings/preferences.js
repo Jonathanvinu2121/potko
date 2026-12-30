@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useAuth, useCan } from '../../../../src/store/auth';
 import { useSettings } from '../../../../src/store/settings';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { SettingsScreen, useAfterSave } from '../../../../src/components/SettingsScreen';
+import { useDraft } from '../../../../src/components/DeskForm';
+import { useDesk } from '../../../../src/lib/desk';
 import { Txt, H, Small } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
 import { Card, Group } from '../../../../src/components/Card';
@@ -14,7 +14,7 @@ import { Chip } from '../../../../src/components/Chip';
 import { ListRow } from '../../../../src/components/Rows';
 import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
-import { Notice, Why } from '../../../../src/components/Feedback';
+import { Notice } from '../../../../src/components/Feedback';
 import { ReadRow } from '../../../../src/components/Bits';
 import { Choices, SwitchRow, FormSection } from '../../../../src/components/Forms';
 
@@ -36,12 +36,13 @@ const asTime = (text) => {
 // runs: service hours, when the business day starts, and when a slow kitchen raises an alert.
 // Someone who may only look sees the restaurant's part as plain rows.
 export default function SystemPreferences() {
-  const router = useRouter();
+  const desk = useDesk();
+  const afterSave = useAfterSave();
   const user = useAuth((s) => s.user);
   const settings = useAuth((s) => s.restaurant?.settings) ?? {};
   const editable = useCan('settings.manage');
   const sound = useSettings((s) => s.sound);
-  const [form, setForm] = useState({
+  const { form, set, changed, revert, begin } = useDraft({
     services: (settings.services ?? []).map((s) => ({ ...s })),
     day_start: settings.day_start ?? '05:00',
     timezone: settings.timezone ?? 'Asia/Kolkata',
@@ -49,7 +50,6 @@ export default function SystemPreferences() {
     otp_roles: settings.otp_roles ?? [],
   });
   const [busy, setBusy] = useState(false);
-  const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   const setService = (index, changes) => set({ services: form.services.map((s, i) => (i === index ? { ...s, ...changes } : s)) });
 
   const setSound = async (value) => {
@@ -72,7 +72,8 @@ export default function SystemPreferences() {
         body: { services: form.services, day_start: form.day_start, timezone: form.timezone.trim(), kitchen_delay_minutes: form.delay, otp_roles: form.otp_roles },
       });
       toast('Preferences saved', { tone: 'success' });
-      router.back();
+      begin(form);
+      afterSave();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -87,12 +88,12 @@ export default function SystemPreferences() {
       </Group>
     </FormSection>
   );
-  const elsewhere = <Small style={{ paddingHorizontal: 8 }}>Tables, Menu, Staff and Reports have their own sections under More.</Small>;
-  const header = <AppHeader title="System Preferences" subtitle="Sound and how the restaurant runs" back />;
+  const elsewhere = desk ? null : <Small style={{ paddingHorizontal: 8 }}>Tables, Menu, Staff and Reports have their own sections under More.</Small>;
+  const page = { title: 'System Preferences', subtitle: 'Sound and how the restaurant runs' };
 
   if (!editable) {
     return (
-      <Screen narrow header={header}>
+      <SettingsScreen {...page}>
         <View style={{ gap: 20 }}>
           {device}
           <Notice icon="lock-outline" text="Only an admin can change the restaurant’s preferences below." />
@@ -121,21 +122,12 @@ export default function SystemPreferences() {
           </FormSection>
           {elsewhere}
         </View>
-      </Screen>
+      </SettingsScreen>
     );
   }
 
   return (
-    <Screen
-      narrow
-      header={header}
-      footer={
-        <View>
-          <Why>{problem}</Why>
-          <Button title="Save Changes" disabled={!!problem} loading={busy} onPress={save} />
-        </View>
-      }
-    >
+    <SettingsScreen {...page} changes={changed.length} onRevert={revert} why={problem} action={{ title: 'Save Changes', disabled: !!problem, loading: busy, onPress: save }}>
       <View style={{ gap: 24 }}>
         {device}
 
@@ -177,6 +169,6 @@ export default function SystemPreferences() {
         </FormSection>
         {elsewhere}
       </View>
-    </Screen>
+    </SettingsScreen>
   );
 }

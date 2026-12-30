@@ -21,6 +21,9 @@ import { ListState, Notice } from '../../../src/components/Feedback';
 import { IconTile as Badge } from '../../../src/components/Picture';
 import { ArrowDot, IconTile, PageSwitch, Segments } from '../../../src/components/Kit';
 import { PinSheet } from '../../../src/components/PinSheet';
+import { useDesk } from '../../../src/lib/desk';
+import { DeskPayments } from '../../../src/screens/desk/Payments';
+import { Approvals } from '../../../src/screens/desk/Approvals';
 import { ReasonSheet } from '../../../src/components/ReasonSheet';
 import { NO_FILTER, TableFilterSheet, filterCount } from '../../../src/components/TableFilters';
 
@@ -81,7 +84,15 @@ const placeOf = (a) => (a.table_label ? tableName(a.table_label) : orderLabel({ 
 //   Bills      every bill waiting to be paid; open one to take the payment.
 //   Approvals  requests only a manager may grant: discount, cancellation, void, refund. Each can be
 //              declined or approved (with the manager PIN) on its card, or opened in full.
-export default function Payments() {
+//   first  the tab it opens on: 'approvals' when it is opened from Approvals
+export default function PaymentsPage({ first }) {
+  const desk = useDesk();
+  const collects = useCan('payments.collect');
+  if (!desk) return <Payments first={first} />;
+  return collects ? <DeskPayments /> : <Approvals />;
+}
+
+function Payments({ first }) {
   const t = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -95,7 +106,7 @@ export default function Payments() {
   const pending = useLive((s) => s.approvals);
   const synced = useLive((s) => s.synced);
   const now = useNow();
-  const [tab, setTab] = useState(params.tab === 'approvals' || !collects ? 'approvals' : 'payments');
+  const [tab, setTab] = useState(first === 'approvals' || params.tab === 'approvals' || !collects ? 'approvals' : 'payments');
   const [type, setType] = useState('all');
   const [kind, setKind] = useState('all');
   const [query, setQuery] = useState('');
@@ -169,6 +180,7 @@ export default function Payments() {
     const due = amountDue(order);
     const label = orderLabel(order);
     const wait = waited(minutesSince(order.bill_requested_at ?? order.created_at, now));
+    const away = order.type !== 'dine_in'; // a customer's name is long: it has its line to itself
     return (
       <Pressable
         key={order.id}
@@ -184,18 +196,20 @@ export default function Payments() {
               <Txt size={16} weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
                 {label}
               </Txt>
-              <Txt size={13} weight={600} color="textSecondary" tabular>
-                Bill #{order.number}
-              </Txt>
+              {away ? null : (
+                <Txt size={13} weight={600} color="textSecondary" tabular>
+                  Bill #{order.number}
+                </Txt>
+              )}
             </View>
             <Txt size={13} weight={500} color="textSecondary" numberOfLines={1}>
-              {[plural(itemCount(order), 'item'), order.waiter_name].filter(Boolean).join(' · ')}
+              {[away ? `Bill #${order.number}` : null, plural(itemCount(order), 'item'), order.waiter_name].filter(Boolean).join(' · ')}
             </Txt>
           </View>
           <Clock text={wait} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Pill text={money(due)} size={14} bg="line" ink="text" />
+          <Pill text={money(due)} size={14} bg="track" ink="text" />
           <Pill text={state.label} bg="primaryTint" ink={state.ink} />
           <View style={{ flex: 1 }} />
           <ArrowDot size={32} />
@@ -238,7 +252,7 @@ export default function Payments() {
             <Clock text={waited(minutesSince(a.created_at, now))} />
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: t.c.background }}>
-            <Txt size={15} weight={600} color={look.ink} numberOfLines={1} style={{ flex: 1 }}>
+            <Txt size={15} weight={600} color={look.ink} numberOfLines={3} style={{ flex: 1, minWidth: 0 }}>
               {what}
             </Txt>
             <Txt size={14} weight={600} tabular>
@@ -393,7 +407,7 @@ export default function Payments() {
 function Clock({ text }) {
   const t = useTheme();
   return (
-    <View style={{ height: 28, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 14, backgroundColor: t.c.line }}>
+    <View style={{ height: 28, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, borderRadius: 14, backgroundColor: t.c.track }}>
       <Glyph name="clock" size={14} color="textMid" />
       <Txt size={12} weight={600} color="textMid" tabular allowFontScaling={false}>
         {text}

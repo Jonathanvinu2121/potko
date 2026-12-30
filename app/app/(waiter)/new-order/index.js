@@ -8,12 +8,18 @@ import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
 import { Glyph } from '../../../src/components/Glyph';
 import { ArrowDot, IconTile, Rule } from '../../../src/components/Kit';
+import { useTablet } from '../../../src/lib/tablet';
+import { TabStart } from '../../../src/screens/tab/Start';
 
 const TYPE_GLYPH = { delivery: ['scooter', 'rose', 'roseTint'], takeaway: ['bag-heart', 'amber', 'warningTint'] };
 
+export default function OrderType() {
+  return useTablet() ? <TabStart /> : <PhoneStart />;
+}
+
 // How will they order? A peach card for a table, two white cards for orders that leave the house,
 // and the order that was started and not sent yet.
-export default function OrderType() {
+function PhoneStart() {
   const t = useTheme();
   const router = useRouter();
   const draft = useDraft();

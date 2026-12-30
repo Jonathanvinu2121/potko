@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { WORD } from './Rows';
 import { Group } from './Card';
 import { TableArt, TablePiece, TablePieces, CutLine } from './TableGraphic';
+import { isStill } from '../theme/motion';
 
 // What stands under a table: "3 min · ₹483" for one with an order, "2 guests" while it is only
 // seated, "4 seats" for a free one.
@@ -53,11 +54,11 @@ function Caption({ table, taken, now, showAmount, seats, center = true }) {
   );
 }
 
-// Shakes once when shakeKey changes (a tap on a table someone else has).
+// Shakes once when shakeKey changes (a tap on a table someone else has); not with less motion.
 function Shake({ shakeKey, style, children }) {
   const at = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!shakeKey) return;
+    if (!shakeKey || isStill()) return;
     const step = (toValue) => Animated.timing(at, { toValue, duration: 50, useNativeDriver: Platform.OS !== 'web' });
     Animated.sequence([step(6), step(-6), step(4), step(-4), step(0)]).start();
   }, [shakeKey, at]);

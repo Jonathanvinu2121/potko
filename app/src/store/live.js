@@ -1,12 +1,14 @@
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { api } from '../lib/api';
 import * as ws from '../lib/ws';
+import { useWhileShown } from '../lib/shown';
 
 // The live picture of the restaurant: floors, dining areas, tables, kitchen terminals, orders in progress
 // and pending approvals. The server is the source of truth. This store only ever shows what the
 // server last said: a full copy from GET /sync on every connect and reconnect, then small updates
 // as events arrive.
-export const useLive = create((set) => ({
+const live = create((set) => ({
   floors: [],
   areas: [],
   tables: [],
@@ -50,6 +52,12 @@ export const useLive = create((set) => ({
   },
 }));
 
+// useLive((s) => s.orders) in a page or a component. A page that is not in front rests (lib/shown.js).
+const everything = (s) => s;
+export const useLive = Object.assign(function useLive(pick = everything) {
+  return useSyncExternalStore(useWhileShown(live.subscribe), () => pick(live.getState()));
+}, live);
+
 // Replaces the row with the same id, or adds it if it is new.
 const upsert = (list, row) => (list.some((x) => x.id === row.id) ? list.map((x) => (x.id === row.id ? row : x)) : [...list, row]);
 
@@ -87,7 +95,3 @@ ws.on('ready.count', ({ count }) => useLive.setState({ readyCount: count }));
 ws.on('approval.requested', (approval) => useLive.setState((s) => ({ approvals: upsert(s.approvals, approval) })));
 ws.on('approval.decided', (approval) => useLive.setState((s) => ({ approvals: s.approvals.filter((a) => a.id !== approval.id) })));
 ws.on('staff.presence', ({ userId, online }) => useLive.setState((s) => ({ online: { ...s.online, [userId]: online } })));
-
-export const areaTables = (tables, areaId) => tables.filter((t) => t.area_id === areaId);
-// The tables a service screen shows: switched on, and not the parent of a split (its parts are shown instead).
-export const serviceTables = (tables) => tables.filter((t) => t.active && t.status !== 'split');

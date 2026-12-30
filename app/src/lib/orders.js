@@ -107,15 +107,6 @@ export const FLOOR_LEGEND = [
   { key: 'bill', label: 'Bill requested', dot: 'ink' },
 ];
 
-// The filters above the floor and the list. A table or order belongs to exactly one.
-export const FLOOR_FILTERS = [
-  { key: 'free', label: 'Available', statuses: ['free'] },
-  { key: 'occupied', label: 'Occupied', statuses: ['occupied', 'order_placed', 'all_delivered', 'paid'] },
-  { key: 'preparing', label: 'Preparing', statuses: ['preparing'] },
-  { key: 'ready', label: 'Ready to serve', statuses: ['ready'] },
-  { key: 'bill', label: 'Bill requested', statuses: ['needs_payment'] },
-];
-
 export const TYPE_LABEL = { dine_in: 'Dine-in', delivery: 'Delivery', takeaway: 'Takeaway' };
 export const TYPE_ICON = { dine_in: 'silverware-fork-knife', delivery: 'moped-outline', takeaway: 'car-outline' };
 
@@ -134,17 +125,6 @@ export const itemsWith = (order, ...statuses) => order.items.filter((i) => statu
 export const readyItems = (order) => itemsWith(order, 'ready');
 export const unavailableItems = (order) => itemsWith(order, 'unavailable');
 
-// The colour of the square at the left of an order in a list: what is happening to it, in the same
-// colours as a table.
-export const orderTile = (order) => {
-  if (!isOpen(order)) return order.status === 'paid' ? 'soft' : 'plain';
-  if (unavailableItems(order).length) return 'error';
-  if (readyItems(order).length) return 'success';
-  if (itemsWith(order, 'preparing').length) return 'warning';
-  if (itemsWith(order, 'sent', 'accepted').length) return 'primary';
-  return order.bill_requested_at || order.paid_total > 0 ? 'ink' : 'primary';
-};
-
 // Dishes that count on the bill and on "5 items": everything not dead.
 export const liveItems = (order) => order.items.filter((i) => !DEAD.includes(i.status));
 export const itemCount = (order) => liveItems(order).reduce((n, i) => n + i.qty, 0);
@@ -161,10 +141,6 @@ export const refundedTotal = (order) => goodPayments(order).filter((p) => p.kind
 export const cancelRequested = (order, itemId) =>
   order.pending_approvals.some((a) => (a.type === 'cancel' || a.type === 'void') && a.order_item_id === itemId);
 export const pendingDiscount = (order) => order.pending_approvals.find((a) => a.type === 'discount') ?? null;
-
-// The discount on a bill in words: "20%" or "₹100".
-export const discountText = (order) =>
-  order.discount_amount > 0 ? (order.discount_type === 'amount' ? 'fixed' : `${order.discount_value}%`) : null;
 
 export const APPROVAL_TYPES = {
   discount: { label: 'Discount', title: 'Discount Approval', icon: 'tag-outline', tone: 'primary' },

@@ -1,12 +1,25 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useDoor, useWhileShown } from './shown';
 
-// The current time, refreshed every `everyMs`, so timers on screen keep moving.
+// The current time, refreshed every `everyMs`, so timers on screen keep moving. It rests while the page
+// is not in front, and is right again when the page comes back.
 export function useNow(everyMs = 30000) {
-  const [now, setNow] = useState(Date.now());
+  const door = useDoor();
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
+    let told = Date.now();
+    const tell = () => {
+      if (!door.isOpen()) return;
+      told = Date.now();
+      setNow(told);
+    };
+    const timer = setInterval(tell, everyMs);
+    const forget = door.onOpen(() => Date.now() - told >= everyMs && tell());
+    return () => {
+      clearInterval(timer);
+      forget();
+    };
+  }, [door, everyMs]);
   return now;
 }
 
@@ -35,4 +48,4 @@ const listen = (fn) => {
     }
   };
 };
-export const useSecond = () => useSyncExternalStore(listen, () => second);
+export const useSecond = () => useSyncExternalStore(useWhileShown(listen), () => second);

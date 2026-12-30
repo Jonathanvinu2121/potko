@@ -3,13 +3,16 @@ import { Pressable, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { useTheme } from '../../../src/theme';
 import { useMenu } from '../../../src/store/menu';
-import { useDraft, lineTotal, totals } from '../../../src/store/draft';
-import { useLive } from '../../../src/store/live';
-import { useConnection, send } from '../../../src/lib/ws';
+import { useDraft, lineTotal, takeOff, totals } from '../../../src/store/draft';
 import { toast } from '../../../src/store/toast';
 import { money, orderLabel, plural } from '../../../src/lib/format';
 import { TYPE_LABEL } from '../../../src/lib/orders';
+import { usePlaceNames } from '../../../src/lib/places';
 import { usePrices } from '../../../src/lib/prices';
+import { useSendOrder } from '../../../src/lib/useSendOrder';
+import { useHeldTable } from '../../../src/lib/useHeldTable';
+import { useTablet } from '../../../src/lib/tablet';
+import { TabReview } from '../../../src/screens/tab/Review';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
@@ -25,92 +28,29 @@ const SHOWN = 3; // choices shown on a dish before "+N more"
 
 // The order before it is sent: check the dishes, change or remove them, then Send to Kitchen.
 export default function Preview() {
+  return useTablet() ? <TabReview /> : <PhoneReview />;
+}
+
+function PhoneReview() {
   const t = useTheme();
   const prices = usePrices();
   const router = useRouter();
   const draft = useDraft();
   const menuItems = useMenu((s) => s.items);
-  const online = useConnection((s) => s.status) === 'online';
+  const { online, sending, sent, locked, sendOrder } = useSendOrder(); // sent: the saved order, once the kitchen has it
   const [editing, setEditing] = useState(null); // the line open in the item sheet
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(null); // the saved order, once the kitchen has it
   const [opened, setOpened] = useState([]); // dishes showing all their choices
 
   // Where the table is: Table 5 · Ground Floor.
-  const liveTable = useLive((s) => s.tables.find((x) => x.id === draft.table?.id));
-  const area = useLive((s) => s.areas.find((a) => a.id === liveTable?.area_id));
-  const floor = useLive((s) => s.floors.find((f) => f.id === area?.floor_id));
+  const liveTable = useHeldTable();
+  const place = usePlaceNames()(liveTable?.area_id);
 
   if (!draft.type && !sent) return <Redirect href="/new-order" />;
 
   const { count, subtotal } = totals(draft.lines);
   const label = sent ? orderLabel(sent) : orderLabel(draft);
-  const locked = !!sent || sending; // nothing can be changed while sending or once sent
   const adding = !!draft.addTo;
-  const where = [label, draft.type === 'dine_in' ? floor?.name ?? area?.name : null].filter(Boolean).join(' · ');
-
-  const remove = (line) => {
-    const removed = draft.removeLine(line.key);
-    if (!removed) return;
-    toast(`${line.name} removed`, {
-      icon: 'trash-can-outline',
-      duration: 4000,
-      action: { label: 'Undo', onPress: () => useDraft.getState().restoreLine(removed) },
-    });
-  };
-
-  const sendToKitchen = async () => {
-    setSending(true);
-    try {
-      const adding = draft.addTo;
-      const order = await send(
-        adding ? 'order.addItems' : 'order.create',
-        {
-          orderId: adding?.orderId,
-          replacesItemId: adding?.replacesItemId ?? undefined,
-          type: draft.type,
-          tableId: draft.table?.id,
-          customerName: draft.customerName,
-          customerPhone: draft.customerPhone,
-          deliveryAddress: draft.deliveryAddress,
-          carNumber: draft.carNumber,
-          guests: draft.type === 'dine_in' ? draft.guests ?? undefined : undefined,
-          items: draft.lines.map((l) => ({
-            menuItemId: l.itemId,
-            price: l.openPrice ?? undefined,
-            size: l.size,
-            qty: l.qty,
-            customisations: l.customisations,
-            addons: (l.addons || []).map(({ group, name }) => ({ group, name })),
-            note: l.note,
-            allergyNote: l.allergyNote,
-          })),
-        },
-        draft.clientId // the same id on a retry, so the kitchen never gets the order twice
-      );
-      // Only now, with the server's answer in hand, is success shown.
-      // The green bar says so here; the same news follows the waiter to the New Order page as a
-      // toast, shown only after the move so the two never sit on screen together.
-      setSent(order);
-      setTimeout(() => {
-        useDraft.getState().clear();
-        router.dismissAll(); // back to the New Order page, ready for the next order
-        toast(`Sent to kitchen · Order #${order.number} · ${orderLabel(order)}`, { tone: 'success' });
-      }, 1500);
-    } catch (err) {
-      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 4000 });
-      if (err.code === 'item_unavailable' || err.code === 'unknown_item') useMenu.getState().load();
-      // The table lock ran out (5 minutes idle) or someone else has it now: choose the table again.
-      if (err.code === 'table_not_yours') router.dismissTo('/new-order/tables');
-      // The order was paid or closed meanwhile: there is nothing left to add to.
-      if (err.code === 'no_order') {
-        useDraft.getState().clear();
-        router.dismissAll();
-      }
-    } finally {
-      setSending(false);
-    }
-  };
+  const where = [label, draft.type === 'dine_in' ? place : null].filter(Boolean).join(' · ');
 
   // The trail: how the order started, who it is for, Review. Adding to an order leads back to it.
   const crumbs = adding
@@ -237,7 +177,7 @@ export default function Preview() {
         </View>
         {locked ? null : (
           <Pressable
-            onPress={() => remove(line)}
+            onPress={() => takeOff(line)}
             hitSlop={11}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${line.name}`}
@@ -290,7 +230,7 @@ export default function Preview() {
               </View>
             ) : null}
             {!online ? <Why>Not connected. You can send as soon as the connection is back.</Why> : null}
-            <Button title="Send to Kitchen" amount={prices.show && count > 0 ? money(subtotal) : undefined} icon="send" iconSize={20} loading={sending} disabled={!online || count === 0} onPress={sendToKitchen} />
+            <Button title="Send to Kitchen" amount={prices.show && count > 0 ? money(subtotal) : undefined} icon="send" iconSize={20} loading={sending} disabled={!online || count === 0} onPress={sendOrder} />
           </View>
         )
       }

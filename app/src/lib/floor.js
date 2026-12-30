@@ -23,8 +23,3 @@ export const TABLE_SHAPES = [
   { value: 'rectangle', label: 'Rectangle', icon: 'rectangle-outline' },
   { value: 'booth', label: 'Booth', icon: 'sofa-single-outline' },
 ];
-export const TABLE_SIZES = [
-  { value: 'small', label: 'Small' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'large', label: 'Large' },
-];

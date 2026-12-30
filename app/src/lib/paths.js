@@ -19,6 +19,9 @@ export const TABLES_PATHS = {
   list: '/new-order/tables',
 };
 
+// A waiter's tablet keeps bills under a tab of their own.
+export const TABLET_BILL = (orderId) => `/bills/${orderId}`;
+
 export const WAITER_PATHS = {
   order: (id) => `/given-orders/${id}`,
   split: (tableId) => `/given-orders/split/${tableId}`,

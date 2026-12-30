@@ -17,10 +17,11 @@ export const useMyTerminals = () => useAuth((s) => s.user?.terminals) ?? NONE;
 export const lineTerminals = (item) => (item.terminal_ids?.length ? item.terminal_ids : [item.terminal_id]);
 export const atTerminals = (order, terminals) => ({ ...order, items: order.items.filter((i) => lineTerminals(i).some((t) => terminals.includes(t))) });
 
-// Every order in progress, cut down to this chef's dishes.
-export function useKitchenOrders() {
+// Every order in progress, cut down to this chef's dishes (or to the kitchens given, for the office).
+export function useKitchenOrders(at) {
   const orders = useLive((s) => s.orders);
-  const terminals = useMyTerminals();
+  const mine = useMyTerminals();
+  const terminals = at ?? mine;
   return useMemo(() => orders.map((o) => atTerminals(o, terminals)).filter((o) => o.items.length > 0), [orders, terminals]);
 }
 
@@ -78,6 +79,9 @@ export function kotLabel(order) {
   return numbers.length ? `KOT ${numbers.map((n) => `#${n}`).join(', ')}` : null;
 }
 
+// What the waiter wrote to the kitchen on everything sent together, each note once.
+export const kotNotes = (items) => [...new Set(items.map((i) => i.kot_note).filter(Boolean))];
+
 // Dishes the kitchen is (or was) making: not denied, removed or cancelled.
 export const liveItems = (order) => order.items.filter((i) => !['unavailable', 'removed', 'cancelled'].includes(i.status));
 // Dishes not cooking yet, which the chef can still deny: new (to accept) or accepted (to start).
@@ -119,18 +123,56 @@ export const changesOf = (item) => {
 // The section of the board an order stands in: new, preparing (accepted or cooking) or done.
 export const sectionOf = (order) => ({ new: 'new', accepted: 'preparing', preparing: 'preparing', done: 'done' })[kitchenStage(order)] ?? null;
 
-// "1 of 3 ready"
 // Counted in servings (2× Butter Naan is 2), like every other count of items in the app.
 export const servings = (items) => items.reduce((n, i) => n + (Number(i.qty) || 1), 0);
 
+// "1 of 3 ready"
 export function progress(order) {
   const live = liveItems(order);
   return { ready: servings(live.filter((i) => i.status === 'ready' || i.status === 'delivered')), total: servings(live) };
 }
 
-// How long a ticket has waited, in the kitchen's colours: green while it is fresh, amber from 10
-// minutes, red from 15. The minutes are always written out too, so colour is never the only signal.
-export const ticketTone = (minutes) => (minutes >= 15 ? 'late' : minutes >= 10 ? 'slow' : 'fresh');
+// When a ticket turns amber and red at these kitchens. A kitchen has its own times (Kitchens > Edit);
+// without them the restaurant's kitchen delay alert is the red one, and amber starts at two thirds of
+// it (10 and 15 minutes as delivered). A chef of several kitchens gets the strictest.
+export function limitsOf(kitchens, delay = 15) {
+  const lates = kitchens.map((k) => k?.late_minutes ?? Math.max(delay, k?.target_minutes ?? 0));
+  const late = lates.length ? Math.min(...lates) : delay;
+  const slows = kitchens.map((k) => k?.target_minutes).filter(Boolean);
+  return { late, slow: Math.min(late, slows.length ? Math.min(...slows) : Math.round((late * 2) / 3)) };
+}
+export function useKitchenLimits(at) {
+  const mine = useMyTerminals();
+  const all = useLive((s) => s.terminals);
+  const delay = useAuth((s) => s.restaurant?.settings?.kitchen_delay_minutes) ?? 15;
+  const ids = at ?? mine;
+  return useMemo(() => limitsOf(all.filter((k) => ids.includes(k.id)), delay), [all, ids, delay]);
+}
+
+// How long a ticket has waited, in the kitchen's colours: green while it is fresh, then amber, then
+// red. The minutes are always written out too, so colour is never the only signal.
+export const ticketTone = (minutes, { slow, late } = { slow: 10, late: 15 }) => (minutes >= late ? 'late' : minutes >= slow ? 'slow' : 'fresh');
+
+// The tickets a kitchen is working on: [{ id, minutes, dishes }], one for every KOT with a dish still
+// to make there.
+export function openTickets(orders, kitchenId, now) {
+  const kots = new Map();
+  for (const o of orders)
+    for (const i of o.items) {
+      if (!['sent', 'accepted', 'preparing'].includes(i.status) || !lineTerminals(i).includes(kitchenId)) continue;
+      const key = i.kot_id ?? `o${o.id}`;
+      const kot = kots.get(key) ?? { id: key, since: i.created_at, dishes: 0 };
+      kot.dishes += Number(i.qty) || 1;
+      if (new Date(i.created_at) < new Date(kot.since)) kot.since = i.created_at;
+      kots.set(key, kot);
+    }
+  return [...kots.values()].map((k) => ({ ...k, minutes: Math.max(0, Math.floor((now - new Date(k.since).getTime()) / 60000)) }));
+}
+
+// A kitchen's drawing: the one chosen for it, else the pot for the main kitchen, a glass for the bar, a
+// cake for desserts, a chef's hat for any other.
+export const kitchenGlyph = (k) =>
+  k.icon || (k.is_default || /kitchen/i.test(k.name) ? 'kitchen' : /bar|drink|bev|juice|coffee|chai|tea\b|mocktail|cocktail/i.test(k.name) ? 'glass' : /dessert|sweet|bake|cake|pastry|ice ?cream/i.test(k.name) ? 'cake' : 'chef-hat');
 
 // A finished ticket: when its last dish was made, how many minutes that took from the moment its
 // dishes reached the kitchen, and whether the waiter has picked everything up. Null while cooking.
@@ -158,31 +200,6 @@ export const waitingTickets = (orders) =>
     .map((order) => ({ order, items: waitingItems(order), since: firstAt(waitingItems(order)), fresh: newItems(order).length > 0 }))
     .sort((a, b) => a.since - b.since);
 
-// What is on the fire, added up per dish and grouped by station, the stations in the restaurant's
-// own order (so each keeps its colour): [{ id, name, place, total, dishes: [{ name, qty }] }].
-// A dish that goes to two of this chef's stations is counted at the first.
-export function prepList(orders, terminals, mine) {
-  const stations = new Map();
-  for (const order of orders) {
-    for (const item of cookingItems(order)) {
-      const at = lineTerminals(item).find((id) => mine.includes(id));
-      if (at == null) continue;
-      if (!stations.has(at)) {
-        const place = terminals.findIndex((k) => k.id === at);
-        stations.set(at, { id: at, name: terminals[place]?.name ?? 'Kitchen', place, total: 0, dishes: new Map() });
-      }
-      const station = stations.get(at);
-      const name = item.size ? `${item.name_snapshot} (${item.size})` : item.name_snapshot;
-      const qty = Number(item.qty) || 1;
-      station.total += qty;
-      station.dishes.set(name, (station.dishes.get(name) ?? 0) + qty);
-    }
-  }
-  return [...stations.values()]
-    .sort((a, b) => a.place - b.place)
-    .map((s) => ({ ...s, dishes: [...s.dishes].map(([name, qty]) => ({ name, qty })).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name)) }));
-}
-
 // A dish's changes as the TV marks them: an addition (+ Extra butter), something left out or cut
 // down (− Less spicy), or how to make or pack it (Dry, Boneless, Parcel). Add-ons are additions.
 const kindOf = (text) => (/^(extra|more|add|with|double)\b/i.test(text) ? 'plus' : /^(less|no|without)\b/i.test(text) ? 'minus' : 'how');
@@ -204,10 +221,11 @@ export const dishList = (items) => items.map((i) => `${i.qty}× ${i.name_snapsho
 export function useKitchenActions() {
   const [busy, setBusy] = useState(null);
 
+  // `type` is the server's action, or a function that sends several.
   const run = async (key, type, payload, done) => {
     setBusy(key);
     try {
-      const result = await send(type, payload);
+      const result = typeof type === 'function' ? await type() : await send(type, payload);
       done?.(result);
       return result;
     } catch (err) {
@@ -229,6 +247,17 @@ export function useKitchenActions() {
       ),
     // A dish ticked by mistake goes back to cooking (only until the waiter picks it up).
     itemUndo: (order, item) => run(`item:${item.id}`, 'chef.itemUndo', { itemId: item.id }, () => toast(`${item.name_snapshot} · back to cooking`, { icon: 'undo' })),
+    // A whole ticket marked ready by mistake (Recall on the kitchen TV): every dish the waiter has not
+    // picked up yet goes back, and one message says so.
+    recall: (order) =>
+      run(
+        `${order.id}:recall`,
+        async () => {
+          for (const i of liveItems(order).filter((x) => x.status === 'ready')) await send('chef.itemUndo', { itemId: i.id });
+        },
+        null,
+        () => toast(`${kitchenLabel(order)} · back to cooking`, { icon: 'undo' })
+      ),
     allReady: (order) => run(`${order.id}:all`, 'chef.allReady', { orderId: order.id }, () => toast(`${kitchenLabel(order)} · all ready, waiter told`, { tone: 'success' })),
     // Resolves the server's answer, or throws: the deny sheet shows its own busy state.
     async deny(order, { itemIds, reason, note }) {

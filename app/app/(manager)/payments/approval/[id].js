@@ -25,6 +25,8 @@ import { Avatar } from '../../../../src/components/Picture';
 import { VegMark } from '../../../../src/components/VegMark';
 import { dishName } from '../../../../src/components/OrderLines';
 import { PinSheet } from '../../../../src/components/PinSheet';
+import { Approvals } from '../../../../src/screens/desk/Approvals';
+import { useDesk } from '../../../../src/lib/desk';
 import { ReasonSheet } from '../../../../src/components/ReasonSheet';
 
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -41,7 +43,12 @@ const LOOK = {
 // One request in full: what it asks, big, with the bill before and after it, who asked and why, and
 // the bill's dishes. Decline (a reason is optional), or approve with the manager PIN; a discount can
 // be changed before it is approved. Nothing changes until the server has checked the PIN.
-export default function ApprovalDetail() {
+export default function ApprovalPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <Approvals first={id} /> : <ApprovalDetail />;
+}
+
+function ApprovalDetail() {
   const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
@@ -221,7 +228,7 @@ export default function ApprovalDetail() {
             <Txt size={11} weight={600} color="textSecondary" style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}>
               Requested by
             </Txt>
-            <Txt size={14} weight={600} numberOfLines={1}>
+            <Txt size={14} weight={600}>
               {a.requested_by_name}
               <Txt size={14} weight={500} color="textSecondary">
                 {' '}

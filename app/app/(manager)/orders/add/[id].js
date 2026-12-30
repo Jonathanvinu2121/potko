@@ -22,11 +22,18 @@ import { Stepper } from '../../../../src/components/Stepper';
 import { VegMark } from '../../../../src/components/VegMark';
 import { SearchField, WordTabs } from '../../../../src/components/Lists';
 import { ListState } from '../../../../src/components/Feedback';
+import { useDesk } from '../../../../src/lib/desk';
+import { Compose } from '../../../../src/screens/desk/Compose';
 import { ItemSheet } from '../../../../src/components/ItemSheet';
 
 // Tables > an order > Add Item: more dishes for an order that is already with the kitchen.
 // Pick dishes, check the list at the top, then send them: the kitchen gets a new ticket.
-export default function AddItems() {
+export default function AddItemsPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <Compose orderId={id} /> : <AddItems />;
+}
+
+function AddItems() {
   const t = useTheme();
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);

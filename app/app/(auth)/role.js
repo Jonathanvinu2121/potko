@@ -110,12 +110,12 @@ export default function RoleSelect() {
                   paddingHorizontal: 16,
                   paddingBottom: 14,
                   borderRadius: t.radius.hero,
-                  borderWidth: 2.5,
-                  borderColor: active ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent',
                   backgroundColor: pressed ? t.c.fill : t.c.card,
                   transform: [{ scale: pressed ? 0.98 : 1 }],
                 },
-                t.lift,
+                t.lift ?? t.outline,
+                // the ring takes the place of the hairline and a little padding, so nothing moves
+                active ? { borderWidth: 2.5, borderColor: t.c.ink, paddingTop: 14.5, paddingHorizontal: 14.5, paddingBottom: 12.5 } : null,
               ]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>

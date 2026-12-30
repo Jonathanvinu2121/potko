@@ -7,7 +7,10 @@
 const PLACES = {
   '/overview': ['Overview', 'home'],
   '/orders': ['Tables', 'view-grid-outline'],
+  '/orders/new': ['New order', 'plus-circle-outline'],
   '/payments': ['Payments', 'cash-register'],
+  '/payments/approvals': ['Approvals', 'shield-check-outline'],
+  '/more/help': ['Help', 'help-circle-outline'],
   '/more': ['More', 'dots-horizontal-circle-outline'],
   '/more/menu': ['Menu', 'silverware-fork-knife'],
   '/more/menu/item': [null, 'food-outline'],
@@ -34,10 +37,14 @@ const PLACES = {
   '/new-order/details': [null, 'account-outline'],
   '/given-orders': ['Orders', 'receipt-text-outline'],
   '/ready': ['Ready', 'check-circle-outline'],
+  '/bills': ['Bills', 'receipt-text-outline'],
   '/board': ['Kitchen', 'home'],
   '/dishes': ['My Dishes', 'silverware-fork-knife'],
   '/customise': ['Settings', 'cog-outline'],
 };
+
+// What a waiter's tablet calls some of them.
+const ON_TABLET = { '/new-order': 'New order', '/new-order/tables': 'Dine-in' };
 
 // Steps of an address that are no page of their own.
 const THROUGH = { split: 'call-split', merge: 'call-merge', transfer: 'swap-horizontal', order: 'receipt-text-outline', bill: 'receipt-text-outline', add: 'plus-circle-outline', approval: 'shield-check-outline', staff: 'account-outline' };
@@ -52,14 +59,15 @@ const FLOOR_FIRST = ['/new-order', '/given-orders', '/ready'];
 const UNDER = { '/dishes': '/board', '/kitchen': '/board', '/new-order/preview': '/new-order/menu' };
 
 // pathname: "/more/staff/12"; title: this page's own name (the last step, never a link);
-// home: the first page of this person's workspace, above pages that belong to no section.
-export function crumbsFor(pathname, title, home) {
+// home: the first page of this person's workspace, above pages that belong to no section;
+// tablet: it is shown on a waiter's tablet.
+export function crumbsFor(pathname, title, home, tablet) {
   const segments = String(pathname || '').split('/').filter(Boolean);
   const full = `/${segments.join('/')}`;
   const trail = [];
   const add = (path) => {
     const [label, icon, short] = PLACES[path] ?? [];
-    if (label && !trail.some((c) => c.href === path)) trail.push({ label: short ?? label, icon, href: path });
+    if (label && !trail.some((c) => c.href === path)) trail.push({ label: (tablet && ON_TABLET[path]) || (short ?? label), icon, href: path });
   };
   if (full === '/customise' && home) add(home);
   // A waiter's three tabs open under the floor plan, the map of every table.
@@ -82,7 +90,7 @@ export function crumbsFor(pathname, title, home) {
   const known = PLACES[full];
   const parent = `/${segments.slice(0, -1).join('/')}`;
   const step = segments[segments.length - 2];
-  trail.push({ label: known?.[0] ?? title ?? segments[segments.length - 1] ?? '', icon: known?.[1] ?? THROUGH[step] ?? ONE[parent] ?? null });
+  trail.push({ label: (tablet && ON_TABLET[full]) || (known?.[0] ?? title ?? segments[segments.length - 1] ?? ''), icon: known?.[1] ?? THROUGH[step] ?? ONE[parent] ?? null });
   // The manager's tab pages show their tab's drawing before their name; More, a list of places, shows
   // its dots before every page under it too ("··· More › Staff"), as the design's boards do.
   const first = trail[0];

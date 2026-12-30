@@ -30,13 +30,17 @@ import { ListState, Notice } from '../../../src/components/Feedback';
 import { orderRows, LINE_INSET } from '../../../src/components/OrderLines';
 import { BillSummary } from '../../../src/components/BillSummary';
 import { TableSheet } from '../../../src/components/TableSheet';
+import { useDesk } from '../../../src/lib/desk';
+import { DeskOrder } from '../../../src/screens/desk/Order';
 import { PinSheet } from '../../../src/components/PinSheet';
+import { useTakeOff } from '../../../src/components/TakeOff';
 
 // One order: who, where and how long; every dish with its kitchen state; the bill; and the
 // actions its state allows. Below, the tickets sent to the kitchen and everything that ever
 // happened to the order, each with the person and the time.
 export default function OrderDetail() {
   const router = useRouter();
+  const desk = useDesk();
   const id = Number(useLocalSearchParams().id);
   const restaurant = useAuth((s) => s.restaurant);
   const manages = useCan('orders.manage');
@@ -63,6 +67,7 @@ export default function OrderDetail() {
   useEffect(load, [id, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const order = live ?? data?.order;
+  const off = useTakeOff(order);
   if (!order) {
     return (
       <Screen header={<AppHeader title="Order" back />}>
@@ -115,6 +120,74 @@ export default function OrderDetail() {
       <Button title={dineIn ? 'Close Table' : 'Complete Order'} loading={busy === 'close'} onPress={() => act('close', () => send('order.close', { orderId: order.id }), `${orderLabel(order)} closed`)} />
     ) : null;
 
+  const onTake = open && manages && !order.paid_total ? off.take : null;
+
+  const sheets = (
+    <>
+      {off.sheets}
+      {sheet && table ? <TableSheet table={table} onClose={() => setSheet(false)} paths={{ ...MANAGER_PATHS, order: () => `/orders/${order.id}` }} /> : null}
+
+      <BottomSheet
+        visible={!!refund && !askPin}
+        onClose={() => setRefund(null)}
+        title="Refund"
+        subtitle={`Up to ${money(refundable)} can be given back on this bill. The bill and its payments stay on record; the refund is added to them.`}
+        footer={<Button title="Continue" disabled={!refund || !(Number(refund.amount) > 0) || Number(refund.amount) > refundable || !refund.reason.trim()} onPress={() => setAskPin(true)} />}
+      >
+        <TextField
+          label="Amount"
+          icon="cash-refund"
+          value={refund?.amount ?? ''}
+          onChangeText={(v) => setRefund((r) => ({ ...r, amount: v.replace(/[^0-9.]/g, '') }))}
+          keyboardType="decimal-pad"
+          maxLength={9}
+          error={Number(refund?.amount) > refundable ? `No more than ${money(refundable)} can be given back.` : undefined}
+        />
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {(restaurant?.settings?.payment_methods ?? ['cash', 'upi', 'card']).map((m) => (
+            <Chip key={m} label={METHODS[m]?.label ?? m} selected={refund?.method === m} onPress={() => setRefund((r) => ({ ...r, method: m }))} />
+          ))}
+        </View>
+        <TextField label="Reason" icon="note-text-outline" value={refund?.reason ?? ''} onChangeText={(reason) => setRefund((r) => ({ ...r, reason }))} placeholder="Why is the money going back?" autoCapitalize="sentences" maxLength={200} />
+      </BottomSheet>
+      <PinSheet
+        visible={askPin}
+        text={refund ? `To refund ${money(Number(refund.amount))}` : ''}
+        confirmLabel="Refund"
+        onSubmit={doRefund}
+        onClose={() => setAskPin(false)}
+        onForgot={() => { setAskPin(false); setRefund(null); router.push('/more/settings/pin'); }}
+      />
+    </>
+  );
+
+  if (desk) {
+    return (
+      <DeskOrder
+        order={order}
+        data={data}
+        error={error}
+        onRetry={load}
+        due={due}
+        paid={paid}
+        busy={busy}
+        settled={settled}
+        onServe={open && ready.length > 0 && manages ? () => act('serve', () => send('waiter.deliver', { itemIds: ready.map((i) => i.id) }), 'Marked served') : null}
+        readyCount={ready.reduce((n, i) => n + i.qty, 0)}
+        onAskBill={asksBill ? () => act('bill', () => send('bill.request', { orderId: order.id }), 'Added to the payment queue') : null}
+        onPay={takes ? () => router.push(MANAGER_PATHS.bill(order.id)) : null}
+        onClose={order.status === 'paid' && (manages || collects) ? () => act('close', () => send('order.close', { orderId: order.id }), `${orderLabel(order)} closed`) : null}
+        onAdd={open && manages && !order.handed_over_at ? () => router.push(`/orders/add/${order.id}`) : null}
+        onTake={onTake}
+        onTable={table && onFloor(order) && manages ? () => setSheet(true) : null}
+        onPrint={order.paid_at || collects ? () => act('print', () => printReceipt(order, restaurant)) : null}
+        onRefund={order.paid_at && refunds && refundable > 0 ? () => setRefund({ amount: String(refundable), method: paid[0]?.method ?? 'cash', reason: '' }) : null}
+      >
+        {sheets}
+      </DeskOrder>
+    );
+  }
+
   const half = { flex: 1, minHeight: 52 };
 
   return (
@@ -138,7 +211,7 @@ export default function OrderDetail() {
         {order.pending_approvals.length > 0 ? <Notice tone="warning" icon="shield-check-outline" text={`${plural(order.pending_approvals.length, 'request')} waiting for approval. The bill cannot be settled until ${order.pending_approvals.length === 1 ? 'it is' : 'they are'} decided.`} /> : null}
 
         <Group inset={LINE_INSET}>
-          {orderRows({ order, showStatus: !order.paid_at, showKot: true, cancel: true })}
+          {orderRows({ order, showStatus: !order.paid_at, showKot: true, cancel: true, onTake })}
           {open && manages ? <ListRow low left={<Icon name="plus" size={20} />} title="Add Items" onPress={() => router.push(`/orders/add/${order.id}`)} /> : null}
         </Group>
 
@@ -185,7 +258,7 @@ export default function OrderDetail() {
           <Section title={`Kitchen tickets (${data.kots.length})`} icon="pot-steam-outline" style={{ paddingTop: 8 }}>
             <Card style={{ paddingVertical: 10 }}>
               {data.kots.map((kot) => (
-                <Line key={kot.id} label={`KOT #${kot.number} · ${kot.terminal_name}`} value={`${clock(kot.sent_at)}${kot.sent_by_name ? ` · ${kot.sent_by_name}` : ''}`} muted />
+                <Line key={kot.id} label={[`KOT #${kot.number}`, kot.terminal_name, kot.note].filter(Boolean).join(' · ')} value={`${clock(kot.sent_at)}${kot.sent_by_name ? ` · ${kot.sent_by_name}` : ''}`} muted />
               ))}
             </Card>
           </Section>
@@ -211,39 +284,7 @@ export default function OrderDetail() {
         </Section>
       </View>
 
-      {sheet && table ? <TableSheet table={table} onClose={() => setSheet(false)} paths={{ ...MANAGER_PATHS, order: () => `/orders/${order.id}` }} /> : null}
-
-      <BottomSheet
-        visible={!!refund && !askPin}
-        onClose={() => setRefund(null)}
-        title="Refund"
-        subtitle={`Up to ${money(refundable)} can be given back on this bill. The bill and its payments stay on record; the refund is added to them.`}
-        footer={<Button title="Continue" disabled={!refund || !(Number(refund.amount) > 0) || Number(refund.amount) > refundable || !refund.reason.trim()} onPress={() => setAskPin(true)} />}
-      >
-        <TextField
-          label="Amount"
-          icon="cash-refund"
-          value={refund?.amount ?? ''}
-          onChangeText={(v) => setRefund((r) => ({ ...r, amount: v.replace(/[^0-9.]/g, '') }))}
-          keyboardType="decimal-pad"
-          maxLength={9}
-          error={Number(refund?.amount) > refundable ? `No more than ${money(refundable)} can be given back.` : undefined}
-        />
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {(restaurant?.settings?.payment_methods ?? ['cash', 'upi', 'card']).map((m) => (
-            <Chip key={m} label={METHODS[m]?.label ?? m} selected={refund?.method === m} onPress={() => setRefund((r) => ({ ...r, method: m }))} />
-          ))}
-        </View>
-        <TextField label="Reason" icon="note-text-outline" value={refund?.reason ?? ''} onChangeText={(reason) => setRefund((r) => ({ ...r, reason }))} placeholder="Why is the money going back?" autoCapitalize="sentences" maxLength={200} />
-      </BottomSheet>
-      <PinSheet
-        visible={askPin}
-        text={refund ? `To refund ${money(Number(refund.amount))}` : ''}
-        confirmLabel="Refund"
-        onSubmit={doRefund}
-        onClose={() => setAskPin(false)}
-        onForgot={() => { setAskPin(false); setRefund(null); router.push('/more/settings/pin'); }}
-      />
+      {sheets}
     </Screen>
   );
 }

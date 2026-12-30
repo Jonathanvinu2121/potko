@@ -45,7 +45,7 @@ function DishCheck({ item, checked, onPress }) {
         t.outline,
       ]}
     >
-      <View style={{ width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: checked ? 0 : 2, borderColor: t.c.headSoft, backgroundColor: checked ? t.c.primary : t.c.card }}>
+      <View style={{ width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center', borderWidth: checked ? 0 : 2, borderColor: t.c.quiet, backgroundColor: checked ? t.c.primary : t.c.card }}>
         {checked ? <Glyph name="check" size={14} color="onPrimary" stroke={3} /> : null}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

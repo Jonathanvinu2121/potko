@@ -8,6 +8,7 @@ import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans
 import { PlusJakartaSans_400Regular_Italic } from '@expo-google-fonts/plus-jakarta-sans/400Regular_Italic';
 import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
 import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../src/theme';
 import { palettes } from '../src/theme/tokens';
 import { useAuth } from '../src/store/auth';
@@ -50,6 +51,9 @@ export default function RootLayout() {
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
   });
+  // The icons too, though nothing waits for them. A font that is added later makes a browser load all
+  // the others again: at the first message with an icon every word would jump.
+  useFonts(MaterialCommunityIcons.font);
   const ready = useAuth((s) => s.ready);
   // In a phone browser: the page gets shorter when the keyboard opens, so buttons stay above it.
   useWebKeyboardFit();
@@ -75,7 +79,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
       </View>
       <ToastHost />
-      <WebPolish primary={t.c.primary} />
+      <WebPolish primary={t.c.primary} over={t.c.background} edge={t.outline ? t.c.cardLine : t.c.chair} />
     </SafeAreaProvider>
   );
 }

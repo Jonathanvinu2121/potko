@@ -38,7 +38,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "apk": "node scripts/build-apk.js"
+    "apk": "node scripts/build-apk.js",
+    "test": "node --import ./test/load.mjs --test \"test/*.test.mjs\""
   },
   "private": true
 }

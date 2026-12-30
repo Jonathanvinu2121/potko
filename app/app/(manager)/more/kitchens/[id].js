@@ -5,6 +5,8 @@ import { useLive } from '../../../../src/store/live';
 import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskKitchen } from '../../../../src/screens/desk/Kitchen';
 import { plural } from '../../../../src/lib/format';
 import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
@@ -19,7 +21,13 @@ import { ListState, Notice } from '../../../../src/components/Feedback';
 // More > Kitchens > one kitchen: the dishes it cooks. Tick a dish to cook it here, or a whole
 // category at once. Usually a dish is at one kitchen; ticked at several, its ticket shows at each.
 // A dish left with no kitchen is cooked at the default one.
-export default function KitchenDishes() {
+// On a desktop it is the whole of the kitchen: its details, dishes, chefs and times.
+export default function KitchenPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <DeskKitchen key={id} id={id} /> : <KitchenDishes key={id} />;
+}
+
+function KitchenDishes() {
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const terminals = useLive((s) => s.terminals);

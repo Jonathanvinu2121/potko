@@ -16,6 +16,7 @@ const ENTRIES = [
   { path: '/more/staff', title: 'Staff', text: 'Users, roles and permissions', glyph: 'users', needs: ['staff.view', 'staff.manage'] },
   { path: '/more/reports', title: 'Reports', text: 'Sales, menu, orders and staff', glyph: 'bars', needs: ['reports.view'] },
   { path: '/more/settings', title: 'Settings', text: 'Store, billing and printers', glyph: 'sliders', needs: [] },
+  { path: '/more/help', title: 'Help', text: 'How the everyday jobs are done', glyph: 'help', needs: [] },
 ];
 
 export default function More() {

@@ -22,9 +22,12 @@ import { TableSheet } from '../../../src/components/TableSheet';
 import { FloorPlan } from '../../../src/components/FloorPlan';
 import { Glyph } from '../../../src/components/Glyph';
 import { Segments, ViewToggle } from '../../../src/components/Kit';
-import { TableFilterSheet, tableShown, filterCount, kindOf } from '../../../src/components/TableFilters';
+import { NO_FILTER, TableFilterSheet, filterCount, narrows, tableShown } from '../../../src/components/TableFilters';
 import { useManyFloors } from '../../../src/components/AreaPicker';
 import { toast } from '../../../src/store/toast';
+import { useNoteArea } from '../../../src/store/floorNote';
+import { useDesk } from '../../../src/lib/desk';
+import { DeskOrders } from '../../../src/screens/desk/Orders';
 
 const VIEWS = [
   { value: 'floor', glyph: 'floor-view', label: 'Floor view' },
@@ -34,7 +37,7 @@ const VIEWS = [
 // The states a table can be in, with the colour of the line under each. A table waiting for its
 // food to be served is Ready, not Occupied, so the four add up.
 const STATES = [
-  { key: 'all', label: 'All', line: 'headMuted', test: () => true },
+  { key: 'all', label: 'All', line: 'quietLine', test: () => true },
   { key: 'free', label: 'Free', line: 'amber', test: (x) => x.status === 'free' },
   { key: 'occupied', label: 'Occupied', line: 'primary', test: (x) => !['free', 'ready', 'split'].includes(x.status) },
   { key: 'ready', label: 'Ready', line: 'success', test: (x) => x.status === 'ready' },
@@ -43,7 +46,7 @@ const STATES = [
 // How a table's row looks in the list: its square, and its state in coloured words.
 const LOOK = {
   free: { tile: 'fill', label: 'text', word: 'textSecondary', title: 'Free' },
-  ready: { tile: 'success', label: 'onPrimary', word: 'successText', title: 'Ready to serve' },
+  ready: { tile: 'success', label: 'onSolid', word: 'successText', title: 'Ready to serve' },
   needs_payment: { tile: 'primaryTint', label: 'orangeInk', word: 'orangeInk', title: 'Bill asked' },
   paid: { tile: 'successTint', label: 'successText', word: 'successText', title: 'Paid' },
   stuck: { tile: 'errorTint', label: 'errorText', word: 'errorText', title: 'Dish unavailable' },
@@ -115,7 +118,6 @@ function TableRow({ table, order, now, first, onPress, onLongPress }) {
 
 // A white card of rows (the list view), with a heading above it when more than one is shown.
 function Block({ title, note, children }) {
-  const t = useTheme();
   return (
     <View style={{ gap: 8 }}>
       {title ? (
@@ -139,10 +141,14 @@ function Block({ title, note, children }) {
 //   Floor view  the plan of each dining area in view, the tables in a word: Free, Occupied, Bill
 //               asked, Ready. Tables that do not match the tab or the search are faded.
 //   List view   a row per table of the areas in view, searchable by table or waiter.
-// The filter (areas, a floor at a time, and kinds of table) and the tabs serve both. Tapping a busy
+// The filter (areas, a floor at a time, kinds of table, seats and waiters) and the tabs serve both. Tapping a busy
 // table opens its order; holding a table opens what can be done with it (Split, Merge, Transfer), as
 // on the waiter's floor plan. Takeaway and delivery orders have no table: they are listed under it.
-export default function TablesScreen() {
+export default function TablesPage() {
+  return useDesk() ? <DeskOrders /> : <TablesScreen />;
+}
+
+function TablesScreen() {
   const t = useTheme();
   const router = useRouter();
   const allAreas = useLive((s) => s.areas);
@@ -164,8 +170,12 @@ export default function TablesScreen() {
   const areas = allAreas.filter((a) => a.active);
   const floors = allFloors.filter((f) => f.active !== false);
   // At first one dining area is in view (the first), as on the design; the filter opens the rest.
-  const applied = filter ?? (areas.length > 1 ? { areaIds: [areas[0].id], kinds: [] } : { areaIds: null, kinds: [] });
+  const applied = filter ?? (areas.length > 1 ? { ...NO_FILTER, areaIds: [areas[0].id] } : NO_FILTER);
   const inView = tableShown(applied);
+  // After a move, a merge or a split the plan turns to the area where it happened.
+  useNoteArea((id) => {
+    if (applied.areaIds && !applied.areaIds.includes(id)) setFilter({ ...applied, areaIds: [id] });
+  });
   const areasInView = areas.filter((a) => !applied.areaIds || applied.areaIds.includes(a.id));
   const units = floorUnits(allTables);
   const unitOf = new Map(units.flatMap((u) => unitRows(u).map((x) => [x.id, u])));
@@ -180,8 +190,8 @@ export default function TablesScreen() {
   const passes = (x) => test(x) && matches(x);
 
   // Every unit in view, and the tables that carry a state (the counts on the tabs).
-  const unitsInView = units.filter((u) => inView(u.table));
-  const counted = unitsInView.flatMap(unitTables);
+  const unitsInView = units.filter((u) => unitTables(u).some(inView));
+  const counted = unitsInView.flatMap(unitTables).filter(inView);
   const count = (key) => counted.filter(STATES.find((s) => s.key === key).test).length;
   const total = unitsInView.length;
 
@@ -270,17 +280,19 @@ export default function TablesScreen() {
 
   // ---------- Floor view ----------
   if (view === 'floor') {
-    const filtered = state !== 'all' || !!words || applied.kinds.length > 0;
-    // Faded: a table none of whose parts match the tab, the search and the kinds of table.
+    const filtered = state !== 'all' || !!words || narrows(applied);
+    // Faded: a table none of whose parts match the tab, the search and the filter.
     const dim = filtered
       ? (x) => {
           const unit = unitOf.get(x.id);
-          const kindOk = (y) => applied.kinds.length === 0 || applied.kinds.includes(kindOf(unit ? unit.table : y));
-          return !(unit ? unitTables(unit) : [x]).some((y) => passes(y) && kindOk(y));
+          return !(unit && !x.parent_table_id ? unitTables(unit) : [x]).some((y) => inView(y) && passes(y));
         }
       : undefined;
-    const plans = areasInView.map((area) => ({ area, tables: allTables.filter((x) => x.active && x.area_id === area.id) })).filter((p) => p.tables.length > 0);
-    const lit = unitsInView.flatMap(unitTables).filter(passes).length;
+    const lit = counted.filter(passes);
+    // With several areas in view, the ones where nothing matches are left out: what is looked for comes first.
+    const plans = areasInView
+      .map((area) => ({ area, tables: allTables.filter((x) => x.active && x.area_id === area.id) }))
+      .filter((p) => p.tables.length > 0 && (!filtered || !lit.length || lit.some((x) => x.area_id === p.area.id)));
     return (
       <Screen header={header}>
         {controls}
@@ -290,7 +302,7 @@ export default function TablesScreen() {
           <View style={{ gap: 16 }}>
             {plans.map(({ area, tables }) => {
               const here = units.filter((u) => u.table.area_id === area.id).flatMap(unitTables);
-              const plan = <FloorPlan key={area.id} tables={tables.map(withReady)} now={now} onPress={tapTable} onLongPress={holdTable} dim={dim} brief />;
+              const plan = <FloorPlan key={area.id} tables={tables.map(withReady)} now={now} onPress={tapTable} onLongPress={holdTable} dim={dim} brief notes />;
               return several ? (
                 <Block key={area.id} title={areaTitle(area)} note={`${here.filter((x) => x.status === 'free').length} free of ${here.length}`}>
                   {plan}
@@ -299,9 +311,9 @@ export default function TablesScreen() {
                 plan
               );
             })}
-            {filtered && lit === 0 ? (
+            {filtered && lit.length === 0 ? (
               <Small center style={{ paddingHorizontal: 16 }}>
-                {words ? `No table matches “${query.trim()}”.` : `No ${STATES.find((s) => s.key === state).label.toLowerCase()} tables here right now.`}
+                {words ? `No table matches “${query.trim()}”.` : narrows(applied) ? 'No table here matches the filter.' : `No ${STATES.find((s) => s.key === state).label.toLowerCase()} tables here right now.`}
               </Small>
             ) : null}
           </View>
@@ -315,14 +327,14 @@ export default function TablesScreen() {
   // ---------- List view ----------
   const rowsOf = (area) => allTables.filter((x) => x.active && x.area_id === area.id && x.status !== 'split' && !x.joined_to_id && inView(x) && passes(x));
   const blocks = areasInView.map((area) => ({ area, rows: rowsOf(area) })).filter((b) => b.rows.length > 0);
-  // Orders without a table belong to no area or kind of table: shown unless a tab or a kind narrows the list.
-  const tableless = state !== 'all' || applied.kinds.length ? [] : liveOrders.filter((o) => onFloor(o) && o.type !== 'dine_in' && (!words || orderLabel(o).toLowerCase().includes(words)));
+  // Orders without a table belong to no area, kind of table or seats: shown unless a tab or the filter narrows the list.
+  const tableless = state !== 'all' || narrows(applied) ? [] : liveOrders.filter((o) => onFloor(o) && o.type !== 'dine_in' && (!words || orderLabel(o).toLowerCase().includes(words)));
 
   return (
     <Screen header={header}>
       {controls}
       {blocks.length === 0 ? (
-        <ListState empty art={words ? 'find' : 'table'} title="No tables here" text={words ? 'Try another table number or waiter.' : 'Choose another tab, or more areas in the filter.'} />
+        <ListState empty art={words ? 'find' : 'table'} title="No tables here" text={words ? 'Try another table number or waiter.' : 'Choose another tab, or change the filter.'} />
       ) : (
         <View style={{ gap: 16 }}>
           {blocks.map(({ area, rows }) => (

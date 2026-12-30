@@ -3,12 +3,13 @@ import { View, useWindowDimensions } from 'react-native';
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useAudioPlayer } from 'expo-audio';
 import { useTheme, breakpoints } from '../../src/theme';
+import { whileShown } from '../../src/lib/shown';
 import { useRoleGuard } from '../../src/lib/useRoleGuard';
 import { useLive } from '../../src/store/live';
 import { useAuth } from '../../src/store/auth';
 import { useSettings } from '../../src/store/settings';
 import { kitchenLabel, lineTerminals } from '../../src/lib/kitchen';
-import { toast } from '../../src/store/toast';
+import { news } from '../../src/store/toast';
 import { on } from '../../src/lib/ws';
 import { ring } from '../../src/lib/chime';
 import { AboveTabBar, BesideRail } from '../../src/lib/tabBar';
@@ -48,7 +49,7 @@ export default function ChefLayout() {
         if (!text) continue;
         // Sound and vibration can be switched off on this device; the toast always shows.
         if (useSettings.getState().sound) ring(chime, 400);
-        if (!onTv.current) toast(text, { icon: 'bell-ring-outline', duration: 4000 });
+        if (!onTv.current) news(text, { icon: 'bell-ring-outline', duration: 4000 });
       }
     });
   }, [redirect, chime]);
@@ -56,7 +57,7 @@ export default function ChefLayout() {
   // A party that changes table mid-meal: the ticket shows the new table at once, and this says so.
   useEffect(() => {
     if (redirect) return;
-    return on('order.moved', ({ number, from, to }) => toast(`Order #${number} moved: ${from} to ${to}`, { icon: 'swap-horizontal', duration: 5000 }));
+    return on('order.moved', ({ number, from, to }) => news(`Order #${number} moved: ${from} to ${to}`, { icon: 'swap-horizontal', duration: 5000 }));
   }, [redirect]);
 
   if (redirect) return <Redirect href={redirect} />;
@@ -68,7 +69,7 @@ export default function ChefLayout() {
         <View style={{ flex: 1, flexDirection: bar === 'rail' ? 'row' : 'column', backgroundColor: t.c.background }}>
           {bar === 'rail' ? <KitchenBar wide /> : null}
           <View style={{ flex: 1 }}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
+            <Stack screenLayout={whileShown} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
           </View>
           {bar === 'bottom' ? <KitchenBar /> : null}
         </View>

@@ -3,6 +3,8 @@ import { View } from 'react-native';
 import { useTheme } from '../theme';
 import { money } from '../lib/format';
 import { usePrices } from '../lib/prices';
+import { useTablet } from '../lib/tablet';
+import { useLive } from '../store/live';
 import { send } from '../lib/ws';
 import { BottomSheet, useSheetTyping } from './BottomSheet';
 import { Txt, Title } from './Txt';
@@ -20,7 +22,7 @@ const REASONS = ['Guest changed mind', 'Wrong item ordered', 'Taking too long', 
 const STATE = {
   preparing: ['Cooking · Preparing', 'primaryTint', 'link', 'primary'],
   ready: ['Cooked · Ready', 'successTint', 'successText', 'success'],
-  delivered: ['Served', 'fill', 'textSecondary', 'headSoft'],
+  delivered: ['Served', 'fill', 'textSecondary', 'quiet'],
 };
 
 // Asking a manager to take off a dish the kitchen has started (a cancel) or that was already served
@@ -31,6 +33,8 @@ const STATE = {
 export function CancelSheet({ item, order, busy, onClose, onSend }) {
   const t = useTheme();
   const prices = usePrices();
+  const tablet = !!useTablet();
+  const kitchen = useLive((s) => s.terminals?.find((k) => k.id === item?.terminal_id)?.name);
   const [qty, setQty] = useState(1);
   const [reason, setReason] = useState(null);
   const [note, setNote] = useState('');
@@ -70,12 +74,24 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
   const exact = preview && preview.qty === qty && preview.total_after != null ? preview : null;
   const before = failed ? Number(order.subtotal) : exact ? exact.total_before : Number(order.total);
   const [stateLabel, stateBg, stateFg, stateDot] = STATE[item.status] ?? STATE.preparing;
+  const total = failed ? money(Math.max(0, before - amount)) : exact ? money(exact.total_after) : '…';
+  const known = !!exact || failed;
+  const place = item.status === 'delivered' || !kitchen ? null : `${item.status === 'ready' ? 'Ready' : 'Preparing'} in ${kitchen}`;
+  const state = (
+    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: tablet ? 26 : 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c[stateBg] }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[stateDot] }} />
+      <Txt size={12} weight={600} color={stateFg}>
+        {(tablet && place) || stateLabel}
+      </Txt>
+    </View>
+  );
   const said = reason === 'Other' ? note.trim() || 'Other' : note.trim() ? `${reason}: ${note.trim()}` : reason;
 
   return (
     <BottomSheet
       visible
       divided
+      width={520}
       onClose={onClose}
       // While the keyboard is up (board 7b2): the dish, the reason and the new total in one row.
       summary={
@@ -87,6 +103,19 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
       }
       title={
         <CancelTitle voiding={voiding}>
+          {tablet ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Txt size={22} weight={600} accessibilityRole="header" numberOfLines={1} style={{ flex: 1, letterSpacing: -0.3 }}>
+                {voiding ? 'Request void' : 'Request cancel'}
+              </Txt>
+              <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28, paddingHorizontal: 10, borderRadius: 999, backgroundColor: t.c.warningTint }, t.outline]}>
+                <Glyph name="shield-check" size={14} color="warningText" stroke={2} />
+                <Txt size={12} weight={600} color="warningText">
+                  Needs manager approval
+                </Txt>
+              </View>
+            </View>
+          ) : (
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
             <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
               <Title accessibilityRole="header">{voiding ? 'Request void' : 'Request cancel'}</Title>
@@ -108,16 +137,36 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
               </View>
             ) : null}
           </View>
+          )}
         </CancelTitle>
       }
       footer={
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Keep item" variant="secondary" disabled={busy} onPress={onClose} style={{ paddingHorizontal: 18 }} />
-          <Button title="Send request" icon="send" loading={busy} disabled={!reason} onPress={() => onSend({ qty, reason: said })} style={{ flex: 1 }} />
+          <Button title="Keep item" variant="secondary" disabled={busy} onPress={onClose} style={tablet ? { flex: 0.83, borderRadius: 18 } : { paddingHorizontal: 18 }} />
+          <Button title="Send request" icon="send" loading={busy} disabled={!reason} onPress={() => onSend({ qty, reason: said })} style={[{ flex: 1 }, tablet ? { borderRadius: 18 } : null]} />
         </View>
       }
     >
       <NotWhileTyping>
+        {tablet ? (
+          <View style={[plate(t), { flexDirection: 'row', gap: 12 }]}>
+            <VegMark veg={item.veg} style={{ marginTop: 2 }} />
+            <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+              <Txt size={16} weight={600}>
+                {dishName(item)}
+              </Txt>
+              <Txt size={12} weight={500} color="textSecondary" style={{ marginBottom: 2 }}>
+                {extrasOf(item) || 'No customisation'}
+              </Txt>
+              {state}
+            </View>
+            {prices.show ? (
+              <Txt size={16} weight={600} tabular>
+                {money(item.qty * item.unit_price)}
+              </Txt>
+            ) : null}
+          </View>
+        ) : (
         <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16 }, t.edge, t.outline]}>
           <VegMark veg={item.veg} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -128,19 +177,15 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
               {[extrasOf(item), prices.show ? `${money(item.unit_price)} each` : null].filter(Boolean).join(' · ') || 'No customisation'}
             </Txt>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, backgroundColor: t.c[stateBg] }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[stateDot] }} />
-            <Txt size={12} weight={600} color={stateFg}>
-              {stateLabel}
-            </Txt>
-          </View>
+          {state}
         </View>
+        )}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <Txt size={15} weight={600} style={{ flexShrink: 1 }}>
             {voiding ? 'Quantity to void' : 'Quantity to cancel'}
           </Txt>
-          <Stepper compact name={voiding ? 'to void' : 'to cancel'} value={qty} of={item.qty} min={1} max={item.qty} onChange={setQty} />
+          <Stepper {...(tablet ? { apart: true } : { compact: true })} name={voiding ? 'to void' : 'to cancel'} value={qty} of={item.qty} min={1} max={item.qty} onChange={setQty} />
         </View>
 
         <View style={{ gap: 10 }}>
@@ -149,7 +194,7 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
           </Txt>
           <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {REASONS.map((r) => (
-              <Chip key={r} label={r} low selected={reason === r} onPress={() => setReason(r)} />
+              <Chip key={r} label={r} low={!tablet} selected={reason === r} onPress={() => setReason(r)} />
             ))}
           </View>
         </View>
@@ -167,7 +212,28 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
       />
 
       <NotWhileTyping>
-        {prices.show ? (
+        {prices.show && tablet ? (
+          <View style={[plate(t), { paddingVertical: 4 }]}>
+            {[[failed ? 'Items total' : 'Order total', money(before), 'text'], [`${item.name_snapshot} × ${qty}`, `−${money(amount)}`, 'errorText']].map(([words, value, ink]) => (
+              <View key={ink} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, borderBottomColor: t.c.line }}>
+                <Txt size={14} weight={500} color={ink} style={{ flexShrink: 1 }}>
+                  {words}
+                </Txt>
+                <Txt size={14} weight={500} color={ink} tabular>
+                  {value}
+                </Txt>
+              </View>
+            ))}
+            <View style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <Txt size={15} weight={600}>
+                {failed ? 'New items total' : 'New total'}
+              </Txt>
+              <Txt size={24} weight={600} tabular color={known ? 'text' : 'textSecondary'} accessibilityLabel={known ? undefined : 'Working out the new total'} style={{ letterSpacing: -0.4 }}>
+                {total}
+              </Txt>
+            </View>
+          </View>
+        ) : prices.show ? (
           <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
               <Txt size={13} weight={500} color="textSecondary">
@@ -190,8 +256,8 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
               <Txt size={13} weight={500} color="textSecondary">
                 {failed ? 'New items total' : 'New total'}
               </Txt>
-              <Txt size={18} weight={600} tabular color={exact || failed ? 'text' : 'textSecondary'} accessibilityLabel={exact || failed ? undefined : 'Working out the new total'}>
-                {failed ? money(Math.max(0, before - amount)) : exact ? money(exact.total_after) : '…'}
+              <Txt size={18} weight={600} tabular color={known ? 'text' : 'textSecondary'} accessibilityLabel={known ? undefined : 'Working out the new total'}>
+                {total}
               </Txt>
             </View>
           </View>
@@ -200,6 +266,9 @@ export function CancelSheet({ item, order, busy, onClose, onSend }) {
     </BottomSheet>
   );
 }
+
+// A pale card inside a tablet's white dialog.
+const plate = (t) => [{ paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, borderWidth: 1, borderColor: t.c.insetLine, backgroundColor: t.c.inset }, t.outline];
 
 // The title. While the keyboard is up it is one short row (board 7b2): the words and a small
 // "Needs approval" tag, without the order total.

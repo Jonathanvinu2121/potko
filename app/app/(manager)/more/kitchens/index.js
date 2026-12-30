@@ -6,6 +6,9 @@ import { useLive } from '../../../../src/store/live';
 import { useCan } from '../../../../src/store/auth';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
+import { kitchenGlyph } from '../../../../src/lib/kitchen';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskKitchens } from '../../../../src/screens/desk/Kitchens';
 import { plural } from '../../../../src/lib/format';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
@@ -23,18 +26,17 @@ import { ActionSheet, MoreButton } from '../../../../src/components/Forms';
 
 const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
 
-// A kitchen's drawing (board M10): the pot for the main kitchen, a glass for the bar, a cake for
-// desserts, a chef's hat for any other.
-const kitchenGlyph = (k) =>
-  k.is_default || /kitchen/i.test(k.name) ? 'kitchen' : /bar|drink|bev|juice|coffee|chai|tea\b|mocktail|cocktail/i.test(k.name) ? 'glass' : /dessert|sweet|bake|cake|pastry|ice ?cream/i.test(k.name) ? 'cake' : 'chef-hat';
-
 // More > Kitchens (board M10): the kitchens a ticket can be sent to (Main Kitchen, Tandoor, Bar, Dessert).
 // Everything about a kitchen is decided here, on the kitchen itself:
 //   Dishes   which dishes it cooks (a dish is cooked at one kitchen)
 //   Chefs    who works there. A chef's board shows only the tickets of their kitchens, so a
 //            kitchen with no chef is cooked by nobody: that is called out.
 //   Add a kitchen with the button at the bottom.
-export default function Kitchens() {
+export default function KitchensPage() {
+  return useDesk() ? <DeskKitchens /> : <Kitchens />;
+}
+
+function Kitchens() {
   const t = useTheme();
   const router = useRouter();
   const mayDishes = useCan('menu.manage');

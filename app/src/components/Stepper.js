@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import { useTheme } from '../theme';
+import { useTablet } from '../lib/tablet';
 import { Press } from '../theme/motion';
 import { Txt } from './Txt';
 import { Glyph } from './Glyph';
@@ -9,37 +10,54 @@ import { Glyph } from './Glyph';
 //   large    the wide one in a sheet: white buttons on a grey groove, the count with its name under it
 //   tall     white, beside the main button of a sheet (54), with dark signs
 //   compact  the small one on a dish of the order (38)
+//   apart    two white buttons with the count between them (the seats of a table)
+//   mini     the smallest (34), on a dish of a tablet's order panel; with a glyph and a name it is 40
+//            high and says both between the signs: [−] ☺ 2 guests [+]
+//   onRemove at the least there is, the minus becomes a bin that calls this
 //   (none)   44 high on a grey groove, on a card (how many guests)
 //   name     what is counted ("guests"): read out, and written under the count when large
+//   under    other words under a large count ("of 4 seats")
 //   of       the most there are: the count reads "1 of 2" (compact: 42 high, as in a cancel)
-export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name, compact, of }) {
+export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name, compact, apart, mini, glyph, onRemove, what, of, under }) {
   const t = useTheme();
-  const k = large ? { h: 58, w: 60, icon: 18, size: 20 } : tall ? { h: 52, w: 36, icon: 16, size: 16 } : compact ? (of ? { h: 40, w: 40, icon: 14, size: 14 } : { h: 36, w: 30, icon: 14, size: 14 }) : { h: 44, w: 44, icon: 16, size: 16 };
+  const big = !!useTablet() && large; // a tablet's dialog has room for a larger one
+  const k = big ? { h: 62, w: 72, icon: 22, size: 24 } : mini ? { h: 32, w: 32, icon: 14, size: glyph ? 13 : 14 } : apart ? { h: 40, w: 40, icon: 16, size: 18 } : large ? { h: 58, w: 60, icon: 18, size: 20 } : tall ? { h: 52, w: 36, icon: 16, size: 16 } : compact ? (of ? { h: 40, w: 40, icon: 14, size: 14 } : { h: 36, w: 30, icon: 14, size: 14 }) : { h: 44, w: 44, icon: 16, size: 16 };
   const dark = tall || (!large && !compact);
 
-  const button = (glyph, next, label) => {
-    const disabled = next < min || next > max;
+  const button = (sign, next, label) => {
+    const bin = !!onRemove && next < min;
+    const disabled = !bin && (next < min || next > max);
     return (
       <Press
-        onPress={() => onChange(next)}
+        onPress={bin ? onRemove : () => onChange(next)}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={bin ? `Remove ${what ?? 'it'}` : label}
         accessibilityState={{ disabled }}
         aria-disabled={disabled}
-        hitSlop={compact ? 7 : 0}
+        hitSlop={compact || mini ? 7 : apart ? 4 : 0}
         style={({ pressed }) => [
           { width: k.w, height: k.h, alignItems: 'center', justifyContent: 'center' },
-          large ? [{ borderRadius: 18, backgroundColor: pressed ? t.c.fill2 : t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.06)' } : null, t.outline] : { backgroundColor: pressed ? t.c.fill2 : 'transparent' },
+          apart ? [{ borderRadius: 12, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: pressed ? t.c.fill : t.c.card }, t.outline] : large ? [{ borderRadius: 18, backgroundColor: pressed ? t.c.fill2 : t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.06)' } : null, t.outline] : { borderRadius: mini ? 9 : undefined, backgroundColor: pressed ? t.c.fill2 : 'transparent' },
         ]}
       >
-        <Glyph name={glyph} size={k.icon} color={disabled ? 'off' : dark ? 'text' : 'primary'} stroke={glyph === 'minus' ? 2.6 : 2.8} />
+        <Glyph name={bin ? 'trash' : sign} size={k.icon} color={bin ? 'errorText' : disabled ? 'off' : (mini ? sign === 'minus' : dark) ? 'text' : 'primary'} stroke={bin ? undefined : sign === 'minus' ? 2.6 : 2.8} />
       </Press>
     );
   };
 
-  const count = (
-    <View style={{ minWidth: compact ? 22 : tall ? 24 : large ? 28 : 16, alignItems: 'center' }} accessible accessibilityLabel={`${name ? `${name}: ` : 'Quantity '}${value}${of ? ` of ${of}` : ''}`}>
+  const count = mini && glyph ? (
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }} accessible accessibilityLabel={`${name}: ${value}`}>
+      <Glyph name={glyph} size={16} color="text" />
+      <Txt size={13} weight={600} tabular>
+        {value}
+      </Txt>
+      <Txt size={12} weight={500} color="textSecondary">
+        {value === 1 ? name.replace(/s$/, '') : name}
+      </Txt>
+    </View>
+  ) : (
+    <View style={{ minWidth: apart ? 28 : compact ? 22 : tall ? 24 : large ? 28 : 16, alignItems: 'center' }} accessible accessibilityLabel={`${name ? `${name}: ` : 'Quantity '}${value}${of ? ` of ${of}` : ''}`}>
       <Txt size={k.size} weight={600} tabular center>
         {value}
         {of ? (
@@ -48,9 +66,9 @@ export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name,
           </Txt>
         ) : null}
       </Txt>
-      {large && name ? (
+      {large && (under || name) ? (
         <Txt size={12} weight={500} color="textSecondary" center>
-          {name}
+          {under || name}
         </Txt>
       ) : null}
     </View>
@@ -60,14 +78,14 @@ export function Stepper({ value, onChange, min = 1, max = 99, large, tall, name,
     <View
       style={[
         { flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
-        large
-          ? { alignSelf: 'stretch', justifyContent: 'space-between', height: 72, padding: 6, borderRadius: 22, borderWidth: 1, borderColor: t.c.fill2, backgroundColor: t.c.fill }
+        mini ? [{ alignSelf: 'flex-start' }, glyph ? { height: 40, minWidth: 164, paddingHorizontal: 4, borderRadius: 12, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.inset } : { height: 34, minWidth: 84, paddingHorizontal: 1, justifyContent: 'space-between', borderRadius: 11, backgroundColor: t.c.fill }] : apart ? { gap: 8 } : large
+          ? { alignSelf: 'stretch', justifyContent: 'space-between', height: big ? 80 : 72, padding: big ? 8 : 6, borderRadius: 22, borderWidth: 1, borderColor: t.c.fill2, backgroundColor: t.c.fill }
           : compact
             ? { alignSelf: 'flex-start', height: of ? 42 : 38, borderRadius: 12, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: t.c.background }
             : tall
               ? { alignSelf: 'stretch', height: 54, paddingHorizontal: 2, borderRadius: 16, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: t.c.card }
               : { alignSelf: 'flex-start', height: k.h, borderRadius: 14, backgroundColor: t.c.fill },
-        t.outline,
+        apart ? null : t.outline,
       ]}
     >
       {button('minus', value - 1, name ? `Fewer ${name}` : 'One less')}

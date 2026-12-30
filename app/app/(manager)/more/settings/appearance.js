@@ -1,11 +1,10 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../../../src/store/auth';
 import { useSettings } from '../../../../src/store/settings';
 import { toast } from '../../../../src/store/toast';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { SettingsScreen, useAfterSave } from '../../../../src/components/SettingsScreen';
 import { Small } from '../../../../src/components/Txt';
 import { Button } from '../../../../src/components/Button';
 import { Segmented } from '../../../../src/components/Segmented';
@@ -17,9 +16,10 @@ export default function Appearance() {
   const router = useRouter();
   const user = useAuth((s) => s.user);
   const { fontSize, theme, density, preview } = useSettings();
-  const before = useRef({ fontSize, theme, density }).current;
+  const [before, setBefore] = useState({ fontSize, theme, density });
+  const afterSave = useAfterSave();
   const [saving, setSaving] = useState(false);
-  const changed = fontSize !== before.fontSize || theme !== before.theme || density !== before.density;
+  const changes = [fontSize !== before.fontSize, theme !== before.theme, density !== before.density].filter(Boolean).length;
 
   const save = async () => {
     setSaving(true);
@@ -30,7 +30,8 @@ export default function Appearance() {
       toast('Could not save on this device. Your choices apply until you sign out.', { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     }
     setSaving(false);
-    router.back();
+    setBefore({ fontSize, theme, density });
+    afterSave();
   };
   const leave = () => {
     preview(before); // leaving without saving puts the old look back
@@ -38,10 +39,13 @@ export default function Appearance() {
   };
 
   return (
-    <Screen
-      narrow
-      header={<AppHeader title="Appearance" subtitle="Theme, text size and layout" back onBack={leave} />}
-      footer={<Button title="Save Changes" disabled={!changed} loading={saving} onPress={save} />}
+    <SettingsScreen
+      title="Appearance"
+      subtitle="Theme, text size and layout"
+      onBack={leave}
+      changes={changes}
+      onRevert={() => preview(before)}
+      action={{ title: 'Save Changes', disabled: !changes, loading: saving, onPress: save }}
     >
       <View style={{ gap: 20 }}>
         <ThemePicker value={theme} onChange={(v) => preview({ theme: v })} />
@@ -54,6 +58,6 @@ export default function Appearance() {
           <Small style={{ paddingHorizontal: 8 }}>These choices are yours on this device. The restaurant’s logo is set under Restaurant Profile.</Small>
         </View>
       </View>
-    </Screen>
+    </SettingsScreen>
   );
 }

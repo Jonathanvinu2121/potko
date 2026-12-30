@@ -11,14 +11,6 @@ export const ROLES = [
 const OTHER = { cashier: { key: 'cashier', label: 'Cashier', icon: 'cash-register', home: '/payments' } };
 
 export const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', cashier: 'Cashier', chef: 'Chef', waiter: 'Waiter' };
-export const ROLE_TEXT = {
-  admin: 'Full access',
-  manager: 'Runs the floor and the team',
-  cashier: 'Billing and payments',
-  chef: 'Kitchen view only',
-  waiter: 'Takes orders, serves tables',
-};
-export const ROLE_ICON = { admin: 'shield-crown-outline', manager: 'crown-outline', cashier: 'cash-register', chef: 'chef-hat', waiter: 'room-service-outline' };
 
 // "Maya (waiter)". An admin is only "Admin" to everyone below, and that is not said twice.
 export const personLine = (name, role) => (!name ? null : !role || name.toLowerCase() === role.toLowerCase() ? name : `${name} (${role})`);

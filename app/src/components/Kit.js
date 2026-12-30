@@ -1,19 +1,20 @@
 // Small pieces the POTKO Restaurant POS design repeats on many pages.
-import { Children, useRef } from 'react';
+import { Children, useEffect, useRef } from 'react';
 import { Platform, ScrollView, TextInput, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTheme, fonts } from '../theme';
 import { Press } from '../theme/motion';
+import { useTablet } from '../lib/tablet';
 import { Txt } from './Txt';
 import { Glyph, HIDDEN } from './Glyph';
 
 // The round white button with an orange arrow at the end of a card: it opens what the card is about.
 // Drawn only; the card itself is what is touched.
-export function ArrowDot({ size = 30 }) {
+export function ArrowDot({ size = 30, on }) {
   const t = useTheme();
   return (
-    <View style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.card }, t.edge]}>
-      <Glyph name="arrow-right" size={14} color="primary" stroke={2.4} />
+    <View style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.c.primary : t.c.card }, on ? null : t.edge]}>
+      <Glyph name="arrow-right" size={14} color={on ? 'onPrimary' : 'primary'} stroke={2.4} />
     </View>
   );
 }
@@ -46,36 +47,50 @@ export function Rule({ height = 40 }) {
 // chosen one stands out in white.
 //   options  [{ value, label, line, said? }]: line is the colour (a token) of the bar; no line, no bar
 //            (the tabs of a profile: Overview | Role & Access | Activity)
-//   scroll   the row scrolls sideways instead of sharing the width (many choices)
+//   scroll   the row scrolls sideways inside its groove instead of sharing the width (many choices);
+//            the chosen one is always brought into view
 //   fit      each part grows from the width of its words instead of all being as wide
 //   ink      the colour of the words that are not chosen
-export function Segments({ options, value, onChange, scroll, fit, ink = 'textSecondary' }) {
+export function Segments({ options, value, onChange, scroll, fit, tall, ink = 'textSecondary' }) {
   const t = useTheme();
+  const short = !!useTablet(); // the words are far apart there, and every bar is as long
+  const strip = useRef(null);
+  const at = useRef({}); // where each part of a scrolling row stands
+  const room = useRef(0);
+  const show = (moving) => {
+    const me = at.current[value];
+    if (me && room.current) strip.current?.scrollTo({ x: Math.max(0, me.x - (room.current - me.width) / 2), animated: moving });
+  };
+  useEffect(() => {
+    if (scroll) show(true);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groove = { borderRadius: tall ? 16 : 14, backgroundColor: t.c.track };
   const row = (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 2, padding: 4, borderRadius: 14, backgroundColor: t.c.track }}>
+    <View accessibilityRole="tablist" style={[{ flexDirection: 'row', gap: 2, padding: 4 }, scroll ? null : groove]}>
       {options.map((option) => {
         const on = option.value === value;
         return (
           <Press
             key={String(option.value)}
             onPress={() => onChange(option.value)}
+            onLayout={scroll ? (e) => { at.current[option.value] = e.nativeEvent.layout; if (on) show(false); } : undefined}
             accessibilityRole="tab"
             accessibilityLabel={option.said ?? option.label}
             accessibilityState={{ selected: on }}
             aria-selected={on}
             hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [
-              { height: 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+              { height: tall ? 40 : 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: tall ? 12 : 10, alignItems: 'center', justifyContent: 'center' },
               // Sharing the width: every choice the same width, as on the boards.
               scroll ? null : fit ? { flexGrow: 1 } : { flex: 1, minWidth: 0 },
               on ? [{ backgroundColor: t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.08)' } : null, t.outline] : pressed ? { backgroundColor: t.c.fill2 } : null,
             ]}
           >
             <View style={{ gap: 3 }}>
-              <Txt size={13} weight={on ? 600 : 500} color={on ? 'text' : ink} numberOfLines={1} allowFontScaling={false}>
+              <Txt size={tall ? 14 : 13} weight={on ? 600 : 500} color={on ? 'text' : ink} numberOfLines={1} allowFontScaling={false}>
                 {option.label}
               </Txt>
-              {option.line ? <View style={{ height: 3, borderRadius: 2, backgroundColor: t.c[option.line] ?? option.line }} /> : null}
+              {option.line ? <View style={{ height: 3, borderRadius: 2, backgroundColor: t.c[option.line] ?? option.line, ...(short ? { width: 32, alignSelf: 'center' } : null) }} /> : null}
             </View>
           </Press>
         );
@@ -84,9 +99,11 @@ export function Segments({ options, value, onChange, scroll, fit, ink = 'textSec
   );
   if (!scroll) return row;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16 }}>
-      {row}
-    </ScrollView>
+    <View onLayout={(e) => { room.current = e.nativeEvent.layout.width; show(false); }} style={[groove, { overflow: 'hidden' }]}>
+      <ScrollView keyboardShouldPersistTaps="handled" ref={strip} horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
+        {row}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -117,8 +134,8 @@ export function PageSwitch({ options, value, onChange, label }) {
               {option.label}
             </Txt>
             {option.badge ? (
-              <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.errorText }}>
-                <Txt size={11} weight={600} color="onPrimary" tabular allowFontScaling={false}>
+              <View style={{ minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: t.name === 'dark' ? t.c.tabRed : t.c.errorText }}>
+                <Txt size={11} weight={600} color="onError" tabular allowFontScaling={false}>
                   {option.badge}
                 </Txt>
               </View>
@@ -167,7 +184,7 @@ export function CodeChip({ code, tone = 'grey' }) {
   if (!code) return null;
   const ring = tone === 'peach';
   return (
-    <View style={[{ alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: ring ? 7 : 8, paddingVertical: ring ? 1 : 3 }, ring ? { borderWidth: 1, borderColor: t.c.primaryEdge } : { backgroundColor: t.c.line }]}>
+    <View style={[{ alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: ring ? 7 : 8, paddingVertical: ring ? 1 : 3 }, ring ? { borderWidth: 1, borderColor: t.c.primaryEdge } : { backgroundColor: t.c.track }]}>
       <Txt size={10.5} weight={600} color={ring ? 'orangeInk' : 'textSecondary'} numberOfLines={1} allowFontScaling={false} style={{ textTransform: 'uppercase' }}>
         {code}
       </Txt>

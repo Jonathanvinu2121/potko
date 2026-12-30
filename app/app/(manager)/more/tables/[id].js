@@ -21,6 +21,8 @@ import { ListState, Notice } from '../../../../src/components/Feedback';
 import { IconTile } from '../../../../src/components/Picture';
 import { ActionSheet } from '../../../../src/components/Forms';
 import { FloorPlan, FloorLegend, autoPlace } from '../../../../src/components/FloorPlan';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskArea } from '../../../../src/screens/desk/Area';
 import { TableFormSheet } from '../../../../src/components/AreaSheet';
 
 const FILTERS = [
@@ -33,7 +35,12 @@ const FILTERS = [
 // category's dishes: search, switch on and off (asked first), drag into order.
 // The layout only arranges tables. What is happening at a table is shown, never set, here.
 // The area itself is edited from the Dining Areas list (its ⋮), as a category is.
-export default function AreaDetail() {
+export default function AreaPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <DeskArea key={id} id={id} /> : <AreaDetail key={id} />;
+}
+
+function AreaDetail() {
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const areas = useLive((s) => s.areas);

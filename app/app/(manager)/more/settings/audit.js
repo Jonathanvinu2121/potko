@@ -3,8 +3,8 @@ import { View } from 'react-native';
 import { api } from '../../../../src/lib/api';
 import { describe, when } from '../../../../src/lib/audit';
 import { ROLE_LABEL, personLine } from '../../../../src/lib/roles';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { SettingsScreen } from '../../../../src/components/SettingsScreen';
+import { useDesk } from '../../../../src/lib/desk';
 import { Txt, Small } from '../../../../src/components/Txt';
 import { Group } from '../../../../src/components/Card';
 import { ListRow } from '../../../../src/components/Rows';
@@ -24,6 +24,7 @@ const FILTERS = [
 // Settings > Account & Security > Audit Log: who did what, and when. Records are written by the
 // server and can never be changed or deleted.
 export default function AuditLog() {
+  const desk = useDesk(); // there the log is in the list of settings itself
   const [entity, setEntity] = useState('all');
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState(null);
@@ -47,7 +48,7 @@ export default function AuditLog() {
   }, [entity]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Screen narrow header={<AppHeader title="Audit Log" subtitle="Who did what, and when" back above={[{ label: 'Security', href: '/more/settings/security' }]} />}>
+    <SettingsScreen title="Audit Log" subtitle="Who did what, and when" above={desk ? undefined : [{ label: 'Security', href: '/more/settings/security' }]}>
       <WordTabs options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={entity} onChange={setEntity} />
       <View style={{ gap: 12, paddingTop: 10 }}>
         {!entries ? (
@@ -78,6 +79,6 @@ export default function AuditLog() {
         )}
         {entries && more ? <Button title="Show Older" variant="secondary" small loading={busy} onPress={() => load(entries[entries.length - 1].id)} /> : null}
       </View>
-    </Screen>
+    </SettingsScreen>
   );
 }

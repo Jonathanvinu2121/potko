@@ -4,6 +4,7 @@ import { palettes } from '../theme/tokens';
 import { Txt, Label, H, Small } from './Txt';
 import { Card } from './Card';
 import { Chip } from './Chip';
+import { Glyph } from './Glyph';
 
 export const THEMES = [
   { value: 'light', label: 'Light', icon: 'white-balance-sunny' },
@@ -56,12 +57,20 @@ export function ThemePicker({ value, onChange }) {
               accessibilityLabel={option.label}
               accessibilityState={{ checked: selected }}
               aria-checked={selected}
-              style={({ pressed }) => ({ flex: 1, gap: 10, alignItems: 'center', paddingTop: 8, paddingHorizontal: 8, paddingBottom: 12, borderRadius: t.radius.card, borderWidth: 2.5, borderColor: selected ? t.c.ink : t.name === 'contrast' ? t.c.line : 'transparent', backgroundColor: pressed ? t.c.fill : t.c.card, ...t.lift })}
+              style={({ pressed }) => [
+                { flex: 1, gap: 10, alignItems: 'center', paddingTop: 8, paddingHorizontal: 8, paddingBottom: 12, borderRadius: t.radius.card, backgroundColor: selected ? t.c.primaryTint : pressed ? t.c.fill : t.c.card },
+                t.lift ?? t.outline,
+                // the ring takes the place of the hairline and its padding, so the picture does not move
+                selected ? (t.picked ?? { borderWidth: 2, borderColor: t.c.primary, paddingTop: 7, paddingHorizontal: 7, paddingBottom: 11 }) : null,
+              ]}
             >
               <Sample theme={option.value} />
-              <Txt size={13} weight={600} center>
-                {option.label}
-              </Txt>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+                {selected ? <Glyph name="check" size={14} color={t.name === 'contrast' ? 'text' : 'orangeInk'} stroke={2.6} /> : null}
+                <Txt size={13} weight={600} color={selected && t.name !== 'contrast' ? 'orangeInk' : 'text'} center>
+                  {option.label}
+                </Txt>
+              </View>
             </Pressable>
           );
         })}

@@ -3,7 +3,6 @@
 //   split   a table divided by seats into parts (T4.1, T4.2), each with its own party or free
 //   joined  tables pushed together for one party (T3 + T4), served as one
 // The server stores parts and joined tables as rows of their own; this groups them back.
-import { TABLE_STATUS, FLOOR_FILTERS } from './orders';
 
 const partNumber = (label) => Number(String(label).slice(String(label).lastIndexOf('.') + 1)) || 0;
 
@@ -41,9 +40,6 @@ export const unitLabel = (unit) => (unit.kind === 'joined' ? unit.members.map((m
 // "T3 + T4" for a joined lead, else the table's own name.
 export const groupLabel = (table) => [table.label, ...(table.joined || []).map((j) => j.label)].join(' + ');
 
-export const statusIn = (filterKey) => FLOOR_FILTERS.find((f) => f.key === filterKey)?.statuses ?? [];
-export const unitMatches = (unit, statuses) => unitTables(unit).some((t) => statuses.includes(t.status));
-
 // What a drawing of the unit needs: one piece per part (or per joined table), with its seats, its
 // state and how many guests sit there (undefined when it is not known).
 export function unitPieces(unit) {
@@ -51,5 +47,3 @@ export function unitPieces(unit) {
   if (unit.kind === 'joined') return unit.members.map((m) => ({ key: m.id, seats: m.seats, status: unit.table.status, guests: unit.table.order_guests || undefined, label: m.label, short: m.label }));
   return [{ key: unit.table.id, seats: unit.table.seats, status: unit.table.status, guests: unit.table.order_guests || undefined, label: unit.table.label, short: unit.table.label }];
 }
-
-export const statusOf = (table) => TABLE_STATUS[table.status] ?? TABLE_STATUS.free;

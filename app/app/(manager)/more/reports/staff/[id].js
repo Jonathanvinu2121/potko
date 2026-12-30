@@ -5,7 +5,7 @@ import { api } from '../../../../../src/lib/api';
 import { clock, count, dayTime, duration, money } from '../../../../../src/lib/format';
 import { ROLE_LABEL } from '../../../../../src/lib/roles';
 import { describe, when } from '../../../../../src/lib/audit';
-import { bucketLabel, bucketName, isDay, periodQuery } from '../../../../../src/lib/reports';
+import { bucketLabel, bucketName, isDay, periodDates, periodQuery } from '../../../../../src/lib/reports';
 import { Screen } from '../../../../../src/components/Screen';
 import { AppHeader } from '../../../../../src/components/AppHeader';
 import { Txt, Small, Title } from '../../../../../src/components/Txt';
@@ -15,13 +15,19 @@ import { ListState } from '../../../../../src/components/Feedback';
 import { Avatar } from '../../../../../src/components/Picture';
 import { Bars } from '../../../../../src/components/Charts';
 import { RangeBar, Kpis, Kpi, Panel, Empty } from '../../../../../src/components/ReportBits';
+import { useDesk } from '../../../../../src/lib/desk';
+import { DeskStaffReport } from '../../../../../src/screens/desk/StaffReport';
 
 // How long a session lasted, or has lasted so far.
 const sessionLength = (s) => duration((new Date(s.ended_at ?? s.last_seen_at).getTime() - new Date(s.created_at).getTime()) / 60000);
 
+export default function StaffReport() {
+  return useDesk() ? <DeskStaffReport /> : <PhoneStaffReport />;
+}
+
 // More > Reports > Staff > one person: their numbers, trend, what they did and hours signed in,
 // over a period that can be changed here.
-export default function StaffReport() {
+function PhoneStaffReport() {
   const params = useLocalSearchParams();
   const id = Number(params.id);
   const [period, setPeriod] = useState(() =>
@@ -43,7 +49,7 @@ export default function StaffReport() {
   const trend = data ? data.trend.map((row) => ({ label: bucketLabel(row.bucket, data.period.unit), hint: bucketName(row.bucket, data.period.unit), value: Number(row.value) || 0 })) : [];
 
   return (
-    <Screen header={<AppHeader title="Staff Report" subtitle={data?.period.label} crumb={person?.name ?? 'Staff'} back />}>
+    <Screen header={<AppHeader title="Staff Report" subtitle={data ? periodDates(data.period) : undefined} crumb={person?.name ?? 'Staff'} back />}>
       <RangeBar period={period} onChange={setPeriod} />
       <View style={{ gap: 12, paddingTop: 14 }}>
         {!data ? (
@@ -72,8 +78,8 @@ export default function StaffReport() {
               <Kpis>
                 <Kpi label="Orders Handled" value={count(person.orders_handled)} />
                 <Kpi label="Orders Served" value={count(person.orders_served)} />
-                <Kpi label="Sales Handled" value={money(person.sales_handled)} hint="Net sales of paid bills" />
-                <Kpi label="Payments Collected" value={money(person.payments_collected)} hint="Less refunds" />
+                <Kpi label="Sales Handled" value={money(Math.round(person.sales_handled))} hint="Net sales of paid bills" />
+                <Kpi label="Payments Collected" value={money(Math.round(person.payments_collected))} hint="Less refunds" />
               </Kpis>
             )}
 

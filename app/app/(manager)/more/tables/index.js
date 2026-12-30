@@ -23,6 +23,8 @@ import { ListState } from '../../../../src/components/Feedback';
 import { Picture } from '../../../../src/components/Picture';
 import { ActionSheet } from '../../../../src/components/Forms';
 import { AreaSheet } from '../../../../src/components/AreaSheet';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskAreas } from '../../../../src/screens/desk/Areas';
 import { NO_FILTER, TableFilterSheet, filterCount } from '../../../../src/components/TableFilters';
 
 // Each kind of dining area has its drawing (board M9): a house indoors, a crown for a private room,
@@ -43,6 +45,7 @@ const AREA_LOOK = {
 export default function DiningAreas() {
   const t = useTheme();
   const router = useRouter();
+  const desk = useDesk();
   const floors = useLive((s) => s.floors);
   const areas = useLive((s) => s.areas);
   const synced = useLive((s) => s.synced);
@@ -77,6 +80,7 @@ export default function DiningAreas() {
       text: row.active ? `Waiters won’t see ${row.name} and no new orders can be taken there.` : `${row.name} shows for the waiters again.`,
       apply: () => toggle(kind, row),
     });
+  const orderAreas = (rows) => api('/areas/order', { method: 'PUT', body: { ids: rows.map((a) => a.id) } }).then(refresh).catch((err) => { fail(err); refresh(); });
   // An area moved up or down its floor: the floor's new order is saved at once.
   const moveArea = (area, step) => {
     const here = areas.filter((a) => a.floor_id === area.floor_id);
@@ -85,7 +89,7 @@ export default function DiningAreas() {
     if (from < 0 || to < 0 || to >= here.length) return;
     const rows = [...here];
     rows.splice(to, 0, rows.splice(from, 1)[0]);
-    api('/areas/order', { method: 'PUT', body: { ids: rows.map((a) => a.id) } }).then(refresh).catch((err) => { fail(err); refresh(); });
+    orderAreas(rows);
   };
   const saveFloor = async () => {
     setBusy(true);
@@ -143,6 +147,117 @@ export default function DiningAreas() {
   const removingRow = removing?.area ?? removing?.floor;
   const floorMenu = menu?.floor;
   const areaMenu = menu?.area;
+
+  const sheets = (
+    <>
+      <TableFilterSheet
+        visible={filtering}
+        onClose={() => setFiltering(false)}
+        value={filter}
+        onApply={setFilter}
+        floors={floors}
+        areas={areas}
+        tables={[]}
+        kinds={false}
+        perArea={(id) => tablesOf[id] ?? 0}
+        countOf={(choice) => areas.filter((a) => !choice.areaIds || choice.areaIds.includes(a.id)).reduce((n, a) => n + (a.table_count || 0), 0)}
+      />
+
+      <AreaSheet visible={editing !== undefined} area={editing?.id ? editing : null} floorId={editing?.floorId} onClose={() => setEditing(undefined)} onSaved={refresh} />
+
+      <BottomSheet
+        visible={!!floorForm}
+        onClose={busy ? () => {} : () => setFloorForm(null)}
+        title={floorForm?.id ? 'Rename Floor' : 'Add Floor'}
+        footer={
+          <SheetButtons onCancel={() => setFloorForm(null)} disabled={busy}>
+            <Button title={floorForm?.id ? 'Save' : 'Add Floor'} disabled={!floorForm?.name?.trim()} loading={busy} onPress={saveFloor} />
+          </SheetButtons>
+        }
+      >
+        <TextField label="Floor Name" icon="layers-outline" value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor" autoCapitalize="words" maxLength={40} />
+      </BottomSheet>
+
+      <ActionSheet
+        visible={!!areaMenu}
+        title={areaMenu?.name}
+        onClose={() => setMenu(null)}
+        actions={areaMenu ? [
+          { icon: 'pencil-outline', title: 'Edit Dining Area', subtitle: 'Name, type, and which floor it is on', onPress: () => setEditing(areaMenu) },
+          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first on its floor' : undefined, disabled: menu.index <= 0, onPress: () => moveArea(areaMenu, -1) },
+          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === menu.of - 1 ? 'It is the last on its floor' : undefined, disabled: menu.index >= menu.of - 1, onPress: () => moveArea(areaMenu, 1) },
+          { icon: 'trash-can-outline', title: 'Remove Dining Area', destructive: true, onPress: () => setRemoving({ area: areaMenu }) },
+        ] : []}
+      />
+      <ActionSheet
+        visible={!!floorMenu}
+        title={floorMenu?.name}
+        onClose={() => setMenu(null)}
+        actions={floorMenu ? [
+          { icon: 'plus', title: 'Add Dining Area Here', onPress: () => setEditing({ floorId: floorMenu.id }) },
+          { icon: 'pencil-outline', title: 'Rename Floor', onPress: () => setFloorForm({ id: floorMenu.id, name: floorMenu.name }) },
+          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first floor' : undefined, disabled: menu.index === 0, onPress: () => moveFloor(floorMenu, 'up') },
+          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === floors.length - 1 ? 'It is the last floor' : undefined, disabled: menu.index === floors.length - 1, onPress: () => moveFloor(floorMenu, 'down') },
+          { icon: floorMenu.active ? 'eye-off-outline' : 'eye-outline', title: floorMenu.active ? 'Switch Off' : 'Switch On', subtitle: floorMenu.active ? 'Hides the floor from the waiters and the Tables screen' : undefined, onPress: () => askToggle('floor', floorMenu) },
+          { icon: 'trash-can-outline', title: 'Delete Floor', destructive: true, onPress: () => setRemoving({ floor: floorMenu }) },
+        ] : []}
+      />
+      <ConfirmSheet
+        visible={!!removing}
+        title={`Delete ${removingRow?.name ?? ''}?`}
+        text={
+          removing?.floor
+            ? removing.floor.area_count
+              ? `It still has ${plural(removing.floor.area_count, 'dining area')}. Move them to another floor or delete them first.`
+              : 'The floor is removed. Old orders still show where they were served.'
+            : removingRow?.table_count
+              ? `It still has ${plural(removingRow.table_count, 'table')}. Move them to another area or delete them first.`
+              : 'The area is removed from the floor. Old orders still show where they were served.'
+        }
+        confirmLabel={removing?.floor ? 'Delete Floor' : 'Delete Area'}
+        destructive
+        blocked={!!(removing?.floor ? removing.floor.area_count : removingRow?.table_count)}
+        busy={busy}
+        onConfirm={remove}
+        onClose={() => setRemoving(null)}
+      />
+      {switcher.sheet}
+    </>
+  );
+
+  if (desk) {
+    return (
+      <DeskAreas
+        ready={synced && floors.length > 0}
+        floors={floors}
+        areas={areas}
+        matches={matches}
+        narrowed={narrowed}
+        query={query}
+        onQuery={setQuery}
+        filterOn={filterCount(filter)}
+        onFilter={() => setFiltering(true)}
+        onClear={() => { setQuery(''); setFilter(NO_FILTER); }}
+        busy={switcher.busy}
+        onSwitch={(area) => askToggle('area', area)}
+        onAdd={(floorId) => setEditing({ floorId: floorId ?? floors[0]?.id })}
+        onAddFloor={() => setFloorForm({ name: '' })}
+        onEdit={setEditing}
+        onRemove={(area) => setRemoving({ area })}
+        onOrder={orderAreas}
+        floorActions={(floor, index) => [
+          { label: 'Add dining area here', glyph: 'plus', onPress: () => setEditing({ floorId: floor.id }) },
+          { label: 'Rename floor', glyph: 'pencil', onPress: () => setFloorForm({ id: floor.id, name: floor.name }) },
+          index > 0 ? { label: 'Move up', glyph: 'chevron-up', onPress: () => moveFloor(floor, 'up') } : null,
+          index < floors.length - 1 ? { label: 'Move down', glyph: 'chevron-down', onPress: () => moveFloor(floor, 'down') } : null,
+          { label: floor.active ? 'Switch off' : 'Switch on', glyph: 'ban', onPress: () => askToggle('floor', floor) },
+          { label: 'Delete floor', glyph: 'trash', tone: 'danger', onPress: () => setRemoving({ floor }) },
+        ]}
+      >
+        {sheets}
+      </DeskAreas>
+    );
+  }
 
   return (
     <Screen
@@ -217,78 +332,7 @@ export default function DiningAreas() {
       )}
       {synced && narrowed && !areas.some(matches) ? <ListState empty art="find" title="No area matches" text={words ? 'Try another name.' : 'Change the filter to see more.'} /> : null}
 
-      <TableFilterSheet
-        visible={filtering}
-        onClose={() => setFiltering(false)}
-        value={filter}
-        onApply={setFilter}
-        floors={floors}
-        areas={areas}
-        tables={[]}
-        kinds={false}
-        perArea={(id) => tablesOf[id] ?? 0}
-        countOf={(choice) => areas.filter((a) => !choice.areaIds || choice.areaIds.includes(a.id)).reduce((n, a) => n + (a.table_count || 0), 0)}
-      />
-
-      <AreaSheet visible={editing !== undefined} area={editing?.id ? editing : null} floorId={editing?.floorId} onClose={() => setEditing(undefined)} onSaved={refresh} />
-
-      <BottomSheet
-        visible={!!floorForm}
-        onClose={busy ? () => {} : () => setFloorForm(null)}
-        title={floorForm?.id ? 'Rename Floor' : 'Add Floor'}
-        footer={
-          <SheetButtons onCancel={() => setFloorForm(null)} disabled={busy}>
-            <Button title={floorForm?.id ? 'Save' : 'Add Floor'} disabled={!floorForm?.name?.trim()} loading={busy} onPress={saveFloor} />
-          </SheetButtons>
-        }
-      >
-        <TextField label="Floor Name" icon="layers-outline" value={floorForm?.name ?? ''} onChangeText={(name) => setFloorForm((f) => ({ ...f, name }))} placeholder="e.g. Ground Floor" autoCapitalize="words" maxLength={40} />
-      </BottomSheet>
-
-      <ActionSheet
-        visible={!!areaMenu}
-        title={areaMenu?.name}
-        onClose={() => setMenu(null)}
-        actions={areaMenu ? [
-          { icon: 'pencil-outline', title: 'Edit Dining Area', subtitle: 'Name, type, and which floor it is on', onPress: () => setEditing(areaMenu) },
-          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first on its floor' : undefined, disabled: menu.index <= 0, onPress: () => moveArea(areaMenu, -1) },
-          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === menu.of - 1 ? 'It is the last on its floor' : undefined, disabled: menu.index >= menu.of - 1, onPress: () => moveArea(areaMenu, 1) },
-          { icon: 'trash-can-outline', title: 'Remove Dining Area', destructive: true, onPress: () => setRemoving({ area: areaMenu }) },
-        ] : []}
-      />
-      <ActionSheet
-        visible={!!floorMenu}
-        title={floorMenu?.name}
-        onClose={() => setMenu(null)}
-        actions={floorMenu ? [
-          { icon: 'plus', title: 'Add Dining Area Here', onPress: () => setEditing({ floorId: floorMenu.id }) },
-          { icon: 'pencil-outline', title: 'Rename Floor', onPress: () => setFloorForm({ id: floorMenu.id, name: floorMenu.name }) },
-          { icon: 'arrow-up', title: 'Move Up', subtitle: menu.index === 0 ? 'It is the first floor' : undefined, disabled: menu.index === 0, onPress: () => moveFloor(floorMenu, 'up') },
-          { icon: 'arrow-down', title: 'Move Down', subtitle: menu.index === floors.length - 1 ? 'It is the last floor' : undefined, disabled: menu.index === floors.length - 1, onPress: () => moveFloor(floorMenu, 'down') },
-          { icon: floorMenu.active ? 'eye-off-outline' : 'eye-outline', title: floorMenu.active ? 'Switch Off' : 'Switch On', subtitle: floorMenu.active ? 'Hides the floor from the waiters and the Tables screen' : undefined, onPress: () => askToggle('floor', floorMenu) },
-          { icon: 'trash-can-outline', title: 'Delete Floor', destructive: true, onPress: () => setRemoving({ floor: floorMenu }) },
-        ] : []}
-      />
-      <ConfirmSheet
-        visible={!!removing}
-        title={`Delete ${removingRow?.name ?? ''}?`}
-        text={
-          removing?.floor
-            ? removing.floor.area_count
-              ? `It still has ${plural(removing.floor.area_count, 'dining area')}. Move them to another floor or delete them first.`
-              : 'The floor is removed. Old orders still show where they were served.'
-            : removingRow?.table_count
-              ? `It still has ${plural(removingRow.table_count, 'table')}. Move them to another area or delete them first.`
-              : 'The area is removed from the floor. Old orders still show where they were served.'
-        }
-        confirmLabel={removing?.floor ? 'Delete Floor' : 'Delete Area'}
-        destructive
-        blocked={!!(removing?.floor ? removing.floor.area_count : removingRow?.table_count)}
-        busy={busy}
-        onConfirm={remove}
-        onClose={() => setRemoving(null)}
-      />
-      {switcher.sheet}
+      {sheets}
     </Screen>
   );
 }

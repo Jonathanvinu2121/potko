@@ -70,9 +70,14 @@ const light = {
   textMid: '#3B3B42', // the words of a choice that is not chosen
   textSecondary: '#62626B',
   hint: '#71717A',
+  quiet: '#A1A1AA', // a mark that says nothing yet, on a light surface: a dot, an empty tick box
+  quietLine: '#8B8B94', // the line under "All" in a row of filters
   off: '#C4C4CC',
   // surfaces
   background: '#F7F7F8',
+  panel: '#F3F3F6', // the page of a waiter's tablet, in its graphite frame
+  inset: '#FAFAFB', // a card, or the floor, on a white panel of the tablet
+  insetLine: '#E9E9EC',
   card: '#FFFFFF',
   cardLine: '#E6E6EA', // the fine edge of every card, field and sheet
   fill: '#F1F1F3',
@@ -99,12 +104,16 @@ const light = {
   cardWash: '#FFF4EC', // the warm corner of a menu category's card
   link: '#D4520E', // words that open something: Continue, View all
   seatOpen: '#FFC9AA', // a chair nobody sits on at a busy table
+  joined: '#9A5A36', // the name of a table joined to the first one
   floor: '#EFEFF2', // the floor under a plan of tables
   floorLine: '#E4E4E8',
   floorDot: '#CFCFD5',
   successHalo: 'rgba(29,122,74,0.12)', // the glow round a table whose food is ready
   chair: '#DCDCE1',
   bar: '#F4661B',
+  barSoft: '#FBB48C', // the columns of a chart beside its tallest one
+  barFaint: '#FFD3BA', // the third part of a whole
+  barPast: '#A1A1AA', // the dashed line of the period before
   knob: '#FFFFFF',
   scrim: 'rgba(24, 24, 27, 0.48)',
   toast: '#18181B',
@@ -112,6 +121,14 @@ const light = {
   toastAction: '#FFA26B',
   toastError: '#FF8F85',
   toastSuccess: '#6FD69B',
+  // drawn things that look the same on every page: the card machine, and the white paper of a QR code
+  // (a phone reads dark on white only, so it stays so in the dark theme)
+  device: '#18181B',
+  deviceTop: '#2A2A30',
+  deviceKey: '#34343A',
+  deviceScreen: '#0F0F12',
+  paper: '#FFFFFF',
+  paperInk: '#18181B',
   shadow: 'rgba(24, 24, 27, 0.16)',
   shadowNear: 'rgba(24, 24, 27, 0.08)',
   lift: 'rgba(24, 24, 27, 0.04)',
@@ -131,6 +148,7 @@ const light = {
   headOnline: '#34B36A',
   tabGreen: '#1F9D55',
   tabRed: '#D64541',
+  countRed: '#B42318', // a count that needs somebody, on the desktop (white words 6.6:1)
   tabBlue: '#2B6CB0', // a number on a tab: new (the kitchen's new orders)
   dockShadow: 'rgba(24, 24, 27, 0.10)',
   headOffline: '#FF8A80',
@@ -188,6 +206,9 @@ const dark = {
   hint: '#8B8B94',
   off: '#52525B',
   background: '#0E0E10',
+  panel: '#0E0E10',
+  inset: '#141417',
+  insetLine: '#2C2C33',
   card: '#1C1C21',
   cardLine: '#2A2A31',
   fill: '#26262C',
@@ -211,7 +232,11 @@ const dark = {
   voidLine: '#B76AAD',
   cardWash: '#241812',
   link: '#FF9A5C',
+  barSoft: '#A35A31',
+  barFaint: '#6B4229',
+  barPast: '#71717A',
   seatOpen: '#5A3220',
+  joined: '#E3B196',
   floor: '#141417',
   floorLine: '#2A2A31',
   floorDot: '#34343A',
@@ -219,6 +244,10 @@ const dark = {
   chair: '#3A3A42',
   scrim: 'rgba(0, 0, 0, 0.62)',
   toast: '#26262C',
+  device: '#34343A',
+  deviceTop: '#4A4A52',
+  deviceKey: '#5B5B64',
+  deviceScreen: '#0B0B0D',
   shadow: 'rgba(0, 0, 0, 0.5)',
   shadowNear: 'rgba(0, 0, 0, 0.3)',
   lift: 'rgba(0, 0, 0, 0)',
@@ -270,6 +299,8 @@ const contrast = {
   lateHead: '#A31212',
   allergyFill: '#7A0C0C',
   error: '#A31212',
+  tabRed: '#B3201C',
+  tabGreen: '#0B6B3A',
   errorPressed: '#7F0C0C',
   errorTint: '#FFE0E0',
   errorLine: '#A31212',
@@ -278,8 +309,13 @@ const contrast = {
   textMid: '#000000',
   textSecondary: '#1F2933',
   hint: '#333333',
+  quiet: '#333333',
+  quietLine: '#333333',
   off: '#000000',
   background: '#FFFFFF',
+  panel: '#FFFFFF',
+  inset: '#FFFFFF',
+  insetLine: '#000000',
   card: '#FFFFFF',
   cardLine: '#000000',
   fill: '#F0F0F0',
@@ -303,14 +339,23 @@ const contrast = {
   cardWash: '#FFFFFF',
   link: '#8F3209',
   seatOpen: '#BDBDBD',
+  joined: '#3A1D0B',
   floor: '#FFFFFF',
   floorLine: '#000000',
   floorDot: '#9A9A9A',
   successHalo: 'rgba(0,0,0,0)',
   chair: '#8A8A8A',
   bar: '#8F3209',
+  barSoft: '#C27A52',
+  barFaint: '#E3B79E',
+  barPast: '#4A4A4A',
   scrim: 'rgba(0, 0, 0, 0.7)',
   toast: '#000000',
+  device: '#000000',
+  deviceTop: '#000000',
+  deviceKey: '#5A5A5A',
+  deviceScreen: '#1A1A1A',
+  paperInk: '#000000',
   shadow: 'rgba(0, 0, 0, 0)',
   shadowNear: 'rgba(0, 0, 0, 0)',
   lift: 'rgba(0, 0, 0, 0)',
@@ -362,6 +407,7 @@ export const TYPE = [
   [20, 26, -0.015],
   [22, 28, -0.014],
   [24, 30, -0.017], // a page's title
+  [26, 33, -0.019], // a desktop page's title
   [32, 40, -0.025],
   [40, 48, -0.025], // the amount to collect
 ];

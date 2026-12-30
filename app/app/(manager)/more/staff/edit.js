@@ -3,7 +3,10 @@ import { Pressable, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '../../../../src/theme';
 import { useAuth, useCan } from '../../../../src/store/auth';
-import { useStaff, SENIOR } from '../../../../src/store/staff';
+import { useStaff } from '../../../../src/store/staff';
+import { floorsOf, includedTables, LIMITS, limitWrong, neverSeesPrices, PAYMENT, roleLocked, rolesFor, staffBody, staffProblem, startStaff } from '../../../../src/lib/staffForm';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskStaffForm } from '../../../../src/screens/desk/StaffForm';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { plural } from '../../../../src/lib/format';
@@ -22,58 +25,6 @@ import { Glyph } from '../../../../src/components/Glyph';
 import { ArrowDot, ListCard, Pick, Segments, TileHead } from '../../../../src/components/Kit';
 import { ResetPasswordSheet } from '../../../../src/components/StaffSheets';
 
-const LOGIN = /^[A-Za-z0-9._@+-]{3,60}$/;
-const ROLE_ORDER = ['waiter', 'chef', 'cashier', 'manager', 'admin'];
-const LIMITS = [0, 3, 5, 10, 15, 20];
-
-// The ids from the first to the last table of a range, in the area's own order.
-function rangeIds(tables, from, to) {
-  const a = tables.findIndex((x) => x.id === from);
-  const b = tables.findIndex((x) => x.id === to);
-  if (a < 0 || b < 0) return [];
-  return tables.slice(Math.min(a, b), Math.max(a, b) + 1).map((x) => x.id);
-}
-
-// What the server keeps for a waiter: nothing at all means every area and table, now and later.
-function accessBody(areas, tables, rules) {
-  const on = areas.filter((a) => rules[a.id]?.on);
-  if (on.length === areas.length && on.every((a) => rules[a.id].mode === 'all')) return {};
-  const out = {};
-  for (const area of on) {
-    const rule = rules[area.id];
-    const mine = tables.filter((x) => x.area_id === area.id);
-    if (rule.mode === 'tables') out[area.id] = { mode: 'tables', tables: rule.tables };
-    else if (rule.mode === 'range') out[area.id] = { mode: 'tables', tables: rangeIds(mine, rule.from, rule.to), from: rule.from, to: rule.to };
-    else out[area.id] = { mode: 'all' };
-  }
-  return { areas: out };
-}
-
-// The form's rules from what is saved for a person (or everything, for a new one).
-function rulesFrom(areas, saved) {
-  const given = saved?.areas || {};
-  const everywhere = Object.keys(given).length === 0;
-  return Object.fromEntries(
-    areas.map((area) => {
-      const rule = given[area.id];
-      if (everywhere || !rule) return [area.id, { on: everywhere, mode: 'all', tables: [], from: null, to: null }];
-      const ranged = rule.mode === 'tables' && Number.isInteger(rule.from) && Number.isInteger(rule.to);
-      return [area.id, { on: true, mode: rule.mode === 'tables' ? (ranged ? 'range' : 'tables') : 'all', tables: rule.tables || [], from: rule.from ?? null, to: rule.to ?? null }];
-    })
-  );
-}
-
-// Dining areas grouped by floor. With one floor there is a single group with no name.
-function floorsOf(areas) {
-  const groups = [];
-  for (const area of areas) {
-    let group = groups.find((g) => g.id === area.floor_id);
-    if (!group) groups.push((group = { id: area.floor_id, name: area.floor_name, areas: [] }));
-    group.areas.push(area);
-  }
-  return groups.length > 1 ? groups : [{ id: null, name: null, areas }];
-}
-
 // The parts each role has. The role itself is chosen in Details, with the name and Staff ID.
 const ROLE_STEPS = {
   waiter: ['areas', 'tables', 'payment', 'prices'],
@@ -83,12 +34,6 @@ const ROLE_STEPS = {
   admin: [],
 };
 const STEP_NAMES = { basic: 'Details', areas: 'Dining areas', tables: 'Tables', payment: 'Payment', prices: 'Prices', terminals: 'Kitchens', business: 'Access', summary: 'Review' };
-const PAYMENT = {
-  take: { title: 'Can take payment', text: 'Makes the bill and takes payment directly' },
-  close: { title: 'Close table only', text: 'Closes the table; a manager or cashier takes the payment' },
-  none: { title: 'No access', text: 'Cannot close the table or take payment' },
-};
-
 // A small grey heading over a group of the form: ROLE, PASSWORD, DISCOUNT WITHOUT APPROVAL.
 function Label({ children }) {
   return (
@@ -130,7 +75,13 @@ function TableChips({ tables, picked, onPress }) {
 //     open any part. The role is chosen in Details.
 //   ?step=areas (from a row of the profile): that one part on its own, with Cancel and Save.
 //   ?step=role (Change role on the profile): the tabs, from Details where the role is.
-export default function StaffForm() {
+export default function StaffFormPage() {
+  const { id } = useLocalSearchParams();
+  // Another person (or a new one after an edited one) starts a form of its own.
+  return useDesk() ? <DeskStaffForm key={id ?? 'new'} /> : <StaffForm key={id ?? 'new'} />;
+}
+
+function StaffForm() {
   const t = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -152,23 +103,11 @@ export default function StaffForm() {
   useEffect(() => {
     if (status !== 'ready' || form) return;
     if (!id) {
-      setForm({ name: '', login_id: '', phone: '', email: '', password: '', image_id: null, role: 'waiter', active: true, rules: rulesFrom(areas, null), payment: 'take', prices: true, terminals: [], limit: 3, custom: false, customText: '', reports: true, approvals: true });
+      setForm(startStaff(null, areas));
       return;
     }
     api(`/users/${id}`)
-      .then(({ user }) => {
-        const limit = Number(user.discount_limit ?? user.discount_limit_pct ?? 3);
-        const custom = !LIMITS.includes(limit);
-        setForm({
-          name: user.name, login_id: user.login_id, phone: user.phone ?? '', email: user.email ?? '', password: '', image_id: user.image_id, role: user.role, active: user.active,
-          rules: rulesFrom(areas, user.role === 'waiter' ? user.access : null),
-          payment: user.payment_access ?? (user.can_collect_payment === false ? 'close' : 'take'),
-          prices: user.permissions?.['prices.view'] !== false,
-          terminals: user.terminals ?? [], limit, custom, customText: custom ? String(limit) : '',
-          reports: user.permissions?.['reports.view'] !== false,
-          approvals: user.permissions?.['approvals.decide'] !== false,
-        });
-      })
+      .then(({ user }) => setForm(startStaff(user, areas)))
       .catch((err) => setFailed(err.message));
   }, [status, form, id, areas]);
 
@@ -190,35 +129,11 @@ export default function StaffForm() {
   const onAreas = areas.filter((a) => form.rules[a.id]?.on);
   const tablesOf = (area) => tables.filter((x) => x.area_id === area.id);
   const setRule = (areaId, changes) => set({ rules: { ...form.rules, [areaId]: { ...form.rules[areaId], ...changes } } });
-  const included = (area) => {
-    const rule = form.rules[area.id];
-    const mine = tablesOf(area);
-    return rule.mode === 'all' ? mine : rule.mode === 'tables' ? mine.filter((x) => rule.tables.includes(x.id)) : mine.filter((x) => rangeIds(mine, rule.from, rule.to).includes(x.id));
-  };
+  const included = (area) => includedTables(area, tables, form.rules);
   const allTables = onAreas.every((a) => form.rules[a.id].mode === 'all');
-  // A waiter who does not take payment never sees an amount: their prices are not a choice.
-  const hidden = form.role === 'waiter' && form.payment !== 'take';
-  const limitWrong = form.custom && !(/^\d{1,3}(\.\d{1,2})?$/.test(form.customText.trim()) && Number(form.customText) <= 100);
-
-  // Why a part cannot be left yet, or null when it is complete.
-  const problemOf = (key) =>
-    ({
-      basic: () =>
-        !form.name.trim() ? 'Enter their full name'
-          : !LOGIN.test(form.login_id.trim()) ? 'The Staff ID is 3 to 60 letters, digits, dots or dashes. An email address works too.'
-            : !id && form.password.length < 6 ? 'The password needs at least 6 characters'
-              : null,
-      areas: () => (areas.length > 0 && onAreas.length === 0 ? 'Choose at least one dining area' : null),
-      tables: () => {
-        const empty = onAreas.find((a) => form.rules[a.id].mode !== 'all' && included(a).length === 0);
-        return empty ? `Choose the tables of ${empty.name}` : null;
-      },
-      payment: () => (limitWrong ? 'Enter a discount limit from 0 to 100%' : null),
-      prices: () => (form.role === 'cashier' && limitWrong ? 'Enter a discount limit from 0 to 100%' : null),
-      terminals: () => (form.terminals.length === 0 ? 'Choose at least one kitchen' : null),
-      business: () => null,
-      summary: () => null,
-    })[key]();
+  const hidden = neverSeesPrices(form);
+  const wrongLimit = limitWrong(form);
+  const problemOf = (key) => staffProblem(key, form, { id, areas, tables });
   // On Review, anything left undone anywhere stops the save.
   const problem = last ? steps.map(problemOf).find(Boolean) ?? null : problemOf(current);
 
@@ -233,22 +148,7 @@ export default function StaffForm() {
   const save = async () => {
     setBusy(true);
     try {
-      const body = { name: form.name, login_id: form.login_id.trim(), phone: form.phone, email: form.email, image_id: form.image_id, role: form.role };
-      if (!id) body.password = form.password;
-      if (form.role === 'waiter') {
-        body.access = accessBody(areas, tables, form.rules);
-        body.payment_access = form.payment;
-      }
-      if (form.role === 'chef') body.terminals = form.terminals;
-      if (form.role === 'waiter' || form.role === 'cashier') {
-        body.discount_limit_pct = form.limit;
-        body.permissions = { 'prices.view': form.prices };
-      }
-      if (form.role === 'manager' && isAdmin) {
-        body.permissions = { 'reports.view': form.reports, 'overview.view': form.reports, 'approvals.decide': form.approvals };
-      }
-      if (id && !myself) body.active = form.active;
-      if (myself) delete body.role;
+      const body = staffBody(form, { id, myself, isAdmin, areas, tables });
       const { user } = id ? await api(`/users/${id}`, { method: 'PATCH', body }) : await api('/users', { method: 'POST', body });
       toast(id ? `${user.name} saved` : `${user.name} added. Tell them their Staff ID and password.`, { tone: 'success', duration: id ? 2500 : 5000 });
       await load();
@@ -263,7 +163,7 @@ export default function StaffForm() {
   const areasText = onAreas.length === areas.length && allTables ? 'All dining areas' : onAreas.map((a) => a.name).join(', ');
   const tablesText = allTables ? 'All tables' : onAreas.flatMap(included).map((x) => x.label).join(', ');
   const limitText = form.limit ? `Up to ${form.limit}%` : 'None';
-  const roles = ROLE_ORDER.filter((role) => role !== 'admin' || isAdmin || form.role === 'admin');
+  const roles = rolesFor(form, isAdmin);
 
   // The discount they may give on their own: the usual steps, or a figure of the manager's own.
   const discount = (
@@ -273,7 +173,7 @@ export default function StaffForm() {
         {LIMITS.map((n) => (
           <Pick key={n} hug label={n ? `Up to ${n}%` : 'None'} selected={!form.custom && form.limit === n} onPress={() => set({ limit: n, custom: false })} />
         ))}
-        <Pick hug lead="pencil" label={form.custom && !limitWrong ? `Custom · ${form.limit}%` : 'Custom'} selected={form.custom} onPress={() => set({ custom: true, customText: form.customText || String(form.limit) })} />
+        <Pick hug lead="pencil" label={form.custom && !wrongLimit ? `Custom · ${form.limit}%` : 'Custom'} selected={form.custom} onPress={() => set({ custom: true, customText: form.customText || String(form.limit) })} />
       </View>
       {form.custom ? (
         <TextField
@@ -287,7 +187,7 @@ export default function StaffForm() {
           placeholder="e.g. 12"
           keyboardType="decimal-pad"
           maxLength={6}
-          error={limitWrong && form.customText ? 'A limit is between 0 and 100' : undefined}
+          error={wrongLimit && form.customText ? 'A limit is between 0 and 100' : undefined}
         />
       ) : null}
     </View>
@@ -339,7 +239,7 @@ export default function StaffForm() {
               <Label>Role</Label>
               <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {roles.map((role) => (
-                  <Pick key={role} hug label={ROLE_LABEL[role]} selected={form.role === role} disabled={!!myself || (SENIOR.includes(role) && !isAdmin && form.role !== role)} onPress={() => set({ role })} />
+                  <Pick key={role} hug label={ROLE_LABEL[role]} selected={form.role === role} disabled={roleLocked(role, form, { myself, isAdmin })} onPress={() => set({ role })} />
                 ))}
               </View>
               {myself ? (

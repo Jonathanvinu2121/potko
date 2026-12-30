@@ -1,16 +1,16 @@
-import { Children, cloneElement, useEffect, useState } from 'react';
+import { Children, cloneElement, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '../theme';
-import { useAuth, useCan } from '../store/auth';
-import { useLive } from '../store/live';
 import { send } from '../lib/ws';
 import { toast } from '../store/toast';
 import { useNow, minutesSince } from '../lib/useNow';
-import { money, orderLabel, clock, duration, tableName, plural } from '../lib/format';
+import { money, clock, duration, tableName, plural } from '../lib/format';
 import { printReceipt, shareReceipt } from '../lib/receipt';
-import { isOpen, allSettled, amountDue, goodPayments, methodLabel, pendingDiscount, liveItems, handedOver, METHODS, TYPE_LABEL } from '../lib/orders';
+import { isOpen, methodLabel, liveItems, TYPE_LABEL } from '../lib/orders';
+import { useBill, quickCash, shares, wayName, GLYPH } from '../lib/useBill';
 import { useSeesBills } from '../lib/prices';
+import { usePlaceNames } from '../lib/places';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
 import { Txt, H, Small } from '../components/Txt';
@@ -18,7 +18,6 @@ import { Icon } from '../components/Icon';
 import { Glyph } from '../components/Glyph';
 import { Card, Dash, Group } from '../components/Card';
 import { Button } from '../components/Button';
-import { BottomSheet } from '../components/BottomSheet';
 import { EmptyState } from '../components/EmptyState';
 import { Line } from '../components/Lists';
 import { Success, Notice, Why } from '../components/Feedback';
@@ -26,46 +25,18 @@ import { BillItems } from '../components/OrderLines';
 import { BillSummary } from '../components/BillSummary';
 import { ConfirmSheet } from '../components/ConfirmSheet';
 import { DiscountSheet } from '../components/DiscountSheet';
+import { PaymentCheck } from '../components/PaymentCheck';
 import { Pick, MoneyField } from '../components/Kit';
 import { NoteField } from '../components/ItemSheet';
-import { plans } from '../lib/splitPlans';
+import { usePane } from '../lib/desk';
+import { DeskBill } from './desk/DeskBill';
 
-const num = (text) => Number(String(text).replace(/[^0-9.]/g, '')) || 0;
-const round2 = (n) => Math.round(n * 100) / 100;
-
-// The drawing on each way to pay. Paytm and PhonePe are UPI apps, so they share its drawing.
-const GLYPH = { cash: 'cash', upi: 'upi', card: 'card', split: 'split', later: 'later', other: 'dots' };
-// Paytm and PhonePe are UPI apps: they stand under the one UPI choice, and the app is picked below it.
-const UPI_APPS = ['upi', 'paytm', 'phonepe'];
-const kindOf = (m) => (UPI_APPS.includes(m) ? 'upi' : m);
-const wayName = (m) => (m === 'later' ? 'Pay later' : METHODS[m]?.label ?? m);
-
-
-// Round amounts a guest is likely to hand over: the exact bill, then the next 50, 100, 500, 1,000
-// and 2,000 (₹861: ₹861, ₹900, ₹1,000, ₹2,000).
-function quickCash(due) {
-  const up = (step) => Math.ceil(due / step) * step;
-  return [...new Set([due, up(50), up(100), up(500), up(1000), up(2000)])].filter((v) => v >= due).slice(0, 4);
-}
-
-// An equal split of what is still due among the parts not yet paid, in whole rupees; the last part
-// takes what is left over (₹862 in three: ₹287, ₹287, ₹288).
-function shares(due, n) {
-  const base = n > 1 ? Math.floor(due / n) : due;
-  if (n <= 1 || base <= 0) return [due];
-  return [...Array(n - 1).fill(base), round2(due - base * (n - 1))];
-}
-
-// The parts of an equal split: the payments made so far fill the first ones, the rest share what is due.
-function partsOf(n, takings, due) {
-  const done = takings.map((p) => ({ amount: p.amount, payment: p }));
-  return due > 0 ? [...done, ...shares(due, Math.max(1, n - done.length)).map((amount) => ({ amount }))] : done;
-}
-
-// Choices three to a row, all the same width (a short last row keeps their size).
+// Choices three to a row, all the same width (a short last row keeps their size). Where there is room
+// (a desktop) they share one row, so that the cash, the change and the button below are in view together.
 function Three({ label, gap = 10, children }) {
   const [width, setWidth] = useState(0);
-  const cell = width > 0 ? (width - gap * 2) / 3 : null;
+  const across = width >= 480 ? Math.max(3, Children.toArray(children).length) : 3;
+  const cell = width > 0 ? (width - gap * (across - 1)) / across : null;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {cell ? Children.map(children, (child) => (child ? cloneElement(child, { style: { flexGrow: 0, flexBasis: cell } }) : child)) : children}
@@ -188,45 +159,27 @@ function PartRow({ label, sub, amount, state, first }) {
 
 // One bill from review to money: the dishes and totals, a discount if needed, the payment (in one
 // go, in equal parts or typed amounts, or later at the counter), and what follows a payment.
-//   paths  where "Edit order" and the trail lead for this role
-export function BillScreen({ orderId, paths }) {
+//   paths    where "Edit order" and the trail lead for this role
+//   onLeave  beside the payment queue (a desktop): called when the bill is finished with, in place of
+//            going back a page
+//   queue    there too, while the queue is folded away: the bill's place in it (see DeskBill)
+export function BillScreen({ orderId, paths, onLeave, queue }) {
   const t = useTheme();
+  const placeOf = usePlaceNames();
   const router = useRouter();
   // A closed table has no order screen to go back to: return to the list instead.
-  const leave = () => (router.dismissTo ? router.dismissTo(paths.list) : router.navigate(paths.list));
+  const pane = usePane();
+  const back = () => (onLeave ? onLeave() : router.back());
+  const leave = () => (onLeave ? onLeave() : router.dismissTo ? router.dismissTo(paths.list) : router.navigate(paths.list));
   const toOrder = () => (router.canGoBack() ? router.back() : router.navigate(paths.order(orderId)));
-  const restaurant = useAuth((s) => s.restaurant);
-  const me = useAuth((s) => s.user);
-  const collects = useCan('payments.collect');
-  const closes = useCan('tables.close');
-  const reopens = useCan('orders.manage'); // a manager's power: put back a table its waiter closed
   const seesBills = useSeesBills();
-  const order = useLive((s) => s.orders.find((o) => o.id === orderId));
-  const table = useLive((s) => s.tables.find((x) => x.id === order?.table_id));
+  const bill = useBill(orderId, { onLater: leave });
+  const { restaurant, me, collects, reopens, order, step, setStep, busy, act, due } = bill;
   const now = useNow();
-  const [step, setStep] = useState('review'); // review -> pay -> split -> done
   const [discounting, setDiscounting] = useState(false);
-  const [method, setMethod] = useState(null); // the way to pay chosen on the payment page
-  const [ways, setWays] = useState(null); // equal parts on the split card; 0 is custom amounts
-  const [partMethod, setPartMethod] = useState(null); // how the next part is paid
-  const [part, setPart] = useState(''); // the next typed amount
-  const [pill, setPill] = useState(null); // a round amount of cash handed over
-  const [typed, setTyped] = useState(''); // or one typed in
-  const [reference, setReference] = useState('');
-  const [app, setApp] = useState(null); // which UPI app, when the restaurant takes more than one
-  const [checking, setChecking] = useState(null); // { method, amount, part }: did it go through?
-  const [busy, setBusy] = useState(null);
-  const [last, setLast] = useState(null); // the payment that settled the bill
   const [reopening, setReopening] = useState(false);
-  const due = order ? amountDue(order) : 0;
-
-  // The next typed amount starts at everything still due, and again after each payment.
-  useEffect(() => {
-    if (step === 'split') setPart(due > 0 ? String(due) : '');
-  }, [step, due]);
 
   const inOrder = paths.order(orderId).startsWith('/given-orders');
-  const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
   const short = order ? (order.type === 'dine_in' && order.table_label ? order.table_label : `#${order.number}`) : 'Bill';
   // Orders › T10 › Payment › Split for a waiter. At the counter the bill and its payment are both
   // Payments › T10 (boards M4b and M4d); only the split goes a step further.
@@ -256,115 +209,9 @@ export function BillScreen({ orderId, paths }) {
     );
   }
 
-  const name = orderLabel(order);
-  const dineIn = order.type === 'dine_in';
-  // Its waiter closed the table: the bill is here, the table is free, and nothing more can be added
-  // unless a manager reopens it, which works only while nobody new is at the table.
-  const closed = handedOver(order);
-  const taken = closed && dineIn && !!table && (table.status !== 'free' || !!table.locked_by);
-  const paid = goodPayments(order);
-  const takings = paid.filter((p) => p.kind !== 'refund');
-  const waitingDiscount = pendingDiscount(order);
-  const blocked = !allSettled(order)
-    ? 'Serve or remove every dish before taking payment.'
-    : order.pending_approvals.length > 0
-      ? 'A request on this order is waiting for a manager.'
-      : null;
-
-  // The ways to pay, in the design's order: Cash, UPI, Card (and any UPI app taken), Split, Pay
-  // later, Other. Pay later closes the order and leaves the bill with the counter.
-  const methods = (restaurant?.settings?.payment_methods ?? ['cash', 'upi', 'card']).filter((m) => m !== 'split');
-  const canLater = !closed && closes && (order.waiter_id === me?.id || reopens);
-  const apps = methods.filter((m) => UPI_APPS.includes(m));
-  const kinds = [...new Set(methods.map(kindOf))];
-  const appOf = (kind) => (kind === 'upi' ? (app && apps.includes(app) ? app : apps[0]) : kind);
-  const tiles = [...kinds.filter((m) => m !== 'other'), 'split', ...(canLater ? ['later'] : []), ...(kinds.includes('other') ? ['other'] : [])];
-  const chosen = method && tiles.includes(method) ? method : tiles[0];
-  const cash = chosen === 'cash' ? (pill ?? (typed !== '' ? num(typed) : null)) : null;
-  const change = cash !== null ? round2(cash - due) : null;
-  const shortCash = cash !== null && cash < due;
-  const payProblem = shortCash ? `${money(cash)} is less than ${money(due)}.` : null;
-
-  const act = async (key, fn) => {
-    setBusy(key);
-    try {
-      await fn();
-    } catch (err) {
-      fail(err);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  // Records one payment. `part` is one part of a bill paid in parts.
-  const record = (m, amount, { part: isPart, failed } = {}) =>
-    act(failed ? 'failed' : 'pay', async () => {
-      const after = await send('payment.add', {
-        orderId: order.id,
-        method: m,
-        amount: amount < due ? amount : undefined,
-        received: m === 'cash' && !isPart && cash !== null ? cash : undefined,
-        reference: m !== 'cash' ? reference.trim() || undefined : undefined,
-        status: failed ? 'failed' : 'successful',
-      });
-      setChecking(null);
-      if (failed) return toast('Recorded as failed. The bill is still open.', { icon: 'close-circle-outline', tone: 'error', duration: 4000 });
-      setPill(null);
-      setTyped('');
-      setReference('');
-      if (isOpen(after)) {
-        toast(`${money(amount)} by ${methodLabel(m)} recorded · ${money(amountDue(after))} left`, { tone: 'success', duration: 4000 });
-        return;
-      }
-      plans.delete(order.id);
-      setLast({ amount, method: m, change: m === 'cash' && !isPart && change > 0 ? change : 0, split: after.payment_method === 'split' });
-      setStep('done');
-    });
-
-  // Cash is taken as it is. Any other way is asked first whether it went through; a failed try is
-  // recorded too, and the bill stays open.
-  const collect = (m, amount, isPart) => (m === 'cash' ? record(m, amount, { part: isPart }) : setChecking({ method: m, amount, part: isPart }));
-
-  const payLater = () =>
-    act('later', async () => {
-      await send('order.handover', { orderId: order.id });
-      toast(`${name} closed · ${money(due)} to pay later`, { tone: 'success', duration: 4000 });
-      leave();
-    });
-
-  const guests = Number(order.guests) || 0;
-  const n = ways ?? (guests >= 2 && guests <= 4 ? guests : 2);
-  const startSplit = () => {
-    plans.set(order.id, { n });
-    setPartMethod(null);
-    setStep('split');
-  };
-  const toPay = () => setStep(takings.length > 0 && plans.has(order.id) ? 'split' : 'pay');
-
-  const checkSheet = (
-    <BottomSheet
-      visible={!!checking}
-      onClose={busy ? () => {} : () => setChecking(null)}
-      title={checking ? `${money(checking.amount)} by ${methodLabel(checking.method)}` : ''}
-      subtitle="Confirm only when the payment has gone through. A failed try is recorded and the bill stays open."
-      footer={
-        <View style={{ gap: 10 }}>
-          <Button title="Payment received" icon="check" loading={busy === 'pay'} disabled={busy === 'failed'} onPress={() => record(checking.method, checking.amount, { part: checking.part })} />
-          <Button title="Payment failed" icon="close" variant="secondary" loading={busy === 'failed'} disabled={busy === 'pay'} onPress={() => record(checking.method, checking.amount, { part: checking.part, failed: true })} />
-        </View>
-      }
-    >
-      {checking && checking.amount < due ? (
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 12 }}>
-          <H style={{ flex: 1 }}>Left to pay after this</H>
-          <Txt size={20} weight={600} tabular>
-            {money(round2(due - checking.amount))}
-          </Txt>
-        </View>
-      ) : null}
-    </BottomSheet>
-  );
-
+  const { name, dineIn, closed, taken, paid, takings, waitingDiscount, blocked, apps, kinds, appOf, setApp, tiles, chosen, setMethod } = bill;
+  const { pill, setPill, typed, setTyped, change, shortCash, payProblem, reference, setReference, collect, payLater, last, guests, n, setWays, startSplit, toPay } = bill;
+  const checkSheet = <PaymentCheck bill={bill} />;
   const half = { flex: 1, minHeight: 52, paddingHorizontal: 8 };
 
   // ---------- After a successful payment ----------
@@ -373,15 +220,15 @@ export function BillScreen({ orderId, paths }) {
     return (
       <Screen
         narrow
-        header={header('Paid', [], () => router.back())}
+        header={header('Paid', [], onLeave ? undefined : back)}
         footer={
           seated ? (
             <View style={{ gap: 4 }}>
               <Button title="Close table" loading={busy === 'close'} onPress={() => act('close', async () => { await send('order.close', { orderId: order.id }); toast(`${name} closed and free again`, { tone: 'success' }); leave(); })} />
-              <Button title="Guests are still seated" variant="link" quiet onPress={() => router.back()} />
+              <Button title="Guests are still seated" variant="link" quiet onPress={back} />
             </View>
           ) : (
-            <Button title="Done" onPress={() => router.back()} />
+            <Button title="Done" onPress={back} />
           )
         }
       >
@@ -414,13 +261,7 @@ export function BillScreen({ orderId, paths }) {
 
   // ---------- Paying in parts ----------
   if (step === 'split') {
-    const plan = plans.get(order.id) ?? { n: 0 };
-    const equal = plan.n > 0;
-    const parts = equal ? partsOf(plan.n, takings, due) : null;
-    const current = parts ? parts.findIndex((p) => !p.payment) : -1;
-    const pm = partMethod && kinds.includes(partMethod) ? partMethod : kinds[0];
-    const amount = equal ? (parts[current]?.amount ?? due) : num(part);
-    const splitProblem = equal ? null : !(amount > 0) ? 'Type the amount of this payment.' : amount > due ? `Only ${money(due)} is left to pay.` : null;
+    const { plan, equal, parts, current, pm, setPartMethod, part, setPart, amount, splitProblem } = bill;
     const share = Math.round((Math.min(order.paid_total, order.total) / (order.total || 1)) * 100);
     const rows = equal
       ? parts.map((p, i) => (
@@ -531,7 +372,7 @@ export function BillScreen({ orderId, paths }) {
             {chosen === 'split' ? (
               <Button title="Continue to split" after="arrow-right" disabled={!!blocked || due <= 0} onPress={startSplit} />
             ) : chosen === 'later' ? (
-              <Button title="Confirm pay later" amount={money(due)} loading={busy === 'later'} disabled={!!blocked} onPress={payLater} />
+              <Button title="Confirm pay later" amount={money(due)} loading={busy === 'later'} disabled={!!blocked} onPress={() => payLater()} />
             ) : (
               <Button title="Confirm payment" amount={money(due)} loading={busy === 'pay'} disabled={!!payProblem || !!blocked} onPress={() => collect(appOf(chosen), due, false)} />
             )}
@@ -660,6 +501,55 @@ export function BillScreen({ orderId, paths }) {
   }
 
   // ---------- Bill review ----------
+  const sheets = (
+    <>
+      <DiscountSheet visible={discounting} order={order} onClose={() => setDiscounting(false)} onApplied={collects && !pane ? toPay : undefined} next={collects && !pane ? 'Proceed to payment' : 'Apply discount'} />
+      <ConfirmSheet
+        visible={reopening}
+        title={`Reopen ${name}?`}
+        text={`Order #${order.number} goes back${dineIn ? ` on ${name}` : ''} to ${order.waiter_name}, who can add dishes again. Its bill leaves Payments until it is closed again.`}
+        confirmLabel={dineIn ? 'Reopen table' : 'Reopen order'}
+        busy={busy === 'reopen'}
+        onConfirm={() =>
+          act('reopen', async () => {
+            await send('order.reopen', { orderId: order.id });
+            setReopening(false);
+            toast(`${name} reopened for ${order.waiter_name}`, { tone: 'success' });
+            leave();
+          }).then(() => setReopening(false))
+        }
+        onClose={() => setReopening(false)}
+      />
+    </>
+  );
+  // Beside the queue on a desktop: the bill as a table, with the way to pay chosen under it.
+  if (pane) {
+    return (
+      <>
+        <DeskBill
+          order={order}
+          due={due}
+          now={now}
+          paid={paid}
+          blocked={blocked}
+          closed={closed}
+          taken={taken}
+          waitingDiscount={waitingDiscount}
+          tiles={tiles.map((m) => ({ value: m, label: m === 'split' ? 'Split payment' : wayName(m), glyph: GLYPH[m] ?? 'dots' }))}
+          chosen={chosen}
+          onMethod={setMethod}
+          onPay={toPay}
+          onDiscount={() => setDiscounting(true)}
+          onReopen={reopens && closed ? () => setReopening(true) : null}
+          onEdit={() => router.push(paths.order(order.id))}
+          onPrint={() => act('print', () => printReceipt(order, restaurant))}
+          printing={busy === 'print'}
+          queue={queue}
+        />
+        {sheets}
+      </>
+    );
+  }
   return (
     <Screen
       narrow
@@ -678,7 +568,7 @@ export function BillScreen({ orderId, paths }) {
         Bill
       </Txt>
       <Txt size={13} weight={500} color="textSecondary">
-        {(inOrder ? [name, `Order #${order.number}`, TYPE_LABEL[order.type], order.area_name] : [name, `Bill #${order.number}`, TYPE_LABEL[order.type], order.waiter_name]).filter(Boolean).join(' · ')}
+        {[name, `${inOrder ? 'Order' : 'Bill'} #${order.number}`, order.type === 'dine_in' ? TYPE_LABEL.dine_in : null, inOrder ? placeOf(order.area_id) : order.waiter_name].filter(Boolean).join(' · ')}
       </Txt>
 
       <View style={{ gap: 14, marginTop: 14 }}>
@@ -696,9 +586,15 @@ export function BillScreen({ orderId, paths }) {
         ) : null}
 
         <View style={[{ paddingVertical: 16, paddingHorizontal: 18, borderRadius: t.radius.big, backgroundColor: t.c.card }, t.edge, t.outline, t.name === 'light' ? { boxShadow: '0px 6px 18px rgba(24, 24, 27, 0.05)' } : null]}>
-          <Txt size={12} weight={500} color="textSecondary" tabular>
-            {clock(order.created_at)} · {duration(minutesSince(order.created_at, now))} · {order.waiter_name}
-          </Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Txt size={12} weight={500} color="textSecondary" tabular style={{ flex: 1 }}>
+              {clock(order.created_at)} · {duration(minutesSince(order.created_at, now))} · {order.waiter_name}
+            </Txt>
+            {collects ? (
+              // The bill for the table, before it is paid. It says on it that it is not paid yet.
+              <Button title="Print" label="Print bill" icon="printer" variant="link" loading={busy === 'print'} onPress={() => act('print', () => printReceipt(order, restaurant))} style={{ marginVertical: -14, marginRight: -10 }} />
+            ) : null}
+          </View>
           <View style={{ paddingTop: 12 }}>
             <BillItems items={liveItems(order)} />
           </View>
@@ -753,23 +649,7 @@ export function BillScreen({ orderId, paths }) {
         </View>
       </View>
 
-      <DiscountSheet visible={discounting} order={order} onClose={() => setDiscounting(false)} onApplied={collects ? toPay : undefined} next={collects ? 'Proceed to payment' : 'Apply discount'} />
-      <ConfirmSheet
-        visible={reopening}
-        title={`Reopen ${name}?`}
-        text={`Order #${order.number} goes back${dineIn ? ` on ${name}` : ''} to ${order.waiter_name}, who can add dishes again. Its bill leaves Payments until it is closed again.`}
-        confirmLabel={dineIn ? 'Reopen table' : 'Reopen order'}
-        busy={busy === 'reopen'}
-        onConfirm={() =>
-          act('reopen', async () => {
-            await send('order.reopen', { orderId: order.id });
-            setReopening(false);
-            toast(`${name} reopened for ${order.waiter_name}`, { tone: 'success' });
-            leave();
-          }).then(() => setReopening(false))
-        }
-        onClose={() => setReopening(false)}
-      />
+      {sheets}
     </Screen>
   );
 }

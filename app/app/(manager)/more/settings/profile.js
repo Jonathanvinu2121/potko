@@ -1,13 +1,11 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useAuth, useCan } from '../../../../src/store/auth';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { Pair, SettingsScreen, useAfterSave } from '../../../../src/components/SettingsScreen';
+import { useDraft } from '../../../../src/components/DeskForm';
 import { Group } from '../../../../src/components/Card';
-import { Button } from '../../../../src/components/Button';
 import { TextField } from '../../../../src/components/TextField';
 import { Notice } from '../../../../src/components/Feedback';
 import { ReadRow } from '../../../../src/components/Bits';
@@ -17,11 +15,11 @@ import { validGstin } from '../../../../src/lib/gstin';
 // Settings > Restaurant Profile: what guests see at the top of a bill, and the name in every header.
 // Someone who may only look sees it as plain rows.
 export default function RestaurantProfile() {
-  const router = useRouter();
+  const afterSave = useAfterSave();
   const restaurant = useAuth((s) => s.restaurant);
   const editable = useCan('settings.manage');
   const profile = restaurant?.profile ?? {};
-  const [form, setForm] = useState({
+  const { form, set, changed, revert, begin } = useDraft({
     name: restaurant?.name ?? '',
     logo_image_id: profile.logo_image_id ?? null,
     email: profile.email ?? '',
@@ -31,7 +29,6 @@ export default function RestaurantProfile() {
     footer: profile.footer ?? '',
   });
   const [busy, setBusy] = useState(false);
-  const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   // Printed on every bill, so a mistyped GSTIN is caught here (the server checks it the same way).
   const gstinBad = !!form.gstin && !validGstin(form.gstin);
 
@@ -41,7 +38,8 @@ export default function RestaurantProfile() {
       const { name, ...rest } = form;
       await api('/restaurant', { method: 'PATCH', body: { name, profile: rest } });
       toast('Restaurant profile saved', { tone: 'success' });
-      router.back();
+      begin(form);
+      afterSave();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -49,12 +47,12 @@ export default function RestaurantProfile() {
     }
   };
 
-  const header = <AppHeader title="Restaurant Profile" subtitle="Name, logo, address and contact" back crumb="Profile" />;
+  const page = { title: 'Restaurant Profile', subtitle: 'Name, logo, address and contact', crumb: 'Profile' };
   const what = <Notice text="The name shows in every screen’s header, and the name, logo, address, phone and GSTIN are printed on bills. Check tax details on the bill with your accountant." />;
 
   if (!editable) {
     return (
-      <Screen narrow header={header}>
+      <SettingsScreen {...page}>
         <View style={{ gap: 12 }}>
           <Notice icon="lock-outline" text="Only an admin can change the restaurant profile." />
           <Group inset={54}>
@@ -67,17 +65,19 @@ export default function RestaurantProfile() {
           </Group>
           {what}
         </View>
-      </Screen>
+      </SettingsScreen>
     );
   }
 
   return (
-    <Screen narrow header={header} footer={<Button title={gstinBad ? 'Check the GSTIN' : 'Save Changes'} disabled={!form.name.trim() || gstinBad} loading={busy} onPress={save} />}>
+    <SettingsScreen {...page} changes={changed.length} onRevert={revert} action={{ title: gstinBad ? 'Check the GSTIN' : 'Save Changes', disabled: !form.name.trim() || gstinBad, loading: busy, onPress: save }}>
       <View style={{ gap: 18 }}>
         <PictureField imageId={form.logo_image_id} onChange={(logo_image_id) => set({ logo_image_id })} icon="storefront-outline" label="Restaurant Logo (optional)" hint="Square PNG or JPG. Printed at the top of the bill." size={84} />
         <TextField label="Restaurant Name" icon="storefront-outline" value={form.name} onChangeText={(name) => set({ name })} autoCapitalize="words" maxLength={60} />
-        <TextField label="Email" icon="email-outline" value={form.email} onChangeText={(email) => set({ email })} placeholder="hello@restaurant.com" keyboardType="email-address" maxLength={80} />
-        <TextField label="Phone" icon="phone-outline" value={form.phone} onChangeText={(phone) => set({ phone })} placeholder="+91 98765 43210" keyboardType="phone-pad" maxLength={20} />
+        <Pair>
+          <TextField label="Email" icon="email-outline" value={form.email} onChangeText={(email) => set({ email })} placeholder="hello@restaurant.com" keyboardType="email-address" maxLength={80} />
+          <TextField label="Phone" icon="phone-outline" value={form.phone} onChangeText={(phone) => set({ phone })} placeholder="+91 98765 43210" keyboardType="phone-pad" maxLength={20} />
+        </Pair>
         <TextField label="Address" value={form.address} onChangeText={(address) => set({ address })} placeholder="Street, area, city, PIN" autoCapitalize="sentences" multiline maxLength={200} />
         <TextField
           label="GSTIN"
@@ -93,6 +93,6 @@ export default function RestaurantProfile() {
         <TextField label="Line at the bottom of the bill" value={form.footer} onChangeText={(footer) => set({ footer })} placeholder="Thank you. Visit again!" autoCapitalize="sentences" maxLength={120} />
         {what}
       </View>
-    </Screen>
+    </SettingsScreen>
   );
 }

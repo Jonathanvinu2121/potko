@@ -7,6 +7,8 @@ import { useLive } from '../../../../src/store/live';
 import { useStaff } from '../../../../src/store/staff';
 import { ago, clock, plural } from '../../../../src/lib/format';
 import { ROLE_LABEL } from '../../../../src/lib/roles';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskStaff } from '../../../../src/screens/desk/Staff';
 import { useNow } from '../../../../src/lib/useNow';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
@@ -122,7 +124,11 @@ function RoleSheet({ visible, onClose, value, onApply, counts }) {
 // More > Staff (board M11): everyone who works here, a role at a time: who is on shift (signed in
 // now) and since when, who is off and when they were last seen, and what each is assigned to.
 // A person opens their profile, where everything about the account is done.
-export default function StaffList() {
+export default function StaffListPage() {
+  return useDesk() ? <DeskStaff /> : <StaffList />;
+}
+
+function StaffList() {
   const t = useTheme();
   const router = useRouter();
   const now = useNow();
@@ -182,7 +188,7 @@ export default function StaffList() {
       <Avatar name={person.name} imageId={person.image_id} role={person.active ? person.role : null} size={40} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 }}>
-          <Txt size={15} weight={600} numberOfLines={1} color={person.active ? 'text' : 'textSecondary'} style={{ flexShrink: 1 }}>
+          <Txt size={15} weight={600} numberOfLines={2} color={person.active ? 'text' : 'textSecondary'} style={{ flexShrink: 1, minWidth: 0 }}>
             {person.name}
           </Txt>
           {person.id === me?.id ? (

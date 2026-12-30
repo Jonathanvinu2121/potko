@@ -5,6 +5,8 @@ import { useMenuAdmin, priceRange } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { money, plural } from '../../../../src/lib/format';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskCategory } from '../../../../src/screens/desk/Menu';
 import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
@@ -25,7 +27,12 @@ const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: '
 
 // One category: its items. Search; "Add Items" asks Add Manually or Import from File; switch an item
 // on and off; drag into order; tap an item to see it (view only); ⋮ edits, duplicates or removes.
-export default function CategoryItems() {
+export default function CategoryPage() {
+  const id = Number(useLocalSearchParams().id);
+  return useDesk() ? <DeskCategory key={id} id={id} /> : <CategoryItems key={id} />;
+}
+
+function CategoryItems() {
   const router = useRouter();
   const id = Number(useLocalSearchParams().id);
   const { categories, items, status, error, load } = useMenuAdmin();

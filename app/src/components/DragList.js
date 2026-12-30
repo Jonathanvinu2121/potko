@@ -12,8 +12,9 @@ import { Icon } from './Icon';
 //   renderRow  (row, handle) => the row; place `handle` where the ⠿ goes
 //   onReorder  (rows in their new order) => void
 //   inset      where the fine line between two rows starts
+//   cards      each row is a card of its own (renderRow draws it), `cards` points apart
 //   footer     a last row that is not dragged ("Add Portion")
-export function DragList({ data, keyOf, renderRow, onReorder, inset = 100, footer, disabled }) {
+export function DragList({ data, keyOf, renderRow, onReorder, inset = 100, footer, disabled, cards }) {
   const t = useTheme();
   const [drag, setDrag] = useState(null); // { from, to } while a row is being dragged
   const line = useWindowDimensions().width < 350 ? Math.min(inset, 42) : inset; // a very narrow phone has no pictures
@@ -74,7 +75,7 @@ export function DragList({ data, keyOf, renderRow, onReorder, inset = 100, foote
 
   return (
     <Surface.Provider value="card">
-      <View style={[{ borderRadius: t.radius.card, backgroundColor: t.c.card, paddingVertical: 2 }, t.lift, t.outline]}>
+      <View style={cards ? null : [{ borderRadius: t.radius.card, backgroundColor: t.c.card, paddingVertical: 2 }, t.lift, t.outline]}>
         {data.map((row, index) => {
           const dragging = drag?.from === index;
           const handle = (
@@ -103,10 +104,10 @@ export function DragList({ data, keyOf, renderRow, onReorder, inset = 100, foote
               onLayout={(e) => { heights.current[keyOf(row)] = e.nativeEvent.layout.height; }}
               style={[
                 { zIndex: dragging ? 10 : 0, transform: [{ translateY: dragging ? dy : shift(index) }] },
-                dragging ? { backgroundColor: t.c.card, borderRadius: t.radius.card, ...t.float } : null,
+                cards ? { paddingBottom: index < data.length - 1 ? cards : 0 } : dragging ? { backgroundColor: t.c.card, borderRadius: t.radius.card, ...t.float } : null,
               ]}
             >
-              {index > 0 && !dragging ? <View style={{ height: t.hair, marginLeft: line, marginRight: 16, backgroundColor: drag ? 'transparent' : t.c.line }} /> : null}
+              {index > 0 && !dragging && !cards ? <View style={{ height: t.hair, marginLeft: line, marginRight: 16, backgroundColor: drag ? 'transparent' : t.c.line }} /> : null}
               {renderRow(row, handle)}
             </Animated.View>
           );

@@ -31,7 +31,7 @@ export function TimerChip({ since, now }) {
 // The same on an order's card: a grey pill with a clock while the wait is short, amber and then red
 // when it is long.
 //   plain  never coloured (nobody is waiting any more)
-const PILL = { neutral: ['line', 'textSecondary'], warning: ['primaryTint', 'orangeInk'], error: ['error', 'onError'] };
+const PILL = { neutral: ['track', 'textSecondary'], warning: ['primaryTint', 'orangeInk'], error: ['error', 'onError'] };
 
 //   warnAt the minutes from which it turns orange (15 when left out)
 export function Age({ since, now, plain, warnAt }) {

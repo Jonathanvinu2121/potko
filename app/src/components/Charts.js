@@ -22,29 +22,39 @@ export function Bars({ data, format = (v) => String(v), height = 104, quiet }) {
   const slot = wide ? 30 : room / Math.max(1, data.length);
   const bar = Math.min(28, Math.max(8, slot - 8));
   const color = quiet ? t.c.textSecondary : t.c.bar;
+  const tall = data.map((d) => (d.value > 0 ? Math.max(3, Math.round((d.value / max) * height)) : 0));
+
+  // Two amounts are written out: the highest and the latest. One may be wider than its column, so it is
+  // centred on its bar, kept inside the chart, and lifted over any taller bar it would cross. When the
+  // two would touch, only the highest is written.
+  const written = (i) => {
+    const width = Math.ceil(format(data[i].value).length * 7.8) + 6;
+    const left = Math.max(0, Math.min(slot * (i + 0.5) - width / 2, slot * data.length - width));
+    const crossed = tall.filter((_, k) => slot * (k + 0.5) - bar / 2 < left + width && slot * (k + 0.5) + bar / 2 > left);
+    return { i, left, width, bottom: Math.max(...crossed, tall[i]) };
+  };
+  const top = slot > 0 && data[peak]?.value > 0 ? written(peak) : null;
+  const late = slot > 0 && last >= 0 && last !== peak ? written(last) : null;
+  const touch = top && late && late.left < top.left + top.width && top.left < late.left + late.width && Math.abs(late.bottom - top.bottom) < VALUE;
+  const amounts = [top, touch ? null : late].filter(Boolean);
 
   const body = (
     <View style={{ width: wide ? slot * data.length : '100%' }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: height + VALUE, borderBottomWidth: 1.5, borderBottomColor: t.c.line }}>
         {data.map((d, i) => {
-          const h = d.value > 0 ? Math.max(3, Math.round((d.value / max) * height)) : 0;
-          // A value may be wider than its column: it spills over the neighbours, and at either end of
-          // the chart it grows inwards so nothing is cut off. Two that would touch are not both shown.
-          const shown = d.value > 0 && (i === peak || (i === last && Math.abs(last - peak) * slot > 46));
-          const edge = i === 0 ? 'flex-start' : i === data.length - 1 ? 'flex-end' : 'center';
           return (
             <View key={`${d.label}-${i}`} accessible accessibilityLabel={`${d.hint ?? d.label}: ${format(d.value)}`} style={{ width: slot || undefined, flex: slot ? undefined : 1, alignItems: 'center' }}>
-              {shown ? (
-                <View style={{ width: 92, alignSelf: edge, alignItems: edge, height: VALUE, marginHorizontal: edge === 'center' ? (slot - 92) / 2 : 0 }}>
-                  <Txt size={13} weight={600} tabular numberOfLines={1} allowFontScaling={false}>
-                    {format(d.value)}
-                  </Txt>
-                </View>
-              ) : null}
-              <View style={{ width: bar, height: h, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: color }} />
+              <View style={{ width: bar, height: tall[i], borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: color }} />
             </View>
           );
         })}
+        {amounts.map((a) => (
+          <View key={a.i} aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ position: 'absolute', left: a.left, bottom: a.bottom, width: a.width, height: VALUE, alignItems: 'center' }}>
+            <Txt size={13} weight={600} tabular numberOfLines={1} allowFontScaling={false}>
+              {format(data[a.i].value)}
+            </Txt>
+          </View>
+        ))}
       </View>
       <View style={{ flexDirection: 'row', paddingTop: 6, height: LABEL + 6 }}>
         {data.map((d, i) => (
@@ -62,7 +72,7 @@ export function Bars({ data, format = (v) => String(v), height = 104, quiet }) {
       {wide ? (
         // Opens at the latest bar (this hour, today): the newest numbers are the ones looked for, and
         // a late-night service would otherwise sit out of sight at the far end.
-        <ScrollView ref={scroller} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
+        <ScrollView keyboardShouldPersistTaps="handled" ref={scroller} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}>
           {body}
         </ScrollView>
       ) : (

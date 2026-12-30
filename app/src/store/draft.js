@@ -1,17 +1,20 @@
 import { create } from 'zustand';
 import { newId, send } from '../lib/ws';
+import { toast } from './toast';
 
 // The dishes a waiter is choosing, before they are sent to the kitchen. Nothing here is saved on
 // the server until "Send to Kitchen": the server then looks every item and price up again itself.
 // The same draft is used for a brand-new order and for adding to an order already in the kitchen.
 const EMPTY = {
   type: null, // 'dine_in' | 'delivery' | 'takeaway'
+  kind: null, // without a table: 'counter' | 'car' | 'delivery', what its details form asks for
   table: null, // { id, label } for dine-in
   guests: null, // how many people sit at the table (dine-in)
   customerName: '',
   customerPhone: '',
   deliveryAddress: '',
   carNumber: '',
+  kitchenNote: '', // a word to the kitchen on the whole order, not on one dish
   lines: [], // { key, itemId, name, code, veg, size, qty, unitPrice, openPrice?, customisations, addons, note, allergyNote }
   clientId: null, // one id per send, reused on retry so a double tap cannot send twice
   addTo: null, // { orderId, replacesItemId?, replacesName? } when adding to an existing order
@@ -95,10 +98,12 @@ export const useDraft = create((set, get) => ({
     const index = lines.findIndex((l) => l.key === key);
     if (index < 0) return null;
     set({ lines: lines.filter((l) => l.key !== key) });
-    return { line: lines[index], index };
+    return { line: lines[index], index, clientId: get().clientId };
   },
 
-  restoreLine({ line, index }) {
+  // Only while it is still the same order.
+  restoreLine({ line, index, clientId }) {
+    if (get().clientId !== clientId) return;
     const lines = [...get().lines];
     lines.splice(Math.min(index, lines.length), 0, line);
     set({ lines });
@@ -108,6 +113,30 @@ export const useDraft = create((set, get) => ({
     set(EMPTY);
   },
 }));
+
+// Takes a dish off the unsent order, and offers to put it back.
+export function takeOff(line) {
+  const removed = useDraft.getState().removeLine(line.key);
+  if (!removed) return;
+  toast(`${line.name} removed`, {
+    icon: 'trash-can-outline',
+    duration: 4000,
+    action: { label: 'Undo', onPress: () => useDraft.getState().restoreLine(removed) },
+  });
+}
+
+// The dishes as the server takes them (order.create, order.addItems, order.estimate).
+export const linesToSend = (lines) =>
+  lines.map((l) => ({
+    menuItemId: l.itemId,
+    price: l.openPrice ?? undefined,
+    size: l.size,
+    qty: l.qty,
+    customisations: l.customisations,
+    addons: (l.addons || []).map(({ group, name }) => ({ group, name })),
+    note: l.note,
+    allergyNote: l.allergyNote,
+  }));
 
 export const lineTotal = (line) => line.qty * line.unitPrice;
 

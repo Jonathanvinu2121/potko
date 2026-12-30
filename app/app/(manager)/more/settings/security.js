@@ -5,8 +5,8 @@ import { useAuth, useCan } from '../../../../src/store/auth';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { ago, dayTime } from '../../../../src/lib/format';
-import { Screen } from '../../../../src/components/Screen';
-import { AppHeader } from '../../../../src/components/AppHeader';
+import { SettingsScreen } from '../../../../src/components/SettingsScreen';
+import { useDesk } from '../../../../src/lib/desk';
 import { H, Small } from '../../../../src/components/Txt';
 import { Icon } from '../../../../src/components/Icon';
 import { Group } from '../../../../src/components/Card';
@@ -24,7 +24,8 @@ const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: '
 // them at once. Admins also reach the full audit log from here.
 export default function AccountSecurity() {
   const router = useRouter();
-  const canAudit = useCan('audit.view');
+  const desk = useDesk();
+  const canAudit = useCan('audit.view') && !desk; // on a desktop the log is in the list of settings
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState(null);
   const [confirm, setConfirm] = useState(null); // 'all' | a session
@@ -69,7 +70,7 @@ export default function AccountSecurity() {
   };
 
   return (
-    <Screen narrow header={<AppHeader title="Account & Security" back crumb="Security" />}>
+    <SettingsScreen title="Account & Security" subtitle={desk ? 'Your password and the devices you are signed in on' : undefined} crumb="Security">
       <View style={{ gap: 12 }}>
         <Group inset={78}>
           <ListRow left={<IconTile icon="key-outline" tone="primary" />} title="Change Password" sub="Update your account password" chevron onPress={() => router.push('/more/settings/password')} />
@@ -104,7 +105,7 @@ export default function AccountSecurity() {
         <Group style={{ marginTop: 4 }}>
           <ListRow low left={<Icon name="logout" />} title="Log Out from All Devices" onPress={() => setConfirm('all')} style={{ minHeight: 60 }} />
         </Group>
-        <Small style={{ paddingHorizontal: 8 }}>Log Out from All Devices ends every session, this one included. Sign Out on the Settings page leaves only this device.</Small>
+        <Small style={{ paddingHorizontal: 8 }}>Log Out from All Devices ends every session, this one included. Sign Out in Settings leaves only this device.</Small>
       </View>
 
       <ConfirmSheet
@@ -117,6 +118,6 @@ export default function AccountSecurity() {
         onConfirm={act}
         onClose={() => setConfirm(null)}
       />
-    </Screen>
+    </SettingsScreen>
   );
 }

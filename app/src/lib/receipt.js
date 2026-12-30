@@ -4,8 +4,9 @@
 import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
 import { money, money2, orderLabel } from './format';
-import { liveItems, methodLabel, goodPayments, TYPE_LABEL } from './orders';
+import { amountDue, liveItems, methodLabel, goodPayments, TYPE_LABEL } from './orders';
 import { api } from './api';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -39,7 +40,8 @@ function parts(order, restaurant) {
     items,
     totals,
     total: money(order.total),
-    paid,
+    // A bill given to the guest before it is paid says so, so it cannot be taken for a receipt.
+    paid: order.paid_at ? paid : [...paid, ['Not paid yet', money(amountDue(order))]],
   };
 }
 
@@ -119,6 +121,19 @@ export async function printReceipt(order, restaurant) {
   record(order, 'print');
 }
 
+// The guest gets "Bill 1753 - Spice Hub.pdf" and not the random name the PDF is made under.
+function named(uri, name) {
+  try {
+    const target = new File(Paths.cache, name.replace(/[\\/:*?"<>|%#]+/g, ' '));
+    if (target.exists) target.delete();
+    const pdf = new File(uri);
+    pdf.moveSync(target);
+    return target.uri;
+  } catch {
+    return uri; // it can still be sent as it is
+  }
+}
+
 // Sends the bill to the guest: a PDF through the phone's share sheet, or the text in a browser.
 export async function shareReceipt(order, restaurant) {
   if (Platform.OS === 'web') {
@@ -129,7 +144,7 @@ export async function shareReceipt(order, restaurant) {
     return 'copied';
   }
   const { uri } = await Print.printToFileAsync({ html: receiptHtml(order, restaurant) });
-  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Bill #${order.number}`, UTI: 'com.adobe.pdf' });
+  await Sharing.shareAsync(named(uri, `Bill ${order.number} - ${restaurant?.name ?? 'POTKO'}.pdf`), { mimeType: 'application/pdf', dialogTitle: `Bill #${order.number}`, UTI: 'com.adobe.pdf' });
   record(order, 'share');
   return 'shared';
 }

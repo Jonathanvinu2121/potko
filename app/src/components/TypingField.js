@@ -17,9 +17,6 @@ import { Txt } from './Txt';
 import { Glyph } from './Glyph';
 import { Press } from '../theme/motion';
 
-export function WhileTyping({ children }) {
-  return useSheetTyping() ? children : null;
-}
 export function NotWhileTyping({ children }) {
   return useSheetTyping() ? null : children;
 }
@@ -36,11 +33,15 @@ const has = (value, word) => words(value).some((w) => w.toLowerCase() === word.t
 //   danger          the label is red (an allergy)
 //   hint            the line under the open box
 //   picks           quick-pick words; a tap adds the word to the field, or takes it out
-export function SheetField({ icon, label, value, onChangeText, placeholder, maxLength, hint, picks, danger }) {
+//   onOpen(open)    told when the field opens out for typing, and when it folds again
+export function SheetField({ icon, label, value, onChangeText, placeholder, maxLength, hint, picks, danger, onOpen }) {
   const t = useTheme();
   const typing = useSheetTyping();
   const [focused, setFocused] = useState(false);
   const open = typing && focused;
+  useEffect(() => {
+    onOpen?.(open);
+  }, [open]);
   const toggle = (word) => {
     const list = words(value);
     const next = has(value, word) ? list.filter((w) => w.toLowerCase() !== word.toLowerCase()) : [...list, word];

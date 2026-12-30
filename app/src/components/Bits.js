@@ -93,7 +93,6 @@ export function ReadRow({ icon, label, value }) {
 //   more, moreLabel                   what the three dots open
 //   badge, lines                      a label beside the name; words (or elements) under it
 export function SetupRow({ handle, left, title, badge, lines = [], on = true, switchLabel, onSwitch, busy, more, moreLabel, onPress, label }) {
-  const t = useTheme();
   const narrow = useWindowDimensions().width < 350; // the words get the room of the picture
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 64, paddingLeft: handle ? 4 : 14, paddingRight: 4 }}>

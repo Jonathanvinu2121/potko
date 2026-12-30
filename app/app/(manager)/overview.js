@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, View, useWindowDimensions } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme, breakpoints } from '../../src/theme';
 import { useAuth, useCan } from '../../src/store/auth';
@@ -9,6 +9,7 @@ import { api } from '../../src/lib/api';
 import { useNow, minutesSince } from '../../src/lib/useNow';
 import { money, moneyShort, count, orderLabel, duration, tableName, plural } from '../../src/lib/format';
 import { isOpen, APPROVAL_TYPES } from '../../src/lib/orders';
+import { arrow, change, inWords } from '../../src/lib/reports';
 import { ROLE_LABEL } from '../../src/lib/roles';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader } from '../../src/components/AppHeader';
@@ -20,7 +21,8 @@ import { Skeleton } from '../../src/components/Skeleton';
 import { IconTile, ArrowDot } from '../../src/components/Kit';
 import { Ring } from '../../src/components/Ring';
 import { GettingStarted } from '../../src/components/GettingStarted';
-import { ManagerDesk } from '../../src/screens/ManagerDesk';
+import { useDesk } from '../../src/lib/desk';
+import { Dashboard } from '../../src/screens/desk/Dashboard';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
 const hours = (time) => {
@@ -38,7 +40,7 @@ const TILE = {
   primary: { bg: 'primaryTint', fg: 'primary' },
   error: { bg: 'errorTint', fg: 'errorText' },
   warning: { bg: 'warningTint', fg: 'warningText' },
-  neutral: { bg: 'line', fg: 'textSecondary' },
+  neutral: { bg: 'track', fg: 'textSecondary' },
 };
 const ASKED = { discount: 'Discount asked', cancel: 'Cancel asked', void: 'Void asked', refund: 'Refund asked' };
 const ASKED_GLYPH = { discount: 'tag', cancel: 'cancel-circle', void: 'receipt-x', refund: 'cash' };
@@ -112,11 +114,11 @@ function Stat({ label, value, sub, tone = 'textSecondary', spoken }) {
 }
 
 // The change against yesterday at this time, or a plain word when there is nothing to compare with.
-function change(now, before, otherwise) {
-  if (!(before > 0)) return { sub: { text: otherwise }, tone: 'textSecondary' };
-  const pct = Math.round(((now - before) / before) * 100);
-  const up = pct >= 0;
-  return { sub: { text: `${up ? '↑' : '↓'} ${Math.abs(pct)}%`, spoken: `${up ? 'up' : 'down'} ${Math.abs(pct)}% on yesterday` }, tone: up ? 'text' : 'errorText' };
+function onYesterday(now, before, otherwise) {
+  const moved = change(now, before);
+  if (!moved) return { sub: { text: otherwise }, tone: 'textSecondary' };
+  const text = arrow(moved);
+  return { sub: { text, spoken: `${inWords(text)} ${moved.flat ? 'as' : 'on'} yesterday` }, tone: moved.up ? 'text' : 'errorText' };
 }
 
 // Something that needs the manager: a square, what and where, a state, and an arrow to open it.
@@ -189,8 +191,7 @@ export default function Overview() {
   const [data, setData] = useState(null);
   const [width, setWidth] = useState(0);
   const [allShown, setAllShown] = useState(false);
-  // A desktop: the dashboard with everything on one page (ManagerDesk).
-  const desk = useWindowDimensions().width >= 1180;
+  const desk = useDesk(); // a desktop: the dashboard with everything on one page
 
   useEffect(() => {
     loadMenu();
@@ -240,6 +241,7 @@ export default function Overview() {
         sub: `${oldest.name_snapshot}${waiting.length > 1 ? ` +${waiting.length - 1}` : ''} · ${duration(longest)}, usually ${delayAfter}`,
         chip: { label: late < 1 ? 'Due now' : `Late by ${duration(late)}`, tone: 'error' },
         to: `/orders/${order.id}`,
+        since: oldest.created_at,
         weight: 1000 + longest,
       });
     }
@@ -263,7 +265,10 @@ export default function Overview() {
         title: `${ASKED[a.type] ?? 'Request'} · ${where}`,
         sub: `${what} · ${`${ROLE_LABEL[a.requested_by_role] ?? ''} ${a.requested_by_name ?? ''}`.trim()} · ${mins < 1 ? 'just now' : duration(mins)}`,
         chip: { label: 'Needs approval', tone: 'primary' },
+        short: `${what} · ${a.requested_by_name ?? ''}`,
         to: `/payments/approval/${a.id}`,
+        since: a.created_at,
+        approval: a,
         weight: 900 + mins,
       });
     }
@@ -277,6 +282,8 @@ export default function Overview() {
       title: `Bill waiting · ${orderLabel(order)}`,
       sub: `${money(order.total)} · asked ${mins < 1 ? 'just now' : `${duration(mins)} ago`}`,
       chip: { label: 'Not settled', tone: 'primary' },
+      short: `${money(order.total)} · ${order.waiter_name ?? 'bill asked for'}`,
+      since: order.bill_requested_at,
       to: collects ? `/payments/bill/${order.id}` : `/orders/${order.id}`,
       weight: 500 + mins,
     });
@@ -322,8 +329,8 @@ export default function Overview() {
   const before = data?.previous;
   const lastHour = data?.last_hour;
   const wide = width >= breakpoints.tablet - 20; // a tablet: what needs attention stands beside the numbers
-  const sales = today ? change(today.net_sales, before?.net_sales, 'so far') : null;
-  const average = today ? change(today.average_order, before?.average_order, 'per bill') : null;
+  const sales = today ? onYesterday(today.net_sales, before?.net_sales, 'so far') : null;
+  const average = today ? onYesterday(today.average_order, before?.average_order, 'per bill') : null;
 
   const numbers = (
     <View style={{ gap: 12 }}>
@@ -363,7 +370,7 @@ export default function Overview() {
         title="Attention"
         icon="attention"
         right={
-          <View style={{ minWidth: 26, height: 26, paddingHorizontal: 8, borderRadius: t.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: attention.length ? t.c.errorTint : t.c.line }}>
+          <View style={{ minWidth: 26, height: 26, paddingHorizontal: 8, borderRadius: t.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: attention.length ? t.c.errorTint : t.c.track }}>
             <Txt size={12} weight={600} color={attention.length ? 'errorText' : 'textSecondary'} tabular allowFontScaling={false}>
               {attention.length}
             </Txt>
@@ -403,31 +410,7 @@ export default function Overview() {
   );
 
   const title = `${greeting(date.getHours())}, ${user?.name?.split(' ')[0] ?? ''}`;
-  if (desk) {
-    const stats = today
-      ? [
-          { label: 'Net sales', value: moneyShort(today.net_sales), spoken: money(Math.round(today.net_sales)), sub: sales.sub, tone: sales.tone },
-          { label: 'Orders', value: count(today.orders), sub: lastHour ? { text: `${count(lastHour.orders)} in the last hour` } : { text: 'today' } },
-          { label: 'Guests', value: count(today.guests), sub: { text: `${count(seated)} seated now` } },
-          { label: 'Average bill', value: moneyShort(today.average_order), spoken: money(Math.round(today.average_order)), sub: average.sub, tone: average.tone },
-        ]
-      : [];
-    return (
-      <Screen wide header={<AppHeader title={title} />}>
-        <GettingStarted />
-        <ManagerDesk
-          ready={!!data}
-          nowCard={<NowCard service={service} left={left} busy={tablesBusy} all={tablesAll} />}
-          stats={stats}
-          attention={attention}
-          onOpen={(row) => router.push(row.to)}
-          now={now}
-          delayAfter={delayAfter}
-          paidCount={paidCount}
-        />
-      </Screen>
-    );
-  }
+  if (desk) return <Dashboard data={data} busy={tablesBusy} all={tablesAll} seated={seated} attention={attention} now={now} delayAfter={delayAfter} paidCount={paidCount} />;
 
   return (
     <Screen header={<AppHeader title={title} />}>

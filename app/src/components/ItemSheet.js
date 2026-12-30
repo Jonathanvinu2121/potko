@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Children, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useTheme, fonts } from '../theme';
 import { usePrices } from '../lib/prices';
 import { useMenu, defaultSize, priceFor } from '../store/menu';
 import { useDraft } from '../store/draft';
 import { money } from '../lib/format';
-import { BottomSheet } from './BottomSheet';
+import { useTablet } from '../lib/tablet';
+import { BottomSheet, useSheetTyping } from './BottomSheet';
 import { Txt, Title } from './Txt';
 import { Chip } from './Chip';
 import { Button } from './Button';
@@ -54,12 +55,14 @@ const EXTRA_CHIPS = ['Parcel'];
 export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
   const t = useTheme();
   const prices = usePrices();
+  const tablet = !!useTablet();
   const menuItems = useMenu((s) => s.items);
   const [size, setSize] = useState(null);
   const [qty, setQty] = useState(1);
   const [customisations, setCustomisations] = useState([]);
   const [note, setNote] = useState('');
   const [allergyNote, setAllergyNote] = useState('');
+  const [allergyUp, setAllergyUp] = useState(false); // being typed in: the note waits under it
   const [addedAddons, setAddedAddons] = useState([]);
   const [picked, setPicked] = useState([]); // paid add-ons: [{ group, name, price }]
   const [typed, setTyped] = useState(''); // the price of an open-price dish
@@ -145,11 +148,12 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       onClose={onClose}
       divided
       docked
+      width={560}
       // While the keyboard is up (board 2b2) the choices above the notes fold into this one row.
       summary={
         <SheetSummary
           lead={sizes && size ? <SummaryTag text={size} /> : null}
-          title={[...customisations, ...picked.map((a) => a.name)].join(' · ') || 'No customisation'}
+          title={[...picked.map((a) => a.name), ...customisations].join(' · ') || 'No customisation'}
           line={[prices.show && !needsPrice ? `${money(unitPrice)} each` : null, [sizes ? 'Size' : null, groups.length ? 'add-ons' : null, 'customisation'].filter(Boolean).join(', ')]
             .filter(Boolean)
             .join(' · ')
@@ -167,7 +171,7 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
       }
       footer={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ width: 100 }}>
+          <View style={{ width: tablet ? 110 : 100 }}>
             <Stepper tall value={qty} onChange={setQty} name="servings" />
           </View>
           <Button
@@ -244,7 +248,7 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
         </View>
       </NotWhileTyping>
 
-      <View style={{ gap: 8 }}>
+      <Beside turned={allergyUp}>
         <SheetField icon="note" value={note} onChangeText={setNote} placeholder="Add a note for the kitchen" label="Note for the kitchen" maxLength={200} hint="The kitchen sees this on the ticket." />
         <SheetField
           icon="alert"
@@ -256,14 +260,15 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
           maxLength={80}
           hint="Kitchen sees this in red on the ticket."
           picks={['Peanuts', 'Dairy', 'Gluten', 'Egg', 'Shellfish']}
+          onOpen={setAllergyUp}
         />
-      </View>
+      </Beside>
 
       <NotWhileTyping>
         {addons.length > 0 ? (
           <View style={{ gap: 10 }}>
             <Part title="Goes well with" />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+            <Across share={tablet && addons.length === 3}>
               {addons.map((addon) => {
                 const added = addedAddons.includes(addon.id);
                 return (
@@ -271,7 +276,7 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
                     key={addon.id}
                     style={[
                       {
-                        width: 128,
+                        ...(tablet && addons.length === 3 ? { flex: 1 } : { width: tablet ? 164 : 128 }),
                         gap: 8,
                         padding: 10,
                         borderRadius: 18,
@@ -322,11 +327,38 @@ export function ItemSheet({ item, line, onClose, onDone, onSubmit }) {
                   </View>
                 );
               })}
-            </ScrollView>
+            </Across>
           </View>
         ) : null}
       </NotWhileTyping>
     </BottomSheet>
+  );
+}
+
+// The two fields stand beside each other on a tablet; one under the other on a phone, and while one of
+// them is typed in.
+//   turned   the second one stands first (only drawn that way round, so it keeps the keyboard)
+function Beside({ turned, children }) {
+  const tablet = !!useTablet();
+  const typing = useSheetTyping();
+  const row = !typing && tablet;
+  return (
+    <View style={{ flexDirection: row ? 'row' : turned ? 'column-reverse' : 'column', gap: row ? 10 : typing ? 12 : 8 }}>
+      {Children.map(children, (child) => (
+        <View style={row ? { flex: 1, minWidth: 0 } : null}>{child}</View>
+      ))}
+    </View>
+  );
+}
+
+// A row of cards that share the sheet's width, or run off its side.
+function Across({ share, children }) {
+  const pad = useTablet() ? 24 : 20;
+  if (share) return <View style={{ flexDirection: 'row', gap: 10 }}>{children}</View>;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, marginHorizontal: -pad }} contentContainerStyle={{ paddingHorizontal: pad, gap: 8 }}>
+      {children}
+    </ScrollView>
   );
 }
 

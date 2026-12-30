@@ -6,7 +6,7 @@ import { useKitchenView } from '../../src/store/kitchen';
 import { useConnection } from '../../src/lib/ws';
 import { useNow } from '../../src/lib/useNow';
 import { plural } from '../../src/lib/format';
-import { liveItems, progress, waitingItems, finished, useKitchenOrders, useKitchenSections, useMyTerminals, useKitchenActions } from '../../src/lib/kitchen';
+import { kotNotes, liveItems, progress, waitingItems, finished, useKitchenOrders, useKitchenSections, useMyTerminals, useKitchenActions } from '../../src/lib/kitchen';
 import { Notice, ListState } from '../../src/components/Feedback';
 import { Screen } from '../../src/components/Screen';
 import { AppHeader, HeaderButton } from '../../src/components/AppHeader';
@@ -22,7 +22,7 @@ const SECTIONS = {
 };
 
 // About how tall a ticket will be, to keep the columns of a wide screen even.
-const heightOf = (order) => liveItems(order).reduce((h, i) => h + 58 + (i.note ? 19 : 0) + (i.allergy_note ? 19 : 0), 150);
+const heightOf = (order) => liveItems(order).reduce((h, i) => h + 58 + (i.note ? 19 : 0) + (i.allergy_note ? 19 : 0), 150 + kotNotes(liveItems(order)).length * 44);
 
 // The kitchen board, one section at a time (the bar at the bottom changes it):
 //   New orders  tickets waiting: Deny, tap to accept, or slide to accept and start preparing at once

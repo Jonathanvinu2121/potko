@@ -5,6 +5,8 @@ import { useMenuAdmin } from '../../../../src/store/menu';
 import { api } from '../../../../src/lib/api';
 import { toast } from '../../../../src/store/toast';
 import { plural } from '../../../../src/lib/format';
+import { useDesk } from '../../../../src/lib/desk';
+import { DeskMenu } from '../../../../src/screens/desk/Menu';
 import { categoryIcon } from '../../../../src/lib/categoryIcon';
 import { Screen } from '../../../../src/components/Screen';
 import { AppHeader } from '../../../../src/components/AppHeader';
@@ -75,7 +77,11 @@ function CategorySheet({ category, count, visible, onClose }) {
 // More > Menu: the categories. Search, add (Add Category asks Add Manually or Import from File,
 // as "Add Items" does for dishes), switch on and off, drag into order, and open one to manage its
 // items. There is no separate import button here.
-export default function MenuCategories() {
+export default function MenuPage() {
+  return useDesk() ? <DeskMenu /> : <MenuCategories />;
+}
+
+function MenuCategories() {
   const router = useRouter();
   const { categories, status, error, load } = useMenuAdmin();
   const [query, setQuery] = useState('');

@@ -7,6 +7,8 @@ const pct = (v) => `${v}%`;
 // "20% discount" or "₹100 off", from the new discount fields or the older percent-only ones.
 const discount = (d = {}) => (d.type === 'amount' ? `${money(d.value)} off` : `${pct(d.value ?? d.pct ?? 0)} discount`);
 const because = (e, text = e.reason || e.new?.reason) => (text ? `: ${text}` : '');
+// A manager typed their PIN on the waiter's tablet.
+const where = (e) => (e.new?.on_device_of ? ` on ${e.new.on_device_of}’s device` : '');
 const table = (label) => (label ? `table ${label}` : 'a table');
 
 const CHANGED = {
@@ -25,16 +27,20 @@ const WORDS = {
 
   'discount.apply': (e) => `Applied ${discount(e.new)}${e.new?.amount ? ` (${money(e.new.amount)})` : ''}${because(e)}`,
   'discount.request': (e) => `Asked for ${discount(e.new)}${because(e)}`,
-  'discount.approved': (e) => `Approved ${discount(e.new)}`,
+  'discount.approved': (e) => `Approved ${discount(e.new)}${where(e)}`,
+  'discount.withdrawn': (e) => `Took back the request for ${discount(e.new)}`,
   'discount.rejected': (e) => `Rejected ${discount(e.new)}${because(e, e.new?.decision_reason)}`,
   'cancel.request': (e) => `Asked to cancel a dish${because(e)}`,
-  'cancel.approved': () => 'Approved the cancellation',
+  'cancel.approved': (e) => `Approved the cancellation${where(e)}`,
+  'cancel.withdrawn': () => 'Took back the request to cancel a dish',
   'cancel.rejected': (e) => `Rejected the cancellation${because(e, e.new?.decision_reason)}`,
   'void.request': (e) => `Asked to void a dish${because(e)}`,
-  'void.approved': () => 'Approved the void',
+  'void.approved': (e) => `Approved the void${where(e)}`,
+  'void.withdrawn': () => 'Took back the request to void a dish',
   'void.rejected': (e) => `Rejected the void${because(e, e.new?.decision_reason)}`,
   'refund.request': (e) => `Asked for a refund of ${money(e.new?.amount)}${because(e)}`,
-  'refund.approved': (e) => `Approved a refund of ${money(e.new?.amount)}`,
+  'refund.approved': (e) => `Approved a refund of ${money(e.new?.amount)}${where(e)}`,
+  'refund.withdrawn': () => 'Took back the request for a refund',
   'refund.rejected': (e) => `Rejected a refund${because(e, e.new?.decision_reason)}`,
   'pin.failed': () => 'Entered a wrong approval PIN',
 
@@ -55,6 +61,7 @@ const WORDS = {
   'table.transfer': (e) => `Moved the order from ${table(e.old?.table)} to ${table(e.new?.table)}`,
 
   'menu.add': (e) => `Added menu item ${e.new?.code} ${e.new?.name}`,
+  'menu.duplicate': (e) => `Made a copy of a dish: ${e.new?.code ?? ''} ${e.new?.name ?? ''}`.trim(),
   'menu.edit': (e) => `Edited ${e.new?.name ?? 'a menu item'}`,
   'menu.delete': (e) => `Deleted menu item ${e.old?.name ?? ''}`.trim(),
   'menu.out_of_stock': (e) => `Switched off ${e.new?.name ?? 'a menu item'}`,
@@ -83,6 +90,7 @@ const WORDS = {
   'terminal.add': (e) => `Added kitchen ${e.new?.name}`,
   'terminal.edit': (e) => `Changed kitchen ${e.old?.name ?? ''}`.trim(),
   'terminal.chefs': (e) => `Set the chefs at ${e.new?.terminal ?? 'a kitchen'}: ${(e.new?.chefs || []).join(', ') || 'nobody'}`,
+  'terminal.items': (e) => `Changed the dishes of ${e.new?.terminal ?? 'a kitchen'}: ${e.new?.added ?? 0} added, ${e.new?.removed ?? 0} taken off`,
   'terminal.delete': (e) => `Deleted kitchen ${e.old?.name ?? ''}`.trim(),
 
   'user.add': (e) => `Added ${e.new?.name} (${ROLE_LABEL[e.new?.role] ?? e.new?.role}, ${e.new?.login_id})`,
@@ -96,6 +104,7 @@ const WORDS = {
   'password.change': () => 'Changed their password',
   'otp.generate': () => 'Made a one-time login code',
   'pin.set': () => 'Changed their approval PIN',
+  'restaurant.setup': (e) => `Set up ${e.new?.name ?? 'the restaurant'}`,
   'restaurant.edit': () => 'Changed the restaurant settings',
 };
 
@@ -133,16 +142,3 @@ export function accountEvent(entry) {
 
 export const when = (iso) =>
   new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
-// The start and end of a local day as ISO times, for the history endpoints.
-// offset 0 = today, -1 = yesterday.
-export function dayRange(offset = 0) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() + offset);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 1);
-  return { from: start.toISOString(), to: end.toISOString(), label: offset === 0 ? 'Today' : offset === -1 ? 'Yesterday' : start.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) };
-}
-
-export const rangeQuery = (range) => `from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
