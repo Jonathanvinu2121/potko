@@ -1,5 +1,72 @@
 # Changelog
 
+## Not released yet — the redesign (branch `redesign-2.1`)
+
+Every page in the new design (Saffron × Graphite), and pages of their own for a tablet, a desktop and the
+kitchen TV. Every function of 2.0.3 is still there. The restaurant keeps running 2.0.3 until this is released;
+the public demo shows it.
+
+### For everybody
+- A dark bar with the logo and a trail that says where you are; every step of it leads back.
+- What you do is confirmed where you did it, with **Undo** where it can be undone. News from others waits until
+  your Undo has had its time.
+- Three themes (light, dark, high contrast) and three text sizes on every page. The high contrast theme was measured
+  word by word. Nothing moves when the device asks for less motion.
+- The field you type in always stands above the keyboard and above the page's main button, on phones and on tablets.
+  With the keyboard open, one tap on a button counts (before, the first tap often only closed the keyboard).
+- Long names of dishes, people, guests and places take a second line instead of being cut (on the kitchen TV smaller letters first),
+  and never run over other words.
+- A shared bill is a file with a proper name, "Bill 1748 - restaurant.pdf".
+- A mistyped address or an old link says so and leads back to the start, instead of a page made for developers.
+- Lighter work for the device: a change in the restaurant draws only the page in front, not every page visited before. Measured
+  with several pages visited: on a phone 13 ms of work for each change instead of 178, on a large tablet 26 instead of
+  209, on a desktop a quarter of what it was.
+- In a browser the Tab key and screen readers stay on the page in front. Before, they also walked through the pages behind it.
+- If a table's hold runs out while its waiter is on another tab, they are told when they come back to the order. Before,
+  they were pulled away from what they were doing.
+
+### Waiter
+- **On a tablet**, pages of their own: the floor with every dining area on a tab, the order beside its table, the menu
+  with the bill worked out before sending, Ready with one tap for a whole order, Bills with those paid today.
+- A **note for the whole order** reaches the kitchen's ticket and the TV.
+- **Transfer, Merge and Split** draw the tables while you choose, and end with a line on the floor plan instead of a page.
+- A **manager can approve on your device** with their own PIN; a request can be **taken back** while it waits.
+- The UPI QR carries the amount. (POTKO is still not told when it is paid; you confirm it.)
+
+### Kitchen
+- **Accept** has two ways: a tap accepts, a slide accepts and starts. A dish ticked by mistake can be taken back.
+- The **kitchen TV** is new: large tickets that turn amber and red by the kitchen's own times, what is still to cook,
+  what comes next, what was just done (with Recall), what is sold out, and the average ticket time. In the app it fills
+  the screen and keeps it on. An Android TV shows as many tickets as the design does.
+
+### Manager and admin
+- **On a desktop**, a workspace of its own with everything in one sidebar: the live floor, orders, the payment queue
+  beside the bill, approvals, tables, kitchens, menu, staff, reports and settings.
+- Managers can take an order and hand it to a waiter, and take a dish off an order.
+- Each kitchen can have its own times. Dishes can be moved between categories. The tables' filter also knows seats and waiters.
+- Reports compare with the period before (an unfinished day only up to the same time), take any dates from a calendar,
+  and can be saved as a file for a spreadsheet.
+
+### Rules that changed (please confirm)
+- Whoever takes payments may print or send a bill **before** it is paid. The audit log says so.
+- After a split, the seated guests keep **at least** their seats: 3 guests may keep a part of 4.
+
+### Server
+- Migrations 008 (a kitchen's details), 009 (the note on a ticket), 010 (requests taken back).
+- New: `order.estimate`, `approval.deciders`, `approval.withdraw`, `chef.itemUndo`, `GET /orders/paid-today`,
+  `GET /terminals/pace`. `approval.decide` also takes the manager who types the PIN (`by`).
+- The office's `GET /sync` also holds the orders closed in the last 15 minutes ("Just done" on the kitchen TV, latest orders).
+- The demo starts with two months of made-up business and a made-up UPI ID, and has the landing page at `/welcome`. The
+  build prepares the two months a week ahead and a start only moves their dates, so it is ready as quickly as before.
+- Fixed in the browser: Back leads to the page you were on before, also from one section to another. Before, Back after
+  "Dashboard" left the app.
+- Fixed on the demo, where the app and the server share an address: going back in the browser could show raw data instead of
+  the page, and the menu templates opened the app once more instead of being saved. (The restaurant's phones never had either.)
+- Phones that still have the 2.0.3 app keep working with this server.
+- Tests: 140 server tests (new: a database of 2.0.3 is upgraded in the middle of a day), and for the first time tests of
+  the app itself (`npm test` in `app/`): 87, for its sums and words, the kitchen TV's packing, the QR codes, every link
+  between its pages and every call to the server.
+
 ## 2.0.3 — 2026-10-23
 
 The client's rule for waiters who do not take payment: they never see an amount, and when the guests

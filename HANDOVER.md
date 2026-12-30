@@ -1,9 +1,14 @@
 # POTKO — Developer Handover
 
-**Version 2.0.3 · 23 October 2026.** This is the complete picture for whoever takes POTKO over: what it is,
-what has been built and how, where everything lives, what is weak or missing, how it scales, what to do next,
-and which decisions must be kept. Read it first. Then use [`README.md`](README.md) for the detailed rules and the
-commands to run, and [`CHANGELOG.md`](CHANGELOG.md) for what changed in each version.
+**Version 2.0.3 · 23 October 2026; the redesign on branch `redesign-2.1` as of 23 December 2026.** This is the
+complete picture for whoever takes POTKO over: what it is, what has been built and how, where everything lives,
+what is weak or missing, how it scales, what to do next, and which decisions must be kept. Read it first. Then use
+[`README.md`](README.md) for the detailed rules and the commands to run, and [`CHANGELOG.md`](CHANGELOG.md) for
+what changed in each version.
+
+**The restaurant runs 2.0.3 (branch `main`).** What is marked **[2.1]** below exists only on the branch
+`redesign-2.1` and on the public demo, and is not released. [Section 21](#21-the-redesign-branch-redesign-21)
+describes that branch as a whole; start there before you change a screen.
 
 No password, PIN, connection string, setup code or private link is written here. The repository was made
 **private** on 23 October 2026; keep secrets out of it anyway.
@@ -32,6 +37,7 @@ No password, PIN, connection string, setup code or private link is written here.
 18. [Glossary](#18-glossary)
 19. [Plan: one app for many restaurants (agreed direction, 23 Oct 2026)](#19-plan-one-app-for-many-restaurants-agreed-direction-23-oct-2026)
 20. [Launch scope and timeline (agreed 24 Oct 2026)](#20-launch-scope-and-timeline-agreed-24-oct-2026)
+21. [The redesign (branch `redesign-2.1`)](#21-the-redesign-branch-redesign-21)
 
 ---
 
@@ -62,8 +68,9 @@ themselves with the first-run set-up). A public demo with sample data is used to
 | Database | Neon PostgreSQL, free plan, Singapore (project "Potko") |
 | Public demo | `https://potko-demo.onrender.com`: its own in-memory database with sample data and one-tap sign-in |
 | Android app | `release/POTKO-2.0.3.apk`, built on the development laptop, installed by hand (not in git, not in a store) |
-| Source code | `github.com/Jonathanvinu2121/potko` (**public**). Branch `main` = the client's server, branch `demo` = the demo (identical today) |
-| Tests | 92 server tests, all passing. The app has no automated tests |
+| Next version | **[2.1]** The redesign, on branch `redesign-2.1`: every page redrawn, pages of their own for a tablet and a desktop, the kitchen TV. Not released ([section 21](#21-the-redesign-branch-redesign-21)) |
+| Source code | `github.com/Jonathanvinu2121/potko` (private since 23 Oct 2026). Branch `main` = the client's server, branch `demo` = the demo (shows the redesign), branch `redesign-2.1` = the work in progress |
+| Tests | 92 server tests on `main`; on `redesign-2.1` 140 server tests and 87 tests of the app's own rules. Robots that use the pages like a person are on the development laptop ([section 10](#10-testing-and-quality)) |
 | Client documentation | "POTKO Client Guide", a document in the owner's Claude account (install, set-up, daily use) |
 | Keep-awake | The client's server stays awake 09:00 to 23:30 India time (free-plan workaround, [section 8.13](#813-keep-awake-on-the-free-plan)) |
 
@@ -75,7 +82,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 
 | Service | What is there | Notes |
 |---|---|---|
-| GitHub | Repository `Jonathanvinu2121/potko` | **Public.** GitHub Actions is enabled for one scheduled job (the morning wake-up) |
+| GitHub | Repository `Jonathanvinu2121/potko` | Private since 23 Oct 2026. GitHub Actions is enabled for one scheduled job (the morning wake-up) |
 | Render | Workspace "Apex", Blueprint "Potko_mark1" made from [`render.yaml`](render.yaml): services `potko-server` and `potko-demo` | A push to `main` that changes `server/` redeploys `potko-server`; a push to `demo` redeploys `potko-demo` |
 | Neon | Project "Potko", AWS Asia Pacific (Singapore) | An older, unused Neon project in Ohio may also exist |
 | Claude | The client guide document | Update it with every release |
@@ -101,7 +108,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 | `app/android/` | The generated Android project (made again by `expo prebuild`) |
 | `.gradle-home/` | Gradle's cache and the low-memory build settings |
 | `.avd/` | The Android emulator (virtual phone "potko") |
-| `.tools/` | `cloudflared` (temporary public links for testing) and small scripts that serve and share a test build |
+| `.tools/` | `cloudflared` (temporary public links for testing), small scripts that serve and share a test build, and **[2.1]** the robots that use the app like a person (`.tools/qa/`, [section 10](#10-testing-and-quality)). They are nowhere else: copy this folder when the laptop changes hands |
 | `backups/` | JSON copies of the online database taken on 16 Oct 2026 before it was emptied for the client (old test data). Keep private or delete |
 | `spec/` | The client's specification, design sheets, Figma exports and WhatsApp screenshots. **Not in git on purpose** (client material, and the repository is public). Hand it over separately |
 | `.claude/skills/` | Third-party design guidance used while building the screens. Not part of the product |
@@ -177,7 +184,7 @@ An early product brief listed ten features. Where each stands today:
 
 | Part | What is used |
 |---|---|
-| App | Expo SDK 57, React Native 0.86, React 19.2, Expo Router (file-based screens), zustand (state), AsyncStorage, expo-print / expo-sharing (bills), expo-document-picker (menu files), expo-image-picker + expo-image-manipulator (pictures), Inter font, Material Community Icons |
+| App | Expo SDK 57, React Native 0.86, React 19.2, Expo Router (file-based screens), zustand (state), AsyncStorage, expo-print / expo-sharing (bills), expo-document-picker (menu files), expo-image-picker + expo-image-manipulator (pictures), Inter font, Material Community Icons. **[2.1]** Plus Jakarta Sans instead of Inter; the design's own drawings (`components/Glyph.js`, react-native-svg) instead of the icon font |
 | Server | Node.js 20 or newer (Render runs 22), Express 5, ws 8, pg 8, bcryptjs (passwords and PINs), jsonwebtoken, read-excel-file / write-excel-file (menu import and its template) |
 | Database | PostgreSQL. Locally, in the tests and in the demo: PGlite (PostgreSQL compiled to WebAssembly) with pglite-socket |
 | Hosting | Render (server and demo), Neon (database), GitHub Actions (morning wake-up) |
@@ -185,18 +192,21 @@ An early product brief listed ten features. Where each stands today:
 **Code layout** (more detail in README › Where things are)
 
 ```
-app/app/            screens (Expo Router): (auth), (waiter), (chef), (manager)
-app/src/screens/    screens shared by waiter and manager: BillScreen, SplitTable, MergeTable, TransferTable
+app/app/            screens (Expo Router): (auth), (waiter), (chef), (manager); +not-found.js answers unknown addresses
+app/src/screens/    screens shared by waiter and manager: BillScreen, OrderView, SplitTable, MergeTable, TransferTable
+app/src/screens/tab/   [2.1] the waiter's pages on a tablet
+app/src/screens/desk/  [2.1] the office's pages on a desktop
 app/src/components/ the building blocks (Button, Chip, Card, BottomSheet, TableGraphic, FloorPlan, …)
 app/src/store/      auth (with permissions), live (floors, areas, tables, orders, approvals), menu, draft, staff, settings, toast
 app/src/lib/        api.js (REST), ws.js (live connection), orders.js (how an order is read), prices.js, format.js, …
-app/src/theme/      tokens.js: every colour, radius and font size
+app/src/theme/      tokens.js: every colour, radius and font size; [2.1] motion.js: every movement
 app/scripts/        build-apk.js
 server/src/         index.js (start), auth.js, permissions.js, scope.js, bill.js, orders.js, tables.js, settings.js,
                     importer.js, keep-awake.js, demo.js, routes/ (REST), ws/ (live actions)
-server/sql/         schema.sql (version 1), migrations/002–007, seed.sql (demo data)
+server/sql/         schema.sql (version 1), migrations/002–007 ([2.1] –010), seed.sql (demo data)
 server/test/        the tests
 server/demo-web/    the web build served by the public demo
+server/landing/     [2.1] the landing page with its film, at /welcome on the demo
 .github/workflows/  wake-server.yml (morning wake-up)
 ```
 
@@ -213,13 +223,13 @@ unique across all restaurants.
 | `users` | Name, Staff ID (`login_id`), role, password hash, PIN hash, `permissions` (per-person overrides), `access` (a waiter's areas and tables), `payment_access` (take / close / none), discount limit, active, deleted |
 | `sessions`, `login_otps` | Sign-in sessions the server can end; one-time codes for roles that need them |
 | `floors`, `dining_areas`, `tables` | The floor. A table has seats, layout position and status, the waiter holding it (`locked_by`), a parent (`parent_table_id`, for split parts) and `joined_to_id` (joined tables) |
-| `kitchen_terminals`, `user_terminals` | Kitchens and the chefs assigned to them |
+| `kitchen_terminals`, `user_terminals` | Kitchens and the chefs assigned to them. **[2.1]** A kitchen's drawing (`icon`), `short_name`, `location`, `target_minutes` and `late_minutes` (empty: the restaurant's own delay alert) |
 | `categories`, `menu_items`, `addon_links` | The menu. `code` is the Category ID / Item ID; portions (`sizes`), add-ons (`modifier_groups`), tax, kitchens, open price; Goes Well With links |
 | `orders` | Type, table, waiter, guests, status, the bill's amounts as last worked out, discount, `bill_requested_at`, `at_counter`, `handed_over_at` (2.0.3: the waiter closed the table), payments total, paid and closed times |
 | `order_items` | One line: dish name, portion, add-ons, quantity, unit price and tax copied at order time, status, kitchen(s), KOT, timestamps |
-| `kots` | Numbered kitchen tickets, one per kitchen per send |
+| `kots` | Numbered kitchen tickets, one per kitchen per send. **[2.1]** `note`: a note on everything that was sent together |
 | `payments` | Payments and refunds: method, amount, status (successful / failed), reference, cash received and change |
-| `approvals` | Discount, cancel, void and refund requests with their decision |
+| `approvals` | Discount, cancel, void and refund requests with their decision: `pending`, `approved`, `rejected`, **[2.1]** `withdrawn` (taken back by the person who asked) |
 | `audit_logs` | Who did what, as which role, old and new values, reason. **A database trigger refuses any change or deletion** |
 | `images` | Pictures, stored in the database (at most 400 KB each) |
 | `imports` | Menu import history |
@@ -237,7 +247,9 @@ unique across all restaurants.
 audit log). `002_pos_manager` is the large version 2 change (dining areas, kitchens and their chefs, sessions,
 KOTs, payments, images, imports, the audit trigger, and many new columns). Then `003` floors, join and split;
 `004` the design's fields; `005` Category IDs; `006` Item IDs held only by dishes on the menu; `007` the Close
-Table handover.
+Table handover. **[2.1]** `008` a kitchen's drawing, short name, place and times; `009` the note on a ticket; `010`
+requests that were taken back. They add columns and allow one more status, nothing else, so the 2.0.3 code still
+runs on a database that has them (a rollback of the code is safe).
 
 ---
 
@@ -293,9 +305,14 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 - **One waiter per table.** Taking a table is one atomic `UPDATE`; a table taken without an order is freed after 5
   idle minutes by a sweep that runs every 30 seconds and skips the database when nothing is waiting.
 - **Split** divides a table by seats into parts (T4 → T4.1, T4.2, at most 12). The seated party stays together on
-  the first part with exactly its seats; only free seats make more parts. **Merge** puts parts back together;
+  the first part with at least its seats (3 guests may keep 4); only free seats make more parts. **Merge** puts parts back together;
   **join** pushes whole tables together for one party; **transfer** moves a party to a free table at any time.
   All in [`server/src/ws/floor.js`](server/src/ws/floor.js).
+- **[2.1]** After a transfer, merge or split there is no success page any more: the plan rings the tables and offers
+  **Undo** in a line at its foot (`app/src/lib/tableMoves.js` does it, `store/floorNote.js` tells the plan). There is
+  no Undo where two bills became one, or where going back would mean merging a partly paid bill; that is why joining
+  two seated parties asks first. While a request waits for a manager, two bills cannot be merged; joining with a free
+  table and splitting can.
 
 ### 8.4 Ordering
 - Dine-in needs the waiter to hold the table. Each line is resolved against the menu **on the server** (price,
@@ -303,11 +320,24 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 - Each send makes one numbered KOT per kitchen. A dish can show at several kitchens.
 - A waiter may edit or remove a dish until the kitchen starts preparing it. After that, taking it off needs a
   manager's approval: a cancel (still cooking or ready) or a void (already served).
+- **[2.1] What it would cost, before sending:** `order.estimate { type, items, orderId? }`
+  ([`server/src/ws/orders.js`](server/src/ws/orders.js)) runs the chosen dishes through the same sums as the real
+  bill and saves nothing. Someone who may not see bills gets `{ bill: null }`. The app asks through `lib/useEstimate.js`.
+- **[2.1] A note for the whole order:** `kitchenNote` on `order.create` and `order.addItems` is stored on the tickets
+  of that send (`kots.note`) and travels with every dish as `kot_note`. The chef's ticket, the kitchen TV and the
+  manager's order page show it on top.
+- **[2.1]** Managers can take an order and hand it to a waiter, and can take a dish off from the order's page:
+  at once before the kitchen started, else as a request (`components/TakeOff.js`).
 
 ### 8.5 Kitchen
 - The chef's board has three tabs: **New orders** (Accept, or Deny dishes they cannot make, which tells the waiter),
   **Preparing** (Start preparing, tick each dish ready or All ready) and **Done**. Everything happens on the board.
 - A chef sees only their own kitchens' dishes and can switch their dishes off when one runs out (My dishes).
+- **[2.1] Accept has two ways** (the owner's rule): a tap accepts the ticket and leaves it waiting; a slide accepts it
+  and starts it at once. Start preparing is a tap. A dish ticked ready by mistake is taken back with `chef.itemUndo`.
+- **[2.1] Late is a kitchen's own number:** `target_minutes` and `late_minutes` of the kitchen, else the restaurant's
+  delay alert, decide when a ticket turns amber and red, on the chef's board and on the TV alike (`lib/kitchen.js`).
+- **[2.1] The kitchen TV** is described in [section 21.4](#214-the-kitchen-tv).
 
 ### 8.6 Bills, payments and refunds
 - The bill ([`server/src/bill.js`](server/src/bill.js)): items total → discount (percent or fixed, with a reason;
@@ -319,6 +349,14 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 - A paid dine-in table stays **Paid** until someone taps Close Table (the guests have left). A paid bill never
   changes; money goes back only as a refund, approved with a PIN.
 - Print and share use the device's own print dialog and share sheet (PDF). There is no direct printer link.
+- **[2.1]** Whoever takes payments may also print or send the bill **before** it is paid (guests ask to see it). The
+  audit log keeps these as `receipt.print` / `receipt.share` with `unpaid: true`. A chef or a "Close table only" waiter
+  still cannot. *This changes a 2.0.3 rule and waits for the owner's confirmation.*
+- **[2.1]** `GET /orders/paid-today` gives a person the bills of their own orders paid since the business day began
+  (the tablet's Bills page, and printing one again).
+- **[2.1] UPI:** the QR on the bill carries the amount and the order's number (`lib/qr.js` draws it, no package). The
+  app is **not** told when it is paid: the staff member still confirms. The same holds for the card machine: the
+  amount is typed there by hand.
 
 ### 8.7 Close Table without payment (2.0.3)
 - For a waiter set to "Close table only": once every dish is served, their order offers **Add Items** or **Close
@@ -332,10 +370,18 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 - Paying a closed table finishes its order at once and never touches the table (it may hold new guests).
 - Limits of this first version: a closed order that sat on joined tables comes back on its main table only; one
   that sat on a split part that has since been put away cannot be reopened.
+- **[2.1]** "Pay later" on the waiter's tablet is the same action with `customerName` and `customerPhone`: who will pay.
 
 ### 8.8 Approvals and the PIN
 - Discount above a limit, cancel, void and refund create an approval request. A manager or admin decides with
   their own 4-digit PIN, checked on the server (bcrypt hash, the lock in 8.1). Every decision is audited.
+- **[2.1] On the spot:** a manager can approve on the device of the person who asked. `approval.deciders` lists who may
+  (those with a PIN, the ones online first); `approval.decide { approvalId, approve: true, pin, by }` checks the PIN of
+  the manager `by`, records the approval in **their** name and notes whose device it was. Wrong tries there lock that
+  device's user only. Only the person who asked can bring a manager in, only to approve, and only as it was asked.
+- **[2.1] Taking it back:** `approval.withdraw { approvalId }` by the person who asked, while it waits.
+- **[2.1]** Each entry of an order's `pending_approvals` also carries `payload`, `requested_by`, `requested_by_name`,
+  `requested_by_role` and `requested_at`. For a person who sees no amounts, `scope.js` takes the amounts out.
 
 ### 8.9 Menu and menu import
 - Categories, then dishes, each dragged into order and switched on and off (asked first). A dish has an Item ID,
@@ -344,6 +390,9 @@ one who can switch a manager's access off. A role change, deactivation or passwo
   the client's template (Excel with a "Menu Import" and a "Read Me" sheet, or CSV), at most 5 MB and 2,000 rows.
   Every row is checked and previewed first; then the import runs as one transaction, one at a time per restaurant.
   A new category is created only together with at least one saved dish. The column list is in README › Importing the menu.
+- **[2.1]** On a desktop the file can be dropped on the page and every row is shown in a table with its problems. The
+  phone's and the desktop's page are drawn from one place, `lib/useMenuImport.js`.
+- **[2.1]** Dishes can be moved to another category; choosing a kitchen for a category sends all its dishes there.
 
 ### 8.10 Pictures
 - Stored in the `images` table, at most 400 KB each; the app shrinks them before uploading.
@@ -351,6 +400,11 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 ### 8.11 Reports and the business day
 - Reports (Overview, Sales, Menu, Orders, Staff, and one person's numbers) are worked out from the orders when asked.
 - "Today" is the restaurant's business day: from `day_start` (default 05:00) in its time zone (default Asia/Kolkata).
+- **[2.1]** Every number is compared with the period before it, and an unfinished day with yesterday **up to the same
+  time**. Hours worked count a person once, however many devices they are signed in on. Own dates are picked on a
+  calendar, and on a desktop every report can be saved as a CSV file (`lib/csv.js`).
+- **[2.1]** `GET /terminals/pace?ids=1,2` gives the average ticket time at some kitchens today and yesterday up to the
+  same time, for the kitchen TV. A chef may ask about their own kitchens, the office about any.
 
 ### 8.12 Audit log
 - `audit()` in [`server/src/orders.js`](server/src/orders.js) is called for every sensitive action. A trigger in the
@@ -372,9 +426,21 @@ one who can switch a manager's access off. A role change, deactivation or passwo
 - [`server/src/demo.js`](server/src/demo.js) runs the same server on an in-memory database (PGlite) filled from
   `seed.sql`, and serves the web build (`server/demo-web`) from the same address with one-tap sign-in. It never
   reads `DATABASE_URL`, so it cannot reach a restaurant's data. Everything resets whenever the service restarts.
+- **[2.1]** At one address the app's pages and its calls to the server share names: `/overview` is a page when the browser
+  opens it and data when the app asks for it (`server/src/index.js` goes by the `Accept` header). So there the server tells
+  the browser to keep no answer to a call, else going back would show raw data instead of the page; and the app fetches
+  the files it saves (menu templates, reports) instead of opening their address. In development the app and the server have
+  two addresses and none of this shows: **test the finished build from the server itself** (`POTKO_WEB_DIR`, section 10).
 - The database is prepared at build time (`npm run demo:snapshot` writes `demo-db.tgz`), so a start takes about
-  half a second.
+  a second here (ten times as long on the free plan's tenth of a CPU).
+- **Keep it on Node 22** (`NODE_VERSION` in [`render.yaml`](render.yaml)). Measured on 26 December 2026: at most 400 MB
+  there, but 860 MB on Node 25, which compiles the in-memory database more greedily; the free plan has 512 MB.
 - In the demo data, Maya takes payment and Amit is "Close table only", so both waiter flows can be shown.
+- **[2.1]** The demo starts with two months of made-up business ([`server/src/demo-history.js`](server/src/demo-history.js)),
+  so its reports and comparisons have something to show. The build makes them up to a week ahead (`prepareHistory`); a start
+  moves all dates by whole weeks, so weekends stay weekends, and takes out what has not happened yet (`bringUpToDate`).
+  It serves the landing page at `/welcome`. Its UPI ID is made up
+  too (`downtown@example`): the bill shows a real QR code, but no bank has that handle, so nobody can pay a stranger by trying it.
 
 ---
 
@@ -397,9 +463,16 @@ damaged by a hard kill can only be rebuilt (delete `server/.pgdata`; it is recre
 
 ### 9.2 Tests
 ```bash
-cd server && npm test     # about 15 seconds, 92 tests
+cd server && npm test     # 92 tests ([2.1] 140)
+cd app && npm test        # [2.1] 87 tests of the app's rules, a few seconds, no phone or server needed (Node 22.15 or newer)
 ```
-Run them after every server change and before every release.
+Run them after every server change and before every release. Every test file starts a database of its own. A laptop
+with little memory runs out of it when all files start together; then run them in two parts:
+```bash
+cd server
+node --test test/api.test.js
+node --test --test-concurrency=2 $(ls test/*.test.js | grep -v api.test)
+```
 
 ### 9.3 Deploy the server
 - Push to `main`. Render rebuilds `potko-server` when anything under `server/` changed, applies new migrations at
@@ -483,10 +556,86 @@ drives it through REST and live WebSocket actions, exactly like the app.
 | `setup.test.js` | First-run set-up with the setup code |
 | `keep-awake.test.js` | Opening hours, past midnight, where keep-awake stays off |
 | `close-table.test.js` | 2.0.3: no amounts for a "Close table only" waiter, Close Table, Reopen and its limits, paying a closed table |
+| `estimate.test.js` | **[2.1]** The estimate equals the real bill, on its own and on top of an order; who gets none |
+| `tablet-bill.test.js` | **[2.1]** Approving on the waiter's device, taking a request back, paid-today, pay later with a name |
+| `office.test.js` | **[2.1]** Kitchens, categories, areas and tables as the desktop's forms save them; the kitchen's ticket times |
+| `reports.test.js`, `demo-history.test.js` | **[2.1]** The reports' numbers and comparisons; the demo's two months of business |
+| `upgrade.test.js` | **[2.1]** A database as 2.0.3 left it, in the middle of a day, brought up to date by the server at its start; the day goes on |
+| `demo-web.test.js` | **[2.1]** The app and the server at one address: which answer an address gives, and what a browser may keep |
+| `hierarchy.test.js` | **[2.1]** A person of a higher rank is shown to a lower one only by role |
 
-**The app has no automated tests.** Screens were checked by hand in the browser preview and on the Android
-emulator at every release. Recommended additions: component tests for the order and bill screens, and an
-end-to-end smoke test (Maestro or Detox) for "seat, order, cook, serve, bill, pay, close".
+**[2.1] App tests** (`app/test/`, `npm test` in `app/`). They read the app's own files in Node, without a phone, a browser or
+a server, and take a few seconds. `load.mjs` makes that possible: it fills in the `.js` that Metro's imports leave out and
+gives empty stand-ins for React Native and Expo. Files with JSX cannot be read this way, so **a rule belongs in `src/lib`,
+not inside a component**.
+
+| File | Covers |
+|---|---|
+| `words.test.mjs` | Amounts (Indian grouping, paise, lakh and crore), names of tables and orders, times |
+| `bills.test.mjs` | What an order and its bill wait for, what is still to pay, the lines above the total, the printed bill |
+| `tables.test.mjs` | Split and joined tables as one unit, who may serve which table, the staff form |
+| `kitchen.test.mjs` | Stages, late times, progress; how the kitchen TV splits and packs its tickets (4,000 made-up kitchens) |
+| `reports.test.mjs`, `forms.test.mjs` | Dates, comparisons and exports; the dish form, the GSTIN |
+| `qr.test.mjs` | Every QR code read back by a decoder of its own, also with the logo over it |
+| `shown.test.mjs` | Pages behind the one in front rest, and are told once when they come back |
+| `pages.test.mjs` | Every address in the code leads to a page; no two route groups share one; every step of the header's path can be opened |
+| `server.test.mjs` | Every REST address and live action the app uses exists on the server, and the other way round; the audit log has words for every entry |
+| `source.test.mjs` | Names used but never defined, imports and functions nobody uses, lists that swallow a tap while the keyboard is open, fields outside `FieldScroll`, colours outside the theme |
+
+**The app's tests at 2.0.3 were done by hand**, in the browser preview and on the Android emulator, at every release.
+
+**[2.1] Robots use the app like a person.** They open the web build in Chrome as several people at once, press and type,
+and after each step compare the page with the server. They live in `.tools/qa/` on the development laptop only
+(git-ignored; **worth moving into the repository**). Each runs against a throwaway server with sample data
+(`qa-demo.js`, port 4000) and never against the online one.
+
+| Robot | What it goes through |
+|---|---|
+| `final-web.sh [step 1-4]`, `final-android.sh [step 1-5]` | **Before a release:** the whole pass, one after the other, on a finished build. Web, 25 minutes: the server's tests, the kitchen TV, the round below on the demo, a day with several people. Android, 75 minutes: starts the emulator and the server itself, runs every robot below, gives one with faults a second try, stops everything. Results in `.tools/logs/final-web.txt` and `final-android.txt`; each ends with "final done" |
+| `rounds.sh` | **Start here:** everything below for the web, two robots at a time, in an order in which they do not disturb each other. About 20 minutes. With `APP=http://localhost:4000` and the test server started with `POTKO_WEB_DIR=<a finished build>` it runs as the demo does, app and server at one address, which is closer to what people get |
+| `run-pair.sh` (`flow-new.js`, `live.js`) | A day from seating to closing with several people, and whether open screens follow what others do. About 8 minutes; needs a server without history |
+| `desk.js <part>` | The office on a desktop: `staff settings password kitchens menu areas setup drags compose away pay pay2 discount queue plan recut import help takephone` |
+| `tablet.js <part>` | The waiter's tablet: `dinein serve moves lists low amit plan again newbie cancel away adding approve discount` |
+| `chef-check.js`, `tv-scene.js` + `tv-check.js` | The two ways to accept; a busy kitchen on the TV |
+| `tv-look.js <name>`, `tv-banner.js <name>` | Pictures of the kitchen TV, and of its "new order" banner, at several sizes; `960x540tv` poses as an Android TV (`TV=1` for `tv-check.js`) |
+| `moves-all.js`, `waiting-tables.js`, `filter-check.js`, `filter-areas.js`, `receipts.js`, `dates-check.js`, `car-trail.js`, `desk-pin.js`, `added.js`, `hover-check.js` | One thing each, on the widths where it exists |
+| `resting.js`, `hidden-pages.js` | What a page shows the moment somebody comes back to it; the Tab key and a screen reader find only the page in front |
+| `browser-back.js` | The browser's own Back and Forward lead to the page seen before, also from one section to another |
+| `cost.js [office phone waiter tablet chef tv]` | How many milliseconds each page works for one change made by somebody else. On the laptop, finished build: 1 to 45, the kitchen TV 46 |
+| `android/js-cost.js <label> [phone\|desk]` | The same on Android: the time the app's own thread works for one change, with several pages visited. Run it with the build before a change and the one after |
+| `demo-smoke.js [address]` | The demo opened like a visitor: the landing page and film, sign-in, going back, loading again, a file saved, reports, the phone, tablet and kitchen pages |
+| `long-names.js set`, then `phone\|tab\|desk\|tv` | Very long names of dishes, people, places and guests on about 110 pages: text beside the page, over other text, squeezed or cut. With `--plain` the ordinary names, so what is cut then is cut every day. Needs a fresh server; `names-all.sh` starts one for each and does it all, in about 6 minutes |
+| `new-day.js` | The pages in the first minutes of a business day, when every number is still zero (moves the start of the day and puts it back) |
+| `contrast-scan.js` | The contrast of every word on a page, in each theme |
+| `android/build-test.js` | Builds the app for a phone (or, with `ARCH=x86_64`, for the emulator) against the test server |
+| `android/pages.js <folder> <phone\|tablet\|tall\|desk\|tv> <person>` | Opens every page of a role on Android and stops at a crash |
+| `android/touch.js <part>` | Real touches and the real on-screen keyboard: an order taken, cooked, served and paid; every form typed in |
+| `android/touch-wide.js`, `wide-looks.js`, `one-tap.js` | Typing on a wide tablet; one tap that counts while the keyboard is open |
+| `android/touch-more.js`, `back-check.js` | Holding, dragging, printing, sharing, files, photos, the back gesture, the TV staying awake |
+| `android/tv-touch.js` (`tv-android.sh` starts a server and a busy kitchen for it) | The kitchen TV on Android at a television's size: the screen kept on, Recall, the way back, what the page costs at rest. Needs a build made with `EXPO_PUBLIC_SCREEN=tv` |
+| `android/boot.sh [apk]` | Starts the emulator offline, installs a build and says when it has settled |
+| `android/rest-check.js`, `arrive.js` | A page is up to date the moment it comes back; every address arrives, and how fast |
+| `demo-final.sh build\|serve` | The demo built anew and started by its own program; then `demo-smoke.js http://localhost:4000` and `rounds.sh` against it |
+
+Scanners read the code instead (`.tools/`): `undef.js` (names that do not exist), `tokens.js` and `glyph-scan.js` (colours and
+drawings that do not exist), `ring-scan.js`, `choice-scan.js` and `onprimary-scan.js` (chosen marks and words lost in the high
+contrast theme), `hover-scan.js` (desktop buttons that do not answer the mouse; movement that ignores "less motion"),
+`native-scan.js` (what a browser forgives and a phone does not: a number left in a `View`, a role Android does not know),
+`tap-scan.js` (lists that swallow the first tap while the keyboard is open).
+Run them after every change to the app; each takes seconds.
+
+**What only the Android build showed** (a browser forgives all of it, so run the Android robots before every release): a
+manager on a large tablet had the app close at once; the kitchen TV lay under the status bar; a field low on a page was
+hidden behind the main button while typing; the first tap with the keyboard open only closed the keyboard.
+Traps in these robots: any key sent through `adb` (`keyevent`, `input text`) turns the on-screen keyboard into a small bar
+until the emulator restarts, so `touch*.js` only touch; the emulator needs a few minutes after its start (the first receipt
+made into a PDF after that took over 40 seconds, the next was quick); never run two robots on one phone; and going from the TV
+size straight to a large tablet's can freeze the emulator's own system, so put it back to the phone size in between. The
+clocks on the kitchen TV change every second, so Android's screen reader tool (`uiautomator`) finds no quiet moment there and
+gives up: `tv-touch.js` touches that page by position and asks the server. A robot that fails once and passes the second time
+usually came before the slow emulator had drawn the page; look at its picture before looking for a fault.
+
+**Never tested:** printing on paper, a real phone, tablet or television, iOS. Do these by hand before a release.
 
 **Release checks used so far** (scripts that are not in the repository; worth adding under `server/scripts/`):
 11 checks against the demo (page, same-origin API, sign-in, import preview, split rule), 7 checks of the 2.0.3
@@ -510,7 +659,8 @@ flow on the demo, and a load test (many waiters sending orders at the same secon
 - **No offline mode.** Without internet, nothing can be ordered.
 - **No push notifications.** Alerts (sound, vibration, banners) work only while the app is open.
 - **No printer integration.** No kitchen ticket printing, no thermal bill printer; the device's print dialog only.
-- **No payment gateway.** UPI, card and wallets are confirmed by the staff member; no dynamic QR.
+- **No payment gateway.** UPI, card and wallets are confirmed by the staff member; no dynamic QR. **[2.1]** The UPI QR
+  carries the amount, but nobody tells the app when it is paid.
 - **No SMS, email or WhatsApp.** New logins, reset passwords and one-time codes are passed on by a manager.
 - **English only.**
 - **Android only** in practice. iOS has never been built (it needs an Apple developer account); the web build is
@@ -519,8 +669,10 @@ flow on the demo, and a load test (many waiters sending orders at the same secon
   no over-the-air update.
 - **One tax rate per restaurant** (with per-dish overrides), shown as CGST + SGST. The bill format and GSTIN
   printing have not been checked by an accountant.
-- A dish marked ready by mistake cannot be un-marked from the kitchen board. Custom report dates are typed as
-  year-month-day.
+- A dish marked ready by mistake cannot be un-marked from the kitchen board (**[2.1]** solved: Undo). Custom report dates
+  are typed as year-month-day (**[2.1]** solved: a calendar).
+- **[2.1]** Parts of the new design that have no data behind them were left out. They are listed in
+  [section 21.6](#216-what-the-boards-show-that-does-not-exist).
 
 **Known issues to tell the client**
 - **Install 2.0.3 on every phone.** The 2.0.3 server no longer sends amounts to "Close table only" waiters; on an
@@ -659,6 +811,10 @@ These came from the owner and the client and override the original specification
   size and density in Settings.
 - One word for one thing; long names wrap instead of being cut; item counts are quantities; every on/off switch
   asks first; no Edit buttons in headers; one step row in multi-step forms; chip rows never stretch.
+- **[2.1]** The design canvas "POTKO Restaurant POS" (Saffron × Graphite) replaces the Figma section as the design to
+  follow: boards are copied exactly, their movement included, and what the app can do beyond them is kept and drawn in
+  the same style ([section 21](#21-the-redesign-branch-redesign-21)).
+- **[2.1]** In the kitchen a tap accepts, a slide accepts and starts; Start preparing is a tap, never a slider.
 
 **Security and money**
 - Approvals use the 4-digit Manager PIN only. Prices and tax come from the server; paid bills never change.
@@ -695,6 +851,9 @@ These came from the owner and the client and override the original specification
 | Accountant check of the GST bill | Owner / client | Not done |
 | Installing 2.0.3 on the client's phones | Client | To do |
 | Reopen onto joined tables and split parts | Developer | Not built (8.7) |
+| **[2.1]** Two rules changed with their tests: whoever takes payments may print an unpaid bill (8.6); after a split the seated party keeps **at least** its seats (8.3) | Owner to confirm | Built, waiting for a yes |
+| **[2.1]** Releasing the redesign to the restaurant | Owner decides after trying the demo | Steps in [section 21.7](#217-releasing-it) |
+| **[2.1]** A phone number or email for the landing page | Owner | Empty |
 | Offline mode, printers, push, payment gateway, languages | Owner to prioritise | Not built |
 
 ---
@@ -897,3 +1056,120 @@ and voids, cash mismatch at day end.
 | Google Play developer account, privacy policy, support contact | Week 9 |
 | The written pilot deal with the client | Week 1 |
 | Pricing for restaurants after the launch | Week 12 |
+
+---
+
+## 21. The redesign (branch `redesign-2.1`)
+
+### 21.1 What it is and where it stands
+The owner's design canvas "POTKO Restaurant POS" (look: *Saffron × Graphite*; 93 boards, kept as files in
+`spec/pos-design/boards/` on the laptop) built into the app: every page redrawn, and pages of their own for a waiter's
+tablet, for the office on a desktop and for the TV in the kitchen. Every function of 2.0.3 is still there.
+
+- It is **not released**. The restaurant's server and phones run 2.0.3 from `main`.
+- The public demo (branch `demo`) shows it, as far as it has been pushed there.
+- About 330 files differ from `main`. Three database migrations (008–010) and one new native package
+  (`react-native-svg`), so an APK needs a full build after `expo prebuild`.
+- The number is given at the release. (Section 20 also calls the many-restaurants version "2.1".)
+
+### 21.2 Which page a person gets
+One route, up to three drawings. The route file asks which it is and draws that one; rules, data and server calls are
+shared through hooks, so a rule is written once.
+
+| Width | Who | Where the page is drawn |
+|---|---|---|
+| Phone | Everybody | `app/app/…` and the shared screens in `app/src/screens/` |
+| Tablet: at least 768 wide and 560 high | Waiter | `app/src/screens/tab/` (`useTablet()` says `wide` or `tall`) |
+| Desktop: at least 1180 wide | Manager, admin, cashier | `app/src/screens/desk/` (`useDesk()` says true) |
+| Kitchen TV | Chef (`/display`), office (`/more/kitchens/screen`) | `components/KitchenDisplay.js` |
+
+```js
+export default function OrdersRoute() {
+  return useDesk() ? <DeskOrders /> : <PhoneOrders />;
+}
+```
+
+The shared parts know where they are: on a desktop `Screen` leaves out the phone's header, `AppHeader` gives way to the
+sidebar's bar, and a `BottomSheet` becomes a dialog in the middle. A chef and a manager on a tablet get the phone's pages
+with more room and a rail of tabs at the left; the design has no boards of their own for them.
+
+### 21.3 Shared parts to know before writing a new one
+
+| Need | Use |
+|---|---|
+| The rules of a page, whatever its size | `lib/useBill` (a bill to money), `useSendOrder`, `useEstimate`, `useDetails` (takeaway, car, delivery), `useWaiterFloor`, `useWaiterOrders`, `useWaiterBills`, `useWaiterMenu`, `useReadyQueue`, `useMenuImport`, `useApprovals` |
+| A new rule (a sum, a word, what a state means) | A file in `src/lib` without JSX, so that `npm test` in `app/` can check it ([section 10](#10-testing-and-quality)) |
+| Words for a bill's or an area's state | `lib/billState.js`, `lib/places.js` |
+| Moving, joining, cutting tables, with Undo | `lib/tableMoves.js` + `store/floorNote.js`; the floor as people see it (split, joined) is `lib/units.js` |
+| The foot of a page that changes tables | `components/MoveFoot.js` (`MoveFoot`, `MovePage`) |
+| Taking a dish off; a small button under a dish | `components/TakeOff.js` (`useTakeOff`), `components/LineAct.js` |
+| Which tables are shown | `components/TableFilters.js`: areas, kinds, least seats, waiters. `NO_FILTER`, `narrows()`, `filterCount()`; `areaIds: null` means every area and also what has no table |
+| A message | `toast()` for what this person did, with Undo if there is one; `news()` for what somebody else did (it never pushes an Undo away) |
+| A page | `Screen`: `narrow`, `fixed`, `near` (desktop: the buttons follow right under a short page) |
+| A navigator with pages in it (`_layout.js`) | `screenLayout={whileShown}` from `lib/shown.js`: live data and clocks rest in pages that are not in front, and a browser's Tab key and screen readers pass them by. What must come at any time (sounds, badges, messages) belongs in the layout, which is always awake. `Tabs` also take `backBehavior` from `lib/tabBar.js`: in a browser, Back then leads to the page seen before, whichever section it was in |
+| A panel that scrolls on its own and has fields | `FieldScroll`, never a bare `ScrollView`: it keeps the field being typed in above the keyboard and lets a tap through. (`Screen` and `BottomSheet` do this themselves) |
+| A sheet or dialog | `BottomSheet`: `sunk` (grey ground for cards), `wide`, `divided`. A field typed in a sheet is a `SheetField` |
+| A desktop page | `components/Desk.js` (`Panel`, `DeskTable`, `DropList`, `Groove`, `FoldHandle`, `TextToggle`, `NoMatch`), `DeskForm.js` (long forms: Save, Revert, asks before leaving), `DeskCharts.js` |
+| Movement | `theme/motion.js` only: `Press`, `Enter`, `Pulse`, `Ring`, `Turn`, and `glide()` for anything moved by hand. All of them stop when the device asks for less motion |
+| A number pad that can also be typed | `lib/useNumberKeys.js` |
+| A QR code | `lib/qr.js` (no package) |
+
+**Colours that catch people out** (`theme/tokens.js`, three themes): `line` is a divider, never the ground under words
+(use `track`); `onPrimary` is **black** in high contrast, so words on green, red or graphite use `onSolid`, `onError`, `onInk`; `ink`
+is **white** in the dark theme, so a shade uses `head` or `scrim`; `t.lift` carries a border of its own, so a chosen ring comes after it.
+
+### 21.4 The kitchen TV
+"Mark 3" of the canvas, a 1920 × 1080 screen read from across the kitchen and not touched while cooking. It replaces the
+earlier dark display.
+
+- **Cooking:** tickets oldest first, packed into columns without holes; the header turns amber and red by the kitchen's
+  own times. More than 5 dishes make a ticket two columns wide, more than 10 give it a second part. When there are more
+  tickets than fit, all are drawn smaller (90%, then 80%); what still does not fit is counted. How tickets are cut up and
+  packed is `lib/kitchenWall.js`, a file of plain sums; `components/KitchenDisplay.js` only draws.
+- **To cook** adds up every dish still to make. **Just done** keeps the last 10 minutes, with **Recall** for a ticket marked
+  ready by mistake. **Up next** shows what is sent but not started, and the sold-out dishes stand at the foot.
+- **A television shows the design at its real size.** An Android one reports 960 × 540 whatever it has, so there the page is laid out at
+  1920 × 1080 and made smaller as one piece. The device says that it is a TV, a browser says so in its name (`isTelevision`).
+- **Any other small screen** (a tablet, a window, a box that does not say it is a TV) gets the design's proportions, but at least 72% of
+  its size and no letter below 11, so words need more room than the scale says. `lib/kitchenWall.js` decides from the real sizes: a long
+  name gets smaller letters, then a second line; the counters in the top bar show the kitchens' three letters when the names do not fit.
+- A chef's TV shows their kitchens and can recall. Opened from the office it only shows: one kitchen
+  (`more/kitchens/screen?id=…`), or all of them without an id.
+- In the app it fills the whole screen (no status bar) and keeps it on while the page is open. In a browser it asks for the
+  same (a wake lock). A TV with its own power saving still needs that switched off.
+
+### 21.5 Keeping to the design
+- The boards are the specification, their movement and hover included. `.tools/board-words.js` lists every word on the
+  boards that the code lacks, `.tools/board-motion.js` every movement.
+- Where the owner decided otherwise later (section 15), the owner wins.
+- Three themes and three text sizes are part of every page. Light and dark keep the design's own orange, whose small words
+  are below the usual 4.5 : 1 contrast; the high contrast theme is the one that was measured to pass on every page.
+
+### 21.6 What the boards show that does not exist
+Left out, because the server has no such data. Each is a feature to decide on, not a drawing that was forgotten:
+
+- **Payments:** a discount on one dish, changing a dish's price on a bill, "Complimentary" (a free meal is a 100%
+  discount a manager approves), the card machine's own status, automatic UPI confirmation.
+- **Staff:** on break, shifts and rosters, captain and delivery roles, sign-in with a PIN, employee ID and joining date
+  beside the Staff ID.
+- **Kitchens:** opening hours, capacity, a kitchen lead, copies per ticket, whether printers and screens are online.
+- **Menu:** timings, days, short names and icons of categories; tags, preparation time, order types, egg, packing charge and
+  "back in stock at" of dishes.
+- **Orders:** online orders (Zomato, Swiggy), courses, several unsent orders at once, parking bays for in-car orders.
+- **More than one branch** (that is section 19).
+
+### 21.7 Releasing it
+1. The owner tries the demo and says yes, also to the two changed rules in [section 17](#17-open-items-and-pending-decisions).
+2. Take a backup of the online database (9.9) and restore it into a local PostgreSQL. Start the branch's server against
+   that copy: migrations 008–010 must run, and old orders and reports must open. (With the sample restaurant this was
+   rehearsed on 26 Dec 2026, both ways: 2.0.3 ran half a day, the new server took over its database, everybody stayed signed
+   in and every order begun before was finished; then 2.0.3 ran again on the upgraded database. `server/test/upgrade.test.js`
+   keeps the first half; the whole rehearsal is `.tools/upgrade/rehearse.js` on the laptop.)
+3. Try the new app by hand on a real phone and a real tablet: the keyboard in every form, printing a bill, a night's work.
+4. Follow the release checklist (9.4) with a new version number and `versionCode`. `expo prebuild` is needed (new native
+   package).
+5. Install the new APK on every phone soon after, best the same day. A phone that still has 2.0.3 keeps working: every page
+   of its app was opened on the new server on 26 Dec 2026 (in a browser, from the same code), and every address and action it
+   uses is still there. It just does not know what is new, nor the words for new entries of the audit log.
+6. If something is wrong, roll the server back to 2.0.3 (its code runs on the upgraded database) and reinstall the 2.0.3
+   APK; Android asks to uninstall the newer one first.

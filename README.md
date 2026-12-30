@@ -154,8 +154,13 @@ permissions and the staff hierarchy, table access, KOT routing, a kitchen's dish
 start, ready), add-ons, discounts and approvals, the PIN lock, payments, split (a seated party stays together:
 `test/split.test.js`), merge, join and transfer, floors, paid bills staying fixed, menu import into existing
 and new categories (`test/menu-import.test.js`), first-run set-up, staff sessions, reports, developer sign-in,
-the audit log, keeping the server awake (`test/keep-awake.test.js`) and Close Table without payment with the
+the audit log, upgrading an older database (`test/upgrade.test.js`), the web app and the server at one address
+(`test/demo-web.test.js`), keeping the server awake (`test/keep-awake.test.js`) and Close Table without payment with the
 manager's Reopen (`test/close-table.test.js`).
+
+`npm test` in `app/` checks the app's own rules in a few seconds, without a phone or a server (Node.js 22.15 or newer): its
+sums and words, the bill, split and joined tables, how the kitchen TV packs its tickets, the QR codes, that every link leads
+to a page, and that everything the app asks for exists on the server. `app/test/load.mjs` says how it works.
 
 **Upgrading:** changes to the database are in `server/sql/migrations/`. The server applies the ones it has not
 run yet every time it starts (each exactly once, existing data is kept); `npm run db:migrate` does the same
@@ -231,11 +236,12 @@ A link anyone can open to try POTKO, apart from the client's server: the `potko-
 - the landing page and its film at `/welcome` (`server/landing`, plain HTML), only where the web app is served too;
 - one-tap sign-in (developer mode), which a hosted server allows only for this in-memory demo.
 
-The build (`npm install && npm run demo:snapshot`) saves the demo database as `demo-db.tgz`, so each start
-loads it in about half a second instead of building it again (about 3 s here, far more on the free plan's tenth
-of a CPU); without the file it is built at start. To update the demo: rebuild `server/demo-web` on the `demo`
-branch and push; Render deploys it. It needs about 350 MB of memory (the in-memory database takes about 300 MB),
-inside the free plan's 512 MB.
+The build (`npm install && npm run demo:snapshot`) saves the demo database, with two months of made-up business, as
+`demo-db.tgz`. A start loads it and moves the dates up to today: about a second here, about ten times that on the free
+plan's tenth of a CPU. Without the file everything is built at the start, which takes several times as long. To update
+the demo: rebuild `server/demo-web` on the `demo` branch and push; Render deploys it. It needs up to about 400 MB of
+memory (the in-memory database takes most of it), inside the free plan's 512 MB. Leave it on Node 22: on Node 25 the
+same program took 860 MB.
 
 Free-plan limits to know about:
 
@@ -341,18 +347,20 @@ app/
       payments/         payment queue and approvals, bill/[id], approval/[id]
       more/             tables/ (dining areas, tables), kitchens/ (and [id]: a kitchen's dishes), menu/ (items,
                         import), staff/, reports/ (and staff/[id]: one person's numbers), settings/
-  src/screens/          screens shared by the waiter and the manager: BillScreen, SplitTable, MergeTable,
-                        TransferTable
+  src/screens/          screens shared by the waiter and the manager: BillScreen, OrderView, SplitTable, MergeTable,
+                        TransferTable; tab/ the waiter's pages on a tablet; desk/ the office's pages on a desktop
   src/theme/tokens.js   every colour, radius and font size — screens never hardcode these
+  src/theme/motion.js   every movement (all of it stops when the device asks for less motion)
   src/components/       Button, Chip, Card, TextField, BottomSheet, ItemSheet, TableGraphic (a table drawn with its
                         chairs), TableCard, TableSheet, FloorPlan, AreaPicker, KitchenTicket, OrderTags, PinSheet,
                         BillSummary, OrderLines, Charts, Forms, Lists, Feedback, Picture, …
   src/store/            auth (with permissions), settings (look and sound), menu, draft (dishes being chosen),
                         live (floors, areas, tables, terminals, orders, approvals), staff, toast
   src/lib/              api.js (REST), ws.js (live connection), server.js (the server's address), orders.js,
-                        units.js (tables as the floor shows them), seating.js, kitchen.js, crumbs.js, prices.js,
+                        units.js (tables as the floor shows them), seating.js, kitchen.js, kitchenWall.js, crumbs.js, prices.js,
                         access.js, receipt.js, reports.js, files.js, audit.js, format.js
   scripts/build-apk.js  builds the installable Android app (npm run apk)
+  test/                 the app's tests (npm test)
 server/
   src/index.js          Express + ws in one service; applies new migrations at start
   src/auth.js           tokens, sessions, the wrong-try limiter
@@ -364,15 +372,17 @@ server/
   src/routes/           auth, me, sync, menu, import, floor (areas, tables, terminals), users, orders,
                         reports, images, manage (restaurant, overview, history, approvals, audit)
   src/ws/events.js      live connection, rooms, presence, duplicate-action protection
-  src/ws/orders.js      order.create, order.addItems, item.edit, item.remove, waiter.deliver
+  src/ws/orders.js      order.create, order.addItems, order.estimate, item.edit, item.remove, waiter.deliver
   src/ws/tables.js      table.lock, table.release and the 5-minute stale-lock sweep
   src/ws/floor.js       table.split (by seats), table.merge (parts, or joining whole tables), table.unjoin, table.transfer
-  src/ws/chef.js        chef.start, chef.deny, chef.itemReady, chef.allReady
-  src/ws/billing.js     discounts, approvals with the PIN, bill.request, payments, refunds, order.close,
-                        order.handover (Close Table without payment) and order.reopen
+  src/ws/chef.js        chef.accept, chef.start, chef.deny, chef.itemReady, chef.allReady, chef.itemUndo
+  src/ws/billing.js     discounts, approvals with the PIN (also on the device of the person who asked) and taking
+                        them back, bill.request, payments, refunds, order.close, order.handover (Close Table
+                        without payment) and order.reopen
   src/ws/publish.js     sends a change to every screen that should see it
   src/scripts/          db.js (schema / migrate / setup / reset), local-db.js, add-restaurant.js, sql.js
   sql/schema.sql        the first version's tables; sql/migrations/ everything since; sql/seed.sql demo data
+  landing/              the landing page, served at /welcome on the demo
   test/                 the tests (npm test)
 ```
 
