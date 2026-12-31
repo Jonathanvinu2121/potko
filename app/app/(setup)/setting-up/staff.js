@@ -1,18 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../../../src/lib/api';
 import { HIRE, suggestId } from '../../../src/lib/setup';
 import { ROLE_LABEL } from '../../../src/lib/roles';
 import { LOGIN } from '../../../src/lib/staffForm';
+import { hideKeyboard } from '../../../src/lib/keyboard';
 import { useAskServer } from '../../../src/lib/useAskServer';
 import { useAuth } from '../../../src/store/auth';
 import { useSetup } from '../../../src/store/setup';
 import { toast } from '../../../src/store/toast';
-import { Block, StepPage, useSetupData, useWide } from '../../../src/components/SetupPage';
+import { Block, SetupDialog, StepPage, useSetupData, useWide } from '../../../src/components/SetupPage';
 import { Chips, Labelled, PickCard, Side } from '../../../src/components/DeskForm';
-import { SignInCard } from '../../../src/components/SignIn';
+import { signInSheet } from '../../../src/components/SignIn';
 import { TextField } from '../../../src/components/TextField';
-import { ConfirmSheet } from '../../../src/components/ConfirmSheet';
+import { BottomSheet } from '../../../src/components/BottomSheet';
+import { SheetButtons } from '../../../src/components/ConfirmSheet';
 import { Avatar } from '../../../src/components/Picture';
 import { Button } from '../../../src/components/Button';
 import { ListRow } from '../../../src/components/Rows';
@@ -34,8 +36,7 @@ export default function StaffStep() {
   const [typedId, setTypedId] = useState(null); // null: the suggested one
   const [kitchens, setKitchens] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [card, setCard] = useState(null); // { person, password }: said this once
-  const [asking, setAsking] = useState(null); // whose password is made anew
+  const [sheet, setSheet] = useState(null); // { ask: person } | { made: { person, password } }
 
   const { people } = data;
   const id = typedId ?? suggestId(role, people);
@@ -55,17 +56,17 @@ export default function StaffStep() {
     }
   };
   const add = () => run(async () => {
+    hideKeyboard(); // the sheet that follows needs the room
     const terminals = role === 'chef' ? (choose ? cooksIn : data.kitchens.map((k) => k.id)) : undefined;
     const { user, password } = await api('/users', { method: 'POST', body: { name: name.trim(), role, login_id: id, terminals, make_password: true } });
-    setCard({ person: user, password });
+    setSheet({ made: { person: user, password } });
     setName('');
     setTypedId(null);
     load();
   });
   const renew = () => run(async () => {
-    const { user, password } = await api(`/users/${asking.id}`, { method: 'PATCH', body: { make_password: true } });
-    setCard({ person: user, password });
-    setAsking(null);
+    const { user, password } = await api(`/users/${sheet.ask.id}`, { method: 'PATCH', body: { make_password: true } });
+    setSheet({ made: { person: user, password } });
     load();
   });
 
@@ -74,11 +75,10 @@ export default function StaffStep() {
       step="staff"
       sub="Add the people who will use POTKO. Each signs in on their own phone with a Staff ID and a password."
       changed={!!name.trim()}
-      problem={name.trim() ? `Add ${name.trim()} first, or clear the name` : null}
+      problem={problem}
+      first={name.trim() ? { title: `Add ${name.trim().split(' ')[0]}`, busy: busy && !sheet, onPress: add } : null}
       onSave={() => save('PATCH', '', { step: 'staff', state: 'done' })}
     >
-      {card ? <SignInCard key={card.password} {...card} onClose={() => setCard(null)} /> : null}
-
       <Block title="Add a person">
         <View accessibilityRole="radiogroup" accessibilityLabel="Role">
           <Side cols={wide ? 4 : 2} gap={10}>
@@ -96,10 +96,7 @@ export default function StaffStep() {
             <Chips multi label="Kitchens of this chef" options={data.kitchens.map((k) => ({ value: k.id, label: k.name }))} value={cooksIn} onChange={setKitchens} />
           </Labelled>
         ) : null}
-        <View style={{ gap: 8 }}>
-          <Button title={name.trim() ? `Add ${name.trim().split(' ')[0]}` : 'Add'} icon="account-plus-outline" variant="tint" disabled={!name.trim() || !!problem} loading={busy && !asking} onPress={add} />
-          <Small center color={problem ? 'errorText' : 'textSecondary'} accessibilityLiveRegion="polite">{problem ?? 'The first password is made for them. What a role may do can be changed under More, Staff.'}</Small>
-        </View>
+        <Small style={{ paddingHorizontal: 4 }}>The first password is made for them. What a role may do can be changed under More, Staff.</Small>
       </Block>
 
       <Block title={people.length > 1 ? 'Who is here' : 'Only you so far'} gap={4}>
@@ -112,7 +109,7 @@ export default function StaffStep() {
               sub={`${ROLE_LABEL[p.role]}, ${p.login_id}`}
               right={<Pill dot label={p.signed_in ? 'Signed in' : 'Not yet'} tone={p.signed_in ? 'success' : 'neutral'} />}
               label={p.id === me ? undefined : `${p.name}, ${ROLE_LABEL[p.role]}, ${p.login_id}, ${p.signed_in ? 'has signed in' : 'has not signed in yet'}. Make a new password`}
-              onPress={p.id === me ? undefined : () => setAsking(p)}
+              onPress={p.id === me ? undefined : () => setSheet({ ask: p })}
               style={{ paddingHorizontal: 0 }}
             />
           ))}
@@ -120,15 +117,28 @@ export default function StaffStep() {
         {people.length > 1 ? <Small>Password lost? Tap the person to make a new one.</Small> : null}
       </Block>
 
-      <ConfirmSheet
-        visible={!!asking}
-        title={`New password for ${asking?.name ?? ''}?`}
-        text="The old one stops working at once, and they are signed out everywhere."
-        confirmLabel="Make a new password"
-        busy={busy}
-        onConfirm={renew}
-        onClose={() => setAsking(null)}
-      />
+      <PeopleSheet now={sheet} busy={busy} onRenew={renew} onClose={() => setSheet(null)} />
     </StepPage>
   );
+}
+
+// Asks before a password is made anew, and hands over a new sign-in. One sheet for both: a password is told
+// once, so it stands in front wherever the page is scrolled to.
+function PeopleSheet({ now, busy, onRenew, onClose }) {
+  const last = useRef(now); // still said while the sheet goes away
+  if (now) last.current = now;
+  if (!last.current) return null;
+  const { ask, made } = last.current;
+  const words = made
+    ? signInSheet({ ...made, onClose })
+    : {
+        title: `New password for ${ask.name}?`,
+        subtitle: 'The old one stops working at once, and they are signed out everywhere.',
+        footer: (
+          <SheetButtons onCancel={onClose} disabled={busy}>
+            <Button title="Make a new password" loading={busy} onPress={onRenew} />
+          </SheetButtons>
+        ),
+      };
+  return <SetupDialog><BottomSheet visible={!!now} onClose={busy ? () => {} : onClose} {...words} /></SetupDialog>;
 }

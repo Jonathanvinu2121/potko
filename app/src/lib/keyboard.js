@@ -184,6 +184,14 @@ export function useKeepInputVisible({ margin = 16, foot = 0, into } = {}) {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The page's main buttons lie over the list, so the list keeps its size when their bar grows by a line
+  // (what is still missing, how many are to be added): look again.
+  useEffect(() => {
+    if (!(web ? typingIn() : keyboardUp.current)) return undefined;
+    const timer = setTimeout(reveal, 80);
+    return () => clearTimeout(timer);
+  }, [foot]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return {
     ref,
     scrollEventThrottle: 32,

@@ -7,7 +7,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme, Surface, fonts } from '../theme';
 import { Press } from '../theme/motion';
 import { STEPS, nextStep, stepNote, stepOf, stepState } from '../lib/setup';
-import { useUnsaved } from '../lib/desk';
+import { Desk, useUnsaved } from '../lib/desk';
 import { useSetup } from '../store/setup';
 import { toast } from '../store/toast';
 import { Screen } from './Screen';
@@ -23,6 +23,11 @@ import { Glyph } from './Glyph';
 import { Small, Txt } from './Txt';
 
 export const useWide = () => useWindowDimensions().width >= 1000;
+
+// Around every sheet of the set-up: on a wide window it opens as a dialog in the middle, as in the office.
+export function SetupDialog({ children }) {
+  return <Desk.Provider value={useWide()}>{children}</Desk.Provider>;
+}
 
 // The set-up as the server has it. A page that comes to the front again looks again: something may have
 // been changed on an ordinary page meanwhile, or by somebody else.
@@ -119,8 +124,10 @@ function StepList({ at, data, go, home }) {
 //   step       its key in STEPS (lib/setup.js);  sub  what it is for, under its title
 //   changed    something is typed and not saved;  problem  what still stops it from being saved, in words
 //   note       said in the same place when nothing stops it: 12 dishes to add
+//   first      what the main button does before the step can be saved: { title, busy, onPress }. On a phone
+//              it is the only button above the keyboard, so it has to be the one that is needed next
 //   onSave()   saves the step and resolves what the server answers (nothing: stay here)
-export function StepPage({ step: key, sub, changed, problem, note, saveTitle = 'Save and continue', onSave, children }) {
+export function StepPage({ step: key, sub, changed, problem, note, first, saveTitle = 'Save and continue', onSave, children }) {
   const t = useTheme();
   const router = useRouter();
   const wide = useWide();
@@ -156,7 +163,10 @@ export function StepPage({ step: key, sub, changed, problem, note, saveTitle = '
   const open = (to) => to.key !== key && leave(() => router.dismissTo(to.path));
   const back = () => leave(() => (router.canGoBack() ? router.back() : home()));
 
-  const main = { title: settled ? (nextStep(data, key) ? 'Next' : 'Done') : saveTitle, disabled: !settled && !!problem, onPress: () => (settled ? onward(data) : run('save', onSave)) };
+  const main = first
+    ? { title: first.title, disabled: !!problem, onPress: first.onPress }
+    : { title: settled ? (nextStep(data, key) ? 'Next' : 'Done') : saveTitle, disabled: !settled && !!problem, onPress: () => (settled ? onward(data) : run('save', onSave)) };
+  const saving = first ? !!first.busy : busy === 'save';
   const header = (
     <AppHeader
       title={wide ? undefined : step.title}
@@ -167,15 +177,17 @@ export function StepPage({ step: key, sub, changed, problem, note, saveTitle = '
     />
   );
   const sheet = (
-    <ConfirmSheet
-      visible={!!leaving}
-      title="Leave without saving?"
-      text="What you typed on this step will be lost."
-      confirmLabel="Leave"
-      destructive
-      onConfirm={() => { setLeaving(null); leaving.go(); }}
-      onClose={() => setLeaving(null)}
-    />
+    <SetupDialog>
+      <ConfirmSheet
+        visible={!!leaving}
+        title="Leave without saving?"
+        text="What you typed on this step will be lost."
+        confirmLabel="Leave"
+        destructive
+        onConfirm={() => { setLeaving(null); leaving.go(); }}
+        onClose={() => setLeaving(null)}
+      />
+    </SetupDialog>
   );
 
   if (wide) {
@@ -198,7 +210,7 @@ export function StepPage({ step: key, sub, changed, problem, note, saveTitle = '
                 </Txt>
                 <DeskButton tall glyph="chevron-left" title="Back" onPress={() => leave(() => (n ? router.dismissTo(STEPS[n - 1].path) : home()))} />
                 {settled ? null : <DeskButton tall title="Later" label={`Leave ${step.title} for later`} busy={busy === 'later'} onPress={() => leave(later)} />}
-                <DeskButton tall variant="primary" after="chevron-right" busy={busy === 'save'} {...main} />
+                <DeskButton tall variant="primary" after={first ? undefined : 'chevron-right'} busy={saving} {...main} />
               </View>
             </Surface.Provider>
           </View>
@@ -217,7 +229,7 @@ export function StepPage({ step: key, sub, changed, problem, note, saveTitle = '
           <Why tone="textSecondary">{(!settled && problem) || note}</Why>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {settled ? null : <Button variant="secondary" title="Later" label={`Leave ${step.title} for later`} loading={busy === 'later'} onPress={() => leave(later)} style={{ paddingHorizontal: 22 }} />}
-            <Button after="arrow-right" loading={busy === 'save'} {...main} style={{ flex: 1 }} />
+            <Button after={first ? undefined : 'arrow-right'} loading={saving} {...main} style={{ flex: 1 }} />
           </View>
         </View>
       }

@@ -9,7 +9,7 @@ import { STEPS, doneCount, missing, nextStep, stepNote, stepOf, stepState } from
 import { useAskServer } from '../../../src/lib/useAskServer';
 import { useSetup } from '../../../src/store/setup';
 import { toast } from '../../../src/store/toast';
-import { useSetupData, useWide } from '../../../src/components/SetupPage';
+import { SetupDialog, useSetupData, useWide } from '../../../src/components/SetupPage';
 import { InviteCard } from '../../../src/components/InviteCard';
 import { Shopfront } from '../../../src/components/Shopfront';
 import { Screen } from '../../../src/components/Screen';
@@ -144,22 +144,24 @@ export default function SetupStart() {
         </View>
       )}
 
-      <BottomSheet
-        visible={asking}
-        onClose={() => (busy ? null : setAsking(false))}
-        title={practice?.can_clear ? 'Clear the practice orders?' : 'Open for business?'}
-        subtitle={
-          !practice ? '' : practice.can_clear
-            ? `${plural(practice.orders, 'order')}${practice.paid ? ` with ${money(practice.paid)} paid` : ''}${practice.open ? `, ${practice.open} of them not finished` : ''}. Cleared, they are gone for good and the numbers start at 1 again.`
-            : `Your first order is from ${dayTime(practice.first_at)}, so these are kept as real orders.`
-        }
-        footer={
-          <View style={{ gap: 10 }}>
-            {practice?.can_clear ? <Button title="Clear them and open" loading={busy === 'open'} disabled={busy === 'keep'} onPress={() => open(false)} /> : null}
-            <Button title={practice?.can_clear ? 'They were real: keep them and open' : 'Open for business'} variant={practice?.can_clear ? 'secondary' : 'primary'} loading={busy === 'keep'} disabled={busy === 'open'} onPress={() => open(true)} />
-          </View>
-        }
-      />
+      <SetupDialog>
+        <BottomSheet
+          visible={asking}
+          onClose={() => (busy ? null : setAsking(false))}
+          title={practice?.can_clear ? 'Clear the practice orders?' : 'Open for business?'}
+          subtitle={
+            !practice ? '' : practice.can_clear
+              ? `${plural(practice.orders, 'order')}${practice.paid ? ` with ${money(practice.paid)} paid` : ''}${practice.open ? `, ${practice.open} of them not finished` : ''}. Cleared, they are gone for good and the numbers start at 1 again.`
+              : `Your first order is from ${dayTime(practice.first_at)}, so these are kept as real orders.`
+          }
+          footer={
+            <View style={{ gap: 10 }}>
+              {practice?.can_clear ? <Button title="Clear them and open" loading={busy === 'open'} disabled={busy === 'keep'} onPress={() => open(false)} /> : null}
+              <Button title={practice?.can_clear ? 'They were real: keep them and open' : 'Open for business'} variant={practice?.can_clear ? 'secondary' : 'primary'} loading={busy === 'keep'} disabled={busy === 'open'} onPress={() => open(true)} />
+            </View>
+          }
+        />
+      </SetupDialog>
     </Screen>
   );
 }
