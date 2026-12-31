@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useTheme } from '../../../src/theme';
 import { useAuth } from '../../../src/store/auth';
+import { useAcross } from '../../../src/lib/across';
 import { Screen } from '../../../src/components/Screen';
 import { AppHeader } from '../../../src/components/AppHeader';
 import { Txt } from '../../../src/components/Txt';
@@ -16,12 +16,13 @@ const ENTRIES = [
   { path: '/more/staff', title: 'Staff', text: 'Users, roles and permissions', glyph: 'users', needs: ['staff.view', 'staff.manage'] },
   { path: '/more/reports', title: 'Reports', text: 'Sales, menu, orders and staff', glyph: 'bars', needs: ['reports.view'] },
   { path: '/more/settings', title: 'Settings', text: 'Store, billing and printers', glyph: 'sliders', needs: [] },
+  { path: '/setting-up', title: 'Set-up guide', text: 'The six steps, and the restaurant code', glyph: 'store', needs: ['settings.manage'] },
   { path: '/more/help', title: 'Help', text: 'How the everyday jobs are done', glyph: 'help', needs: [] },
 ];
 
 export default function More() {
   const t = useTheme();
-  const router = useRouter();
+  const across = useAcross();
   const permissions = useAuth((s) => s.user?.permissions) ?? {};
   const shown = ENTRIES.filter((e) => e.needs.length === 0 || e.needs.some((p) => permissions[p]));
 
@@ -34,7 +35,7 @@ export default function More() {
           {shown.map((entry, i) => (
             <Pressable
               key={entry.path}
-              onPress={() => router.push(entry.path)}
+              onPress={() => across(entry.path)}
               accessibilityRole="button"
               accessibilityLabel={`${entry.title}. ${entry.text}`}
               style={({ pressed }) => ({

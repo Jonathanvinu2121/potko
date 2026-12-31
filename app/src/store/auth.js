@@ -3,10 +3,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, setToken, setUnauthorizedHandler } from '../lib/api';
 import * as ws from '../lib/ws';
 import { loadServer, wakeTimeout } from '../lib/server';
+import { asksCode, forget, loadKnown, remember, useStart } from '../lib/start';
 import { useSettings } from './settings';
 import { useDraft } from './draft';
 import { useLive } from './live';
-import { useMenu } from './menu';
+import { useMenu, useMenuAdmin } from './menu';
 
 const TOKEN_KEY = 'potko.token';
 
@@ -19,6 +20,7 @@ export const useAuth = create((set, get) => ({
   // App start: if a login is saved on this device and still valid, carry on where the user left off.
   async restore() {
     await loadServer();
+    await loadKnown();
     try {
       const token = await AsyncStorage.getItem(TOKEN_KEY);
       if (token) {
@@ -26,6 +28,7 @@ export const useAuth = create((set, get) => ({
         const { user, restaurant } = await api('/me', { timeout: 8000 });
         await useSettings.getState().load(user.id);
         set({ token, user, restaurant });
+        remember(restaurant);
         ws.connect(token);
       }
     } catch (err) {
@@ -36,9 +39,22 @@ export const useAuth = create((set, get) => ({
     set({ ready: true });
   },
 
-  async login({ loginId, password, role, otp }) {
+  //   restaurant  its code, when it was typed; otherwise the one this device belongs to
+  async login({ restaurant, ...who }) {
     // A sleeping free server can take about a minute to answer the first request.
-    const data = await api('/auth/login', { method: 'POST', body: { loginId, password, role, otp }, timeout: wakeTimeout() });
+    const send = (code) => api('/auth/login', { method: 'POST', body: { ...who, restaurant: code }, timeout: wakeTimeout() });
+    const { server, known } = useStart.getState();
+    let data;
+    try {
+      data = await send(restaurant || known?.code);
+    } catch (err) {
+      if (err.code !== 'no_restaurant' || restaurant) throw err;
+      // The restaurant this device remembered is not on the server any more. Where there is only one, it
+      // is that one; elsewhere the person says which.
+      await forget();
+      if (asksCode(server)) throw err;
+      data = await send(undefined);
+    }
     await get().enter(data);
   },
 
@@ -55,6 +71,7 @@ export const useAuth = create((set, get) => ({
     await AsyncStorage.setItem(TOKEN_KEY, data.token).catch(() => {});
     await useSettings.getState().load(data.user.id);
     set({ token: data.token, user: data.user, restaurant: data.restaurant });
+    await remember(data.restaurant);
     ws.connect(data.token);
   },
 
@@ -72,7 +89,7 @@ export const useAuth = create((set, get) => ({
     useDraft.getState().releaseTable();
     useDraft.getState().clear();
     useLive.getState().reset();
-    useMenu.setState({ categories: [], items: [], status: 'idle', error: null });
+    for (const store of [useMenu, useMenuAdmin]) store.setState({ categories: [], items: [], status: 'idle', error: null });
     ws.disconnect();
     setToken(null);
     await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
@@ -99,5 +116,7 @@ export const useCan = (permission) => useAuth((s) => !!s.user?.permissions?.[per
 
 // The admin changed the restaurant's name or settings: every screen has them at once.
 ws.on('restaurant.updated', (restaurant) => {
-  if (useAuth.getState().user) useAuth.setState({ restaurant });
+  if (!useAuth.getState().user) return;
+  useAuth.setState({ restaurant });
+  remember(restaurant);
 });

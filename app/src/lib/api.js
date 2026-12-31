@@ -55,4 +55,4 @@ async function ask(path, { method = 'GET', body, timeout = 20000 } = {}) {
 
 export const api = async (path, options) => (await ask(path, options)).json().catch(() => ({}));
 // A file the server makes (a browser saves it, lib/files.js).
-export const apiFile = async (path) => (await ask(path, { timeout: 60000 })).blob();
+export const apiFile = async (path, timeout = 60000) => (await ask(path, { timeout })).blob();

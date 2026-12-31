@@ -22,6 +22,7 @@ import { PhotoBox } from '../../components/PhotoBox';
 import { TextField } from '../../components/TextField';
 import { ListState, Notice } from '../../components/Feedback';
 import { ResetPasswordSheet } from '../../components/StaffSheets';
+import { SignInSheet } from '../../components/SignIn';
 import { DeskButton, Pill } from '../../components/Desk';
 import { Chips, DeskForm, Labelled, PickCard, Side, SwitchCard, useDraft } from '../../components/DeskForm';
 
@@ -45,6 +46,7 @@ export function DeskStaffForm() {
   const [failed, setFailed] = useState(null);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [made, setMade] = useState(null); // the new person's sign-in, to hand over
   useEffect(() => {
     load();
   }, [load]);
@@ -82,8 +84,9 @@ export function DeskStaffForm() {
     try {
       const body = staffBody(form, { id, myself, isAdmin, areas, tables });
       const { user } = id ? await api(`/users/${id}`, { method: 'PATCH', body }) : await api('/users', { method: 'POST', body });
-      toast(id ? `${user.name} saved` : `${user.name} added. Tell them their Staff ID and password.`, { tone: 'success', duration: id ? 2500 : 5000 });
       await load();
+      if (!id) return setMade({ person: user, password: form.password });
+      toast(`${user.name} saved`, { tone: 'success' });
       leave();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 6000 });
@@ -207,7 +210,7 @@ export function DeskStaffForm() {
     (form.role === 'waiter' || form.role === 'cashier') && { key: 'prices', glyph: 'percent', title: 'Discounts', heading: 'Discounts & prices', note: form.limit ? `Up to ${form.limit}%` : 'None', problem: badLimit ? 'Enter a discount limit from 0 to 100%.' : null, body: money },
     form.role === 'manager' && { key: 'business', glyph: 'bars', title: 'Office', note: form.reports ? 'Sees numbers' : 'No numbers', sub: 'What this manager may see and approve', body: office },
   ].filter(Boolean);
-  const common = { sections, changes: changed.length, saving, onSave: save, onLeave: leave, crumbs: [{ label: 'Staff', href: '/more/staff' }, ...(id ? [{ label: draft.base.name, href: `/more/staff/${id}` }] : []), { label: id ? 'Edit' : 'Add staff' }] };
+  const common = { sections, changes: made ? 0 : changed.length, saving, onSave: save, onLeave: leave, crumbs: [{ label: 'Staff', href: '/more/staff' }, ...(id ? [{ label: draft.base.name, href: `/more/staff/${id}` }] : []), { label: id ? 'Edit' : 'Add staff' }] };
   if (!id) {
     const go = (key, label, value) => ({ go: key, label, value });
     return (
@@ -227,13 +230,15 @@ export function DeskStaffForm() {
           ...(form.role === 'manager' ? [go('business', 'Business numbers', form.reports ? 'Sees them' : 'Hidden'), go('business', 'Approvals', form.approvals ? 'Approves with PIN' : 'Cannot approve')] : []),
         ]}
         {...common}
-      />
+      >
+        <SignInSheet made={made} onClose={leave} />
+      </DeskForm>
     );
   }
   const first = { tables: 'areas' }[params.step] ?? params.step;
   return (
     <DeskForm title={`Edit ${draft.base.name}`} picture={<Avatar name={form.name} imageId={form.image_id} role={form.role} size={44} />} first={first} onRevert={draft.revert} {...common}>
-      <ResetPasswordSheet person={resetting ? { id, name: form.name, login_id: form.login_id } : null} onClose={() => setResetting(false)} onDone={() => setResetting(false)} />
+      <ResetPasswordSheet person={resetting ? { id, name: form.name, login_id: form.login_id } : null} onClose={() => setResetting(false)} />
     </DeskForm>
   );
 }

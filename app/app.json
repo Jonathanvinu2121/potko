@@ -2,7 +2,7 @@
   "expo": {
     "name": "POTKO",
     "slug": "potko",
-    "version": "2.0.4-test",
+    "version": "2.1.0-test",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.potko.app",
-      "versionCode": 5
+      "versionCode": 6
     },
     "web": {
       "bundler": "metro",

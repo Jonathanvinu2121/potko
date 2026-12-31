@@ -224,7 +224,7 @@ export function TabMenu() {
         filter={{ on: filters, onPress: () => setFiltering(true) }}
         style={{ marginTop: 14 }}
       />
-      {searching || low || !ranked.length || status !== 'ready' ? null : (
+      {searching || low || !ranked[0]?.order_count || status !== 'ready' ? null : (
         <View style={{ marginTop: 14, gap: 10 }}>
           <Head title="Most Ordered" icon="flame" link={open === TOP ? undefined : { title: 'View All', label: 'View all of the most ordered dishes', onPress: () => setOpen(TOP) }} />
           <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20, paddingBottom: 2 }}>

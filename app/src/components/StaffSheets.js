@@ -7,6 +7,7 @@ import { staffId } from '../lib/format';
 import { toast } from '../store/toast';
 import { BottomSheet } from './BottomSheet';
 import { SheetButtons } from './ConfirmSheet';
+import { signInSheet } from './SignIn';
 import { Button } from './Button';
 import { TextField } from './TextField';
 import { Txt } from './Txt';
@@ -17,19 +18,24 @@ import { Notice } from './Feedback';
 export function ResetPasswordSheet({ person, onClose, onDone }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [seen, setSeen] = useState(null);
-  if ((person?.id ?? null) !== seen) {
-    setSeen(person?.id ?? null);
-    setPassword('');
+  const [made, setMade] = useState(null); // { person, password }: the new sign-in, to hand over
+  const [open, setOpen] = useState(false);
+  if (!!person !== open) {
+    setOpen(!!person);
+    if (person) {
+      setPassword('');
+      setMade(null);
+    }
   }
 
   const save = async () => {
     setBusy(true);
     try {
-      await api(`/users/${person.id}`, { method: 'PATCH', body: { password } });
-      toast(`New password set for ${person.name}`, { tone: 'success' });
-      onClose();
+      const { user } = await api(`/users/${person.id}`, { method: 'PATCH', body: { password } });
       onDone?.();
+      if (user.active) return setMade({ person: user, password });
+      toast(`New password set for ${person.name}`, { tone: 'success' }); // their access is switched off
+      onClose();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -37,6 +43,7 @@ export function ResetPasswordSheet({ person, onClose, onDone }) {
     }
   };
 
+  if (made) return <BottomSheet visible={!!person} onClose={onClose} {...signInSheet({ ...made, onClose })} />;
   return (
     <BottomSheet
       visible={!!person}
@@ -50,7 +57,7 @@ export function ResetPasswordSheet({ person, onClose, onDone }) {
       }
     >
       <TextField label="New Password" icon="lock-outline" secure value={password} onChangeText={setPassword} placeholder="At least 6 characters" maxLength={60} />
-      <Notice text="They are signed out on every device and sign in again with the new password. Tell them the password yourself: it is not sent anywhere." />
+      <Notice text="They are signed out on every device. You then get their new sign-in to hand over yourself: nothing goes out by SMS or email." />
     </BottomSheet>
   );
 }

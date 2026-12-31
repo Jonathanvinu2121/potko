@@ -4,13 +4,15 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../../src/store/auth';
 import { roleInfo, homeFor } from '../../src/lib/roles';
 import { useServer, mayBeAsleep, shortAddress } from '../../src/lib/server';
+import { codeWanted, useStart } from '../../src/lib/start';
 import { toast } from '../../src/store/toast';
 import { Screen } from '../../src/components/Screen';
 import { GuestHeader } from '../../src/components/AppHeader';
-import { Small } from '../../src/components/Txt';
+import { Label, Small } from '../../src/components/Txt';
 import { Chip } from '../../src/components/Chip';
 import { Button } from '../../src/components/Button';
 import { TextField } from '../../src/components/TextField';
+import { CodeField } from '../../src/components/CodeField';
 import { Notice } from '../../src/components/Feedback';
 import { ServerLine } from '../../src/components/ServerSheet';
 import { isStill } from '../../src/theme/motion';
@@ -30,6 +32,10 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [otp, setOtp] = useState('');
   const [needOtp, setNeedOtp] = useState(false); // the restaurant asks this role for a one-time code
+  const several = useStart(codeWanted);
+  const known = useStart((s) => s.known);
+  const [code, setCode] = useState(null); // the restaurant's code, once the server has asked for it
+  const [codeError, setCodeError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [unreachable, setUnreachable] = useState(false); // no answer from the server: not a wrong ID or password
   const [slow, setSlow] = useState(false); // no answer yet after a few seconds
@@ -60,6 +66,10 @@ export default function Login() {
 
   const submit = async () => {
     if (busy || lockLeft) return;
+    if (code !== null && code.length < 6) {
+      setCodeError('Type the six digits of your restaurant');
+      return shakeOnce();
+    }
     if (needOtp && otp.length < 6) {
       setError('Enter the 6-digit code');
       return shakeOnce();
@@ -69,14 +79,22 @@ export default function Login() {
       return shakeOnce();
     }
     setError(null);
+    setCodeError(null);
     setUnreachable(false);
     setBusy(true);
     const slowTimer = setTimeout(() => setSlow(true), 4000);
     try {
-      await useAuth.getState().login({ loginId: loginId.trim(), password, role: role.key, otp: needOtp ? otp : undefined });
+      await useAuth.getState().login({ restaurant: code ?? undefined, loginId: loginId.trim(), password, role: role.key, otp: needOtp ? otp : undefined });
       toast(`Signed in as ${useAuth.getState().user.name}`);
       router.replace(homeFor(useAuth.getState().user.role));
     } catch (err) {
+      // The same Staff ID is known in two restaurants, or this device's restaurant is gone: what was
+      // typed stays, and the code is asked for.
+      if (err.code === 'restaurant_needed' || err.code === 'no_restaurant') {
+        setCode(code ?? '');
+        setCodeError(err.code === 'no_restaurant' && code ? err.message : null);
+        return;
+      }
       if (err.code === 'otp_required') {
         // Password accepted; this role also needs a code. Keep the password and ask for the code.
         setNeedOtp(true);
@@ -124,16 +142,24 @@ export default function Login() {
       header={
         <GuestHeader
           title="Welcome back"
-          subtitle="Use your team credentials to continue."
+          subtitle={several && known ? `Your Staff ID and password for ${known.name}.` : 'Use your team credentials to continue.'}
           right={narrow ? null : chosen}
           back
           onBack={back}
-          trail={[{ label: 'Welcome', icon: 'home', onPress: back }, { label: 'Sign In', icon: 'login' }]}
+          trail={several ? [{ label: 'Welcome', href: '/start' }, { label: 'Your role', onPress: back }, { label: 'Sign In' }] : [{ label: 'Welcome', icon: 'home', onPress: back }, { label: 'Sign In', icon: 'login' }]}
         />
       }
     >
       {narrow ? <View style={{ paddingHorizontal: 4, paddingBottom: 10 }}>{chosen}</View> : null}
       <Animated.View style={{ gap: 18, paddingTop: 8, transform: [{ translateX: shake }] }}>
+        {code !== null ? (
+          <View style={{ gap: 6 }}>
+            <Label color="text" style={{ paddingHorizontal: 4 }}>
+              Restaurant code
+            </Label>
+            <CodeField value={code} onChange={(digits) => { setCode(digits); setCodeError(null); }} disabled={busy} autoFocus error={codeError} hint="Several restaurants are on this server. Your manager has the six digits of yours." />
+          </View>
+        ) : null}
         <TextField
           label="Staff ID"
           icon="account-outline"
@@ -197,7 +223,7 @@ export default function Login() {
       ) : null}
 
       <View style={{ alignItems: 'center', paddingTop: 10 }}>
-        <Button title="Need help signing in?" variant="link" onPress={() => toast('Ask your manager to reset your password', { icon: 'account-question-outline', duration: 4000 })} />
+        <Button title="Need help signing in?" variant="link" onPress={() => toast(role.key === 'admin' ? 'Another admin can give you a new password. If you are the only one, ask the person who gave you POTKO.' : 'Ask your manager to reset your password', { icon: 'account-question-outline', duration: role.key === 'admin' ? 7000 : 4000 })} />
       </View>
     </Screen>
   );

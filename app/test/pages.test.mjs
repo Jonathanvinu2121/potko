@@ -40,10 +40,10 @@ test('every address in the code leads to a page', () => {
   };
   for (const { name, tree } of sources()) {
     traverse(tree, {
-      // router.push('/orders'), router.replace(...), router.navigate(...), router.dismissTo(...)
+      // router.push('/orders'), router.replace(...), router.navigate(...), router.dismissTo(...), across(...)
       CallExpression({ node }) {
         const { object, property } = node.callee;
-        if (object?.name === 'router' && ['push', 'replace', 'navigate', 'dismissTo'].includes(property.name)) check(name, node, node.arguments[0]);
+        if ((object?.name === 'router' && ['push', 'replace', 'navigate', 'dismissTo'].includes(property.name)) || node.callee.name === 'across') check(name, node, node.arguments[0]);
       },
       // <Redirect href="/role" />, <Link href=...>
       JSXAttribute({ node }) {

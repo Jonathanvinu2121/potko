@@ -118,7 +118,7 @@ test('a panel that scrolls and holds fields uses FieldScroll', () => {
 test('pages behind the one in front rest', () => {
   const awake = [];
   let navigators = 0;
-  for (const { name, tree } of files.filter((f) => /^app\/\((waiter|chef|manager)\)\/.*_layout\.js$/.test(f.name))) {
+  for (const { name, tree } of files.filter((f) => /^app\/\((waiter|chef|manager|setup)\)\/.*_layout\.js$/.test(f.name))) {
     traverse(tree, {
       JSXOpeningElement({ node }) {
         if (!/^(Stack|Tabs)$/.test(node.name.name ?? '')) return;
@@ -128,7 +128,7 @@ test('pages behind the one in front rest', () => {
     });
   }
   assert.deepEqual(awake, []);
-  assert.ok(navigators >= 9);
+  assert.ok(navigators >= 10);
 });
 
 test('colours of words, grounds and lines come from the theme', () => {

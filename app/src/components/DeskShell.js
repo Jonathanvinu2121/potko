@@ -13,6 +13,7 @@ import { isOpen } from '../lib/orders';
 import { initials } from '../lib/format';
 import { ROLE_LABEL } from '../lib/roles';
 import { DESK_PLACES, allowed, isUnder, underPlace } from '../lib/desk';
+import { useAcross } from '../lib/across';
 import { Txt } from './Txt';
 import { Glyph } from './Glyph';
 import { Icon } from './Icon';
@@ -37,9 +38,11 @@ export function DeskSidebar() {
   const insets = useSafeAreaInsets();
   const permissions = useAuth((s) => s.user?.permissions) ?? {};
   const restaurant = useAuth((s) => s.restaurant?.name);
+  const practice = useAuth((s) => !!s.restaurant?.practice);
   const online = useConnection((s) => s.status === 'online');
   const waiting = useLive((s) => s.approvals.length);
   const go = (path) => () => router.navigate(path);
+  const across = useAcross();
   const row = (on, height) => ({ pressed, hovered }) => ({
     height,
     flexDirection: 'row',
@@ -61,16 +64,19 @@ export function DeskSidebar() {
             POTKO
           </Txt>
         </View>
-        {/* The restaurant, and whether this screen is connected to it. */}
+        {/* The restaurant, and whether this screen is connected to it. Until it is open, orders are for practice. */}
         <View
           accessible
-          accessibilityLabel={`${restaurant ?? ''}, ${online ? 'connected' : 'not connected'}`}
-          style={{ height: 44, marginBottom: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, backgroundColor: t.c.headPill }}
+          accessibilityLabel={[restaurant, practice && 'practice, not open yet', online ? 'connected' : 'not connected'].filter(Boolean).join(', ')}
+          style={{ height: practice ? 56 : 44, marginBottom: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, backgroundColor: t.c.headPill }}
         >
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: online ? t.c.headOn : t.c.headOffline }} />
-          <Txt size={14} weight={600} color="headText" numberOfLines={1} style={{ flex: 1 }}>
-            {restaurant}
-          </Txt>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt size={14} weight={600} color="headText" numberOfLines={1}>
+              {restaurant}
+            </Txt>
+            {practice ? <Txt size={12} weight={500} color="headMuted" numberOfLines={1}>Practice, not open yet</Txt> : null}
+          </View>
         </View>
 
         {DESK_PLACES.filter((p) => p.heading || allowed(p, permissions)).map((place, i, all) => {
@@ -120,6 +126,14 @@ export function DeskSidebar() {
 
         <View style={{ flex: 1, minHeight: 12 }} />
         <View style={{ borderTopWidth: 1, borderTopColor: t.c.headLine, paddingTop: 6 }}>
+          {permissions['settings.manage'] ? (
+            <Press onPress={() => across('/setting-up')} accessibilityRole="link" style={row(false, 40)}>
+              <Glyph name="store" size={18} color="headSoft" />
+              <Txt size={13} weight={500} color="headSoft">
+                Set-up guide
+              </Txt>
+            </Press>
+          ) : null}
           <Press onPress={go('/more/help')} accessibilityRole="link" aria-current={pathname === '/more/help' ? 'page' : undefined} style={row(pathname === '/more/help', 40)}>
             <Glyph name="help" size={18} color={pathname === '/more/help' ? 'onPrimary' : 'headSoft'} />
             <Txt size={13} weight={500} color={pathname === '/more/help' ? 'onPrimary' : 'headSoft'}>

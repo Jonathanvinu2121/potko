@@ -7,7 +7,8 @@ import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { money, money2, orderLabel } from './format';
 import { amountDue, liveItems, methodLabel, goodPayments, TYPE_LABEL } from './orders';
-import { api } from './api';
+import { api, apiFile } from './api';
+import { serverUrl } from './server';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const when = (iso) => new Date(iso).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -45,8 +46,32 @@ function parts(order, restaurant) {
   };
 }
 
+// The restaurant's logo, written into the page itself: a printer does not wait for a picture that still
+// has to be fetched. A bill without its logo is still a bill, so nothing here can stop one.
+const logos = new Map();
+async function logoOf(restaurant) {
+  const id = restaurant?.profile?.logo_image_id;
+  if (!id) return null;
+  const at = `${serverUrl()}/images/${id}`;
+  if (!logos.has(at)) {
+    try {
+      const file = await apiFile(`/images/${id}`, 5000);
+      logos.set(at, await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      }));
+    } catch {
+      return null;
+    }
+  }
+  return logos.get(at);
+}
+
 // A narrow page that fits a receipt printer and still looks right on A4.
-export function receiptHtml(order, restaurant) {
+//   logo  a picture as text (data:image/png;base64,…), or nothing
+export function receiptHtml(order, restaurant, logo) {
   const r = parts(order, restaurant);
   const row = ([a, b]) => `<tr><td>${esc(a)}</td><td class="r">${esc(b)}</td></tr>`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -61,8 +86,9 @@ export function receiptHtml(order, restaurant) {
   hr { border: 0; border-top: 1px dashed #777; margin: 6px 0; }
   .total td { font-size: 15px; font-weight: 700; border-top: 1px solid #111; padding-top: 5px; }
   .x { font-size: 11px; color: #555; }
+  .logo { display: block; width: 16mm; height: 16mm; object-fit: contain; margin: 0 auto 6px; }
 </style></head><body>
-<h1>${esc(r.name)}</h1>
+${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : ''}<h1>${esc(r.name)}</h1>
 ${r.profile.address ? `<div class="c m">${esc(r.profile.address)}</div>` : ''}
 ${r.profile.phone ? `<div class="c m">Phone: ${esc(r.profile.phone)}</div>` : ''}
 ${r.profile.gstin ? `<div class="c m">GSTIN: ${esc(r.profile.gstin)}</div>` : ''}
@@ -102,7 +128,7 @@ const record = (order, kind) => api(`/orders/${order.id}/receipt`, { method: 'PO
 // Opens the phone's or the browser's print dialog with the bill. Any printer the device knows
 // can be chosen there (a receipt printer set up in Android's print settings included).
 export async function printReceipt(order, restaurant) {
-  const html = receiptHtml(order, restaurant);
+  const html = receiptHtml(order, restaurant, await logoOf(restaurant));
   if (Platform.OS === 'web') {
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
@@ -110,6 +136,7 @@ export async function printReceipt(order, restaurant) {
     frame.contentDocument.open();
     frame.contentDocument.write(html);
     frame.contentDocument.close();
+    await Promise.all([...frame.contentDocument.images].map((picture) => picture.decode().catch(() => {})));
     await new Promise((resolve) => setTimeout(resolve, 150));
     frame.contentWindow.focus();
     frame.contentWindow.print();
@@ -143,7 +170,7 @@ export async function shareReceipt(order, restaurant) {
     await navigator.clipboard.writeText(text);
     return 'copied';
   }
-  const { uri } = await Print.printToFileAsync({ html: receiptHtml(order, restaurant) });
+  const { uri } = await Print.printToFileAsync({ html: receiptHtml(order, restaurant, await logoOf(restaurant)) });
   await Sharing.shareAsync(named(uri, `Bill ${order.number} - ${restaurant?.name ?? 'POTKO'}.pdf`), { mimeType: 'application/pdf', dialogTitle: `Bill #${order.number}`, UTI: 'com.adobe.pdf' });
   record(order, 'share');
   return 'shared';

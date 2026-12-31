@@ -5,10 +5,13 @@ import { useTheme } from '../../src/theme';
 import { useAuth } from '../../src/store/auth';
 import { ROLES, ROLE_LABEL, roleInfo, homeFor } from '../../src/lib/roles';
 import { staffId } from '../../src/lib/format';
-import { useServer } from '../../src/lib/server';
+import { useServer, wakeTimeout } from '../../src/lib/server';
+import { checkKnown, codeWanted, useStart } from '../../src/lib/start';
+import { useAskServer } from '../../src/lib/useAskServer';
 import { api } from '../../src/lib/api';
 import { toast } from '../../src/store/toast';
 import { ServerLine } from '../../src/components/ServerSheet';
+import { RestaurantLine } from '../../src/components/RestaurantLine';
 import { Screen } from '../../src/components/Screen';
 import { GuestHeader } from '../../src/components/AppHeader';
 import { H, Small, Title, Txt } from '../../src/components/Txt';
@@ -19,7 +22,8 @@ import { Button } from '../../src/components/Button';
 import { RoleArt } from '../../src/components/OrderArt';
 import { Avatar } from '../../src/components/Picture';
 
-// S1 Role select: tap one of four cards, then Continue.
+// S1 Role select: tap one of four cards, then Continue. Where one server holds several restaurants, a
+// line over the cards says which one this is.
 // One line on each card. A cashier has no card of their own: they work in the manager's workspace.
 const CARD_HINT = { admin: 'Owner, full access', manager: 'Managers and cashiers', chef: 'Kitchen screens', waiter: 'Orders and tables' };
 
@@ -28,34 +32,39 @@ export default function RoleSelect() {
   const router = useRouter();
   const user = useAuth((s) => s.user);
   const [selected, setSelected] = useState(null);
-  const server = useServer((s) => s.url);
+  const address = useServer((s) => s.url);
+  const { server } = useAskServer();
+  const known = useStart((s) => s.known);
+  const several = useStart(codeWanted);
   const focused = useIsFocused();
   const [dev, setDev] = useState(null); // developer mode: the people who can be signed in as with one tap
   const [devBusy, setDevBusy] = useState(null);
 
-  // Developer mode exists only on a test server on the developer's own computer; everywhere else
-  // the server answers "off" and nothing extra is shown.
+  // Developer mode exists only on the public demo and on a test server on the developer's own computer;
+  // everywhere else the server answers "off" and nothing extra is shown. The demo may have to wake up first.
   useEffect(() => {
     let current = true;
     setDev(null);
-    api('/auth/dev', { timeout: 6000 })
+    api('/auth/dev', { timeout: wakeTimeout() })
       .then((r) => current && setDev(r.enabled ? r.users : null))
       .catch(() => {});
     return () => {
       current = false;
     };
-  }, [server]);
+  }, [address]);
 
-  // A server with no restaurant yet (just handed over) opens the first-run set-up instead.
+  // A server with no restaurant yet (just handed over) opens the set-up instead. And one of several may
+  // be gone since the last time.
   useEffect(() => {
+    if (!server || !focused || user) return undefined;
+    if (server.restaurants === 0) return router.replace('/start');
+    if (!several) return undefined;
     let current = true;
-    api('/auth/setup', { timeout: 75000 })
-      .then((r) => current && r.needed && router.replace('/setup'))
-      .catch(() => {});
+    checkKnown().then((gone) => current && gone && router.replace({ pathname: '/start', params: { gone } }));
     return () => {
       current = false;
     };
-  }, [server, router]);
+  }, [server, several, focused, user, router]);
 
   const devSignIn = async (person) => {
     setDevBusy(person.id);
@@ -76,7 +85,7 @@ export default function RoleSelect() {
   return (
     <Screen
       narrow
-      header={<GuestHeader title="Welcome to POTKO" subtitle="Select how you’ll use the restaurant workspace today." trail={[{ label: 'Welcome', icon: 'home' }]} />}
+      header={<GuestHeader title="Welcome to POTKO" subtitle="Select how you’ll use the restaurant workspace today." trail={several ? [{ label: 'Welcome', href: '/start' }, { label: 'Your role' }] : [{ label: 'Welcome', icon: 'home' }]} />}
       footer={
         <View style={{ gap: 8 }}>
           <Button
@@ -88,6 +97,7 @@ export default function RoleSelect() {
         </View>
       }
     >
+      <RestaurantLine style={{ marginTop: 4, marginBottom: 8 }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingTop: 4 }} accessibilityRole="radiogroup">
         {ROLES.map((role) => {
           const active = role.key === selected;
@@ -135,7 +145,8 @@ export default function RoleSelect() {
         })}
       </View>
 
-      {dev ? (
+      {/* They are the people of the sample restaurant, so not where another one was chosen. */}
+      {dev && (!known || !server?.sample || known.code === server.sample.code) ? (
         <View style={{ marginTop: 20, gap: 12, padding: 16, borderRadius: t.radius.card, backgroundColor: t.c.warningTint, ...t.outline }}>
           <View>
             <H color="warning">Developer mode</H>

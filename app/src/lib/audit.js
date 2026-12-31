@@ -105,6 +105,7 @@ const WORDS = {
   'otp.generate': () => 'Made a one-time login code',
   'pin.set': () => 'Changed their approval PIN',
   'restaurant.setup': (e) => `Set up ${e.new?.name ?? 'the restaurant'}`,
+  'restaurant.open': (e) => `Opened for business${e.new?.cleared ? ` and cleared ${plural(e.new.practice_orders ?? 0, 'practice order')}` : ''}`,
   'restaurant.edit': () => 'Changed the restaurant settings',
 };
 

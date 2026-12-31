@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTheme } from '../theme';
 import { BUILT_IN, useServer, shortAddress, tidyAddress, checkServer, saveServer } from '../lib/server';
+import { loadKnown } from '../lib/start';
 import { toast } from '../store/toast';
 import { BottomSheet } from './BottomSheet';
 import { TextField } from './TextField';
@@ -35,6 +36,7 @@ export function ServerSheet({ visible, onClose, onSaved }) {
       return setError('No POTKO server answered there. Check the address, and that this device is on the same Wi-Fi as the server.');
     }
     await saveServer(url);
+    await loadKnown(); // another server has other restaurants
     toast('Server address saved', { tone: 'success' });
     onSaved?.();
     onClose();

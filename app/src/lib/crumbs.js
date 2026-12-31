@@ -41,6 +41,15 @@ const PLACES = {
   '/board': ['Kitchen', 'home'],
   '/dishes': ['My Dishes', 'silverware-fork-knife'],
   '/customise': ['Settings', 'cog-outline'],
+  '/start': ['Welcome', 'home'],
+  '/setting-up': ['Set up', 'storefront-outline'],
+  '/setting-up/restaurant': ['Restaurant', 'storefront-outline'],
+  '/setting-up/tables': ['Tables', 'table-furniture'],
+  '/setting-up/menu': ['Menu', 'silverware-fork-knife'],
+  '/setting-up/menu/import': ['Import', 'file-upload-outline'],
+  '/setting-up/kitchens': ['Kitchens', 'chef-hat'],
+  '/setting-up/staff': ['Staff', 'account-group-outline'],
+  '/setting-up/billing': ['Bills', 'receipt-text-outline'],
 };
 
 // What a waiter's tablet calls some of them.

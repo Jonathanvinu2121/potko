@@ -101,6 +101,8 @@ test('the printed bill: sums, no mark-up from a guest’s name, and "Not paid ye
   assert.match(html, /&lt;b&gt;Rahul&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>Rahul|Kulfi/);
   assert.match(html, /Not paid yet<\/td><td class="r">₹105/);
+  assert.doesNotMatch(html, /<img/);
+  assert.match(receiptHtml(o, { name: 'Spice Hub' }, 'data:image/png;base64,AAAA'), /<body>\s*<img class="logo" src="data:image\/png;base64,AAAA" alt=""><h1>Spice Hub/);
   const text = receiptText({ ...o, status: 'paid', paid_at: '2026-12-26T11:00:00Z', payments: [{ method: 'upi', status: 'successful', amount: 105 }] }, { name: 'Spice Hub' });
   assert.match(text, /^2 x Butter Naan {2}₹100$/m);
   assert.match(text, /^TOTAL: ₹105$/m);

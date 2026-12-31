@@ -25,6 +25,11 @@ import { ListRow, Dot } from './Rows';
 import { DeskBar } from './DeskShell';
 import { deskTrail, useDesk } from '../lib/desk';
 import { useTablet } from '../lib/tablet';
+import { useAcross } from '../lib/across';
+import { inviteText } from '../lib/setup';
+import { SHARES } from '../lib/share';
+import { showCode } from '../lib/start';
+import { hand, useInvite } from './InviteCard';
 
 const syncTime = (ms) => clock(ms, { seconds: true });
 
@@ -53,8 +58,14 @@ export function HeaderButton({ title, icon, glyph, onPress }) {
   );
 }
 
-// Where this person works: a waiter's dining areas, a chef's kitchens, else who they are.
+// Where this person works: a waiter's dining areas, a chef's kitchens, else who they are. Before the
+// restaurant is open it says so first: orders do not count yet.
 function usePlace() {
+  const practice = useAuth((s) => !!s.restaurant?.practice);
+  const place = useWorkplace();
+  return practice ? `Practice · ${place}` : place;
+}
+function useWorkplace() {
   const user = useAuth((s) => s.user);
   const areas = useLive((s) => s.areas);
   const terminals = useLive((s) => s.terminals);
@@ -106,9 +117,28 @@ export function AccountButton({ ring }) {
   );
 }
 
+// The code a colleague types to sign in on another phone, where one server holds several restaurants.
+function CodeRow() {
+  const restaurant = useAuth((s) => s.restaurant?.name);
+  const invite = useInvite();
+  if (!invite?.code) return null;
+  return (
+    <ListRow
+      left={<Icon name="storefront-outline" />}
+      title={`Restaurant code ${showCode(invite.code)}`}
+      sub="Asked for once when somebody signs in on another phone"
+      right={<Icon name={SHARES ? 'share-variant-outline' : 'content-copy'} size={20} color="textSecondary" />}
+      label={`Restaurant code ${invite.code.split('').join(' ')}. ${SHARES ? 'Share it' : 'Copy it'}`}
+      onPress={() => hand(inviteText({ restaurant, ...invite }), 'Copied. Paste it into a message.')}
+      style={{ paddingHorizontal: 20 }}
+    />
+  );
+}
+
 // Who is signed in, where, whether this screen is connected, Settings and Sign Out.
 export function AccountSheet({ open, onClose }) {
   const router = useRouter();
+  const across = useAcross();
   const user = useAuth((s) => s.user);
   const restaurant = useAuth((s) => s.restaurant);
   const status = useConnection((s) => s.status);
@@ -145,12 +175,13 @@ export function AccountSheet({ open, onClose }) {
               style={{ paddingHorizontal: 20 }}
             />
           ) : null}
+          <CodeRow />
           <ListRow
             left={<Icon name="cog-outline" />}
             title="Settings"
             chevron
             // The office has its full Settings under More; waiters and chefs get their own short page.
-            onPress={go(() => router.push(OFFICE_ROLES.includes(user?.role) ? '/more/settings' : '/customise'))}
+            onPress={go(() => (OFFICE_ROLES.includes(user?.role) ? across('/more/settings') : router.push('/customise')))}
             style={{ paddingHorizontal: 20 }}
           />
           <ListRow
@@ -453,10 +484,12 @@ export function AppHeader({ title, onBack, quietBack, crumb, crumbIcon, above, c
   const last = auto[auto.length - 1];
   const trail = crumbs ?? [...auto.slice(0, -1), ...(above ?? []), { ...last, label: crumb ?? last.label, icon: crumbIcon ?? last.icon }];
   // Back to a screen already open underneath in this tab, rather than opening it a second time; a page
-  // of another tab is opened in that tab.
+  // of another tab is opened in that tab. From the set-up it goes across to the office.
+  const across = useAcross();
   const goTo = (href) => {
-    const sameTab = String(href).split('/')[1] === String(pathname).split('/')[1];
-    if (sameTab && router.dismissTo) router.dismissTo(href);
+    const tab = (address) => String(address).split('/')[1];
+    if (tab(href) === tab(pathname) && router.dismissTo) router.dismissTo(href);
+    else if (tab(pathname) === 'setting-up') across(href);
     else router.navigate(href);
   };
   // Android's back button goes back a step of a form, as the arrow does.

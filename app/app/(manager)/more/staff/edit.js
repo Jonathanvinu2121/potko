@@ -24,6 +24,7 @@ import { SwitchRow } from '../../../../src/components/Forms';
 import { Glyph } from '../../../../src/components/Glyph';
 import { ArrowDot, ListCard, Pick, Segments, TileHead } from '../../../../src/components/Kit';
 import { ResetPasswordSheet } from '../../../../src/components/StaffSheets';
+import { SignInSheet } from '../../../../src/components/SignIn';
 
 // The parts each role has. The role itself is chosen in Details, with the name and Staff ID.
 const ROLE_STEPS = {
@@ -94,6 +95,7 @@ function StaffForm() {
   const [failed, setFailed] = useState(null);
   const [busy, setBusy] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [made, setMade] = useState(null); // the new person's sign-in, to hand over
   const set = (changes) => setForm((f) => ({ ...f, ...changes }));
   useEffect(() => {
     load();
@@ -150,8 +152,9 @@ function StaffForm() {
     try {
       const body = staffBody(form, { id, myself, isAdmin, areas, tables });
       const { user } = id ? await api(`/users/${id}`, { method: 'PATCH', body }) : await api('/users', { method: 'POST', body });
-      toast(id ? `${user.name} saved` : `${user.name} added. Tell them their Staff ID and password.`, { tone: 'success', duration: id ? 2500 : 5000 });
       await load();
+      if (!id) return setMade({ person: user, password: form.password });
+      toast(`${user.name} saved`, { tone: 'success' });
       router.back();
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 6000 });
@@ -433,12 +436,13 @@ function StaffForm() {
                 <SwitchRow title={form.active ? 'Access on' : 'Access off'} text="Someone whose access is off cannot sign in. Their history is kept." value={form.active} onChange={(active) => set({ active })} />
               </ListCard>
             ) : null}
-            {id ? null : <Notice icon="account-key-outline" text={`${form.name.trim() || 'They'} can sign in as soon as you add them. Tell them their Staff ID and password yourself: nothing is sent by SMS or email.`} />}
+            {id ? null : <Notice icon="account-key-outline" text={`${form.name.trim() || 'They'} can sign in as soon as you add them. You then get their Staff ID and password to send to them yourself: nothing goes out by SMS or email.`} />}
           </>
         ) : null}
       </View>
 
-      <ResetPasswordSheet person={resetting ? { id, name: form.name, login_id: form.login_id } : null} onClose={() => setResetting(false)} onDone={() => setResetting(false)} />
+      <ResetPasswordSheet person={resetting ? { id, name: form.name, login_id: form.login_id } : null} onClose={() => setResetting(false)} />
+      <SignInSheet made={made} onClose={() => router.back()} />
     </Screen>
   );
 }

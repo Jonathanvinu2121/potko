@@ -85,6 +85,7 @@ ws.on('table.updated', (table) => useLive.setState((s) => ({ tables: sortTables(
 ws.on('table.removed', ({ id }) => useLive.setState((s) => ({ tables: s.tables.filter((t) => t.id !== id) })));
 ws.on('tables.changed', () => useLive.getState().syncFloor());
 ws.on('floor.updated', () => useLive.getState().syncFloor());
+ws.on('everything.changed', () => useLive.getState().sync()); // the practice orders were cleared
 ws.on('order.created', (order) => useLive.setState((s) => ({ orders: upsert(s.orders, order) })));
 // An order that was folded into another (merge) or cancelled drops out of the live picture;
 // a closed one is kept, for the kitchen's Done tab and so open screens can show its last state.
