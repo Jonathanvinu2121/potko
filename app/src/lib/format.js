@@ -100,6 +100,9 @@ export function dayTime(iso) {
 
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+// Things said one after the other: "Table 3, Table 5 and Table 6".
+export const listed = (words) => [words.slice(0, -1).join(', '), words[words.length - 1]].filter(Boolean).join(' and ');
+
 // A Staff ID as it is shown: never broken at its hyphen (a word joiner, which nobody sees or hears, follows it).
 export const staffId = (id) => String(id ?? '').replace(/-/g, '-\u2060');
 export const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';

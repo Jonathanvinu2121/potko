@@ -4,9 +4,9 @@
 // is true then.
 //
 // The layouts are always awake: sounds, badges and messages that must come at any time belong there.
-import { createContext, createElement, useContext, useLayoutEffect, useMemo, useState } from 'react';
+import { createContext, createElement, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { useIsFocused } from 'expo-router';
+import { useIsFocused, usePathname } from 'expo-router';
 
 // A door between something that changes and those who show it.
 export function makeDoor(open = true) {
@@ -44,6 +44,25 @@ export const useDoor = () => useContext(Door);
 export function useWhileShown(subscribe) {
   const door = useDoor();
   return useMemo(() => door.behind(subscribe), [door, subscribe]);
+}
+
+// The address of a page. The router tells every loaded page the address in front, so a page that is still
+// sliding away would read the address of the one that comes in. And it tells the new address a moment after
+// the page has changed: a page that comes back does not take over the address it was covered by.
+//   was      { mine, theirs }: this page's own address, and the last one seen while it was behind
+//   address  the address in front
+export const ownAddress = (was, inFront, address) => {
+  if (!inFront) return { mine: was.mine, theirs: address };
+  return address === was.theirs ? was : { mine: address, theirs: null };
+};
+
+// For whatever is drawn in a page. A bar around the pages (DeskShell, KitchenBar) wants `usePathname`.
+export function useOwnPathname() {
+  const inFront = useIsFocused();
+  const address = usePathname();
+  const own = useRef({ mine: address, theirs: null });
+  own.current = ownAddress(own.current, inFront, address);
+  return own.current.mine;
 }
 
 // In a browser a tab behind the one in front is only covered by it: the Tab key would still walk through its

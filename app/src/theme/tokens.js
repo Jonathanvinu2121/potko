@@ -17,6 +17,12 @@ const light = {
   primaryWash: '#FFF8F3', // a dish that is already in the order
   primaryEdge: '#FFC29F', // the ring of a code chip
   primaryRing: '#FF8A4C', // the edge of a dish that is in the order
+  primaryRule: '#F6C3A5', // the fine rule on the big table of joined tables
+  primaryGlow: 'rgba(244, 102, 27, 0.15)', // under that table
+  primaryHalo: 'rgba(244, 102, 27, 0.16)', // round a table that is chosen on the plan
+  chosenTint: '#FFF5EE', // the card of that table
+  moveTile: '#2E2E34', // the table that is moved, or joined to, on its ink card
+  moveChair: '#52525B',
   dashed: '#D4D4DA', // a dashed edge: Add more items, +3 more
   orangeInk: '#C94E0D', // orange words: dark enough to read on white and on peach
   accent: '#F4661B', // orange line icons
@@ -104,7 +110,6 @@ const light = {
   cardWash: '#FFF4EC', // the warm corner of a menu category's card
   link: '#D4520E', // words that open something: Continue, View all
   seatOpen: '#FFC9AA', // a chair nobody sits on at a busy table
-  joined: '#9A5A36', // the name of a table joined to the first one
   floor: '#EFEFF2', // the floor under a plan of tables
   floorLine: '#E4E4E8',
   floorDot: '#CFCFD5',
@@ -169,6 +174,12 @@ const dark = {
   primaryWash: '#2A1C15',
   primaryEdge: '#7A3A1A',
   primaryRing: '#C2541A',
+  primaryRule: '#7A3A1A',
+  primaryGlow: 'rgba(0, 0, 0, 0)',
+  primaryHalo: 'rgba(244, 102, 27, 0.26)',
+  chosenTint: '#2A1C15',
+  moveTile: '#DCDCE1',
+  moveChair: '#A1A1AA',
   dashed: '#45454D',
   orangeInk: '#FF9A5C',
   accent: '#FF8A4C',
@@ -236,7 +247,6 @@ const dark = {
   barFaint: '#6B4229',
   barPast: '#71717A',
   seatOpen: '#5A3220',
-  joined: '#E3B196',
   floor: '#141417',
   floorLine: '#2A2A31',
   floorDot: '#34343A',
@@ -269,6 +279,12 @@ const contrast = {
   primaryLine: '#000000',
   primaryEdge: '#000000',
   primaryRing: '#000000',
+  primaryRule: '#000000',
+  primaryGlow: 'rgba(0, 0, 0, 0)',
+  primaryHalo: 'rgba(0, 0, 0, 0)',
+  chosenTint: '#FFF1E8',
+  moveTile: '#2B2B2B',
+  moveChair: '#BDBDBD',
   dashed: '#000000',
   primaryWash: '#FFF1E8',
   orangeInk: '#8F3209',
@@ -339,7 +355,6 @@ const contrast = {
   cardWash: '#FFFFFF',
   link: '#8F3209',
   seatOpen: '#BDBDBD',
-  joined: '#3A1D0B',
   floor: '#FFFFFF',
   floorLine: '#000000',
   floorDot: '#9A9A9A',

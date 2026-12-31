@@ -3,7 +3,7 @@
 // beside the title, where every form of the office has it.
 import { Children, useState } from 'react';
 import { View } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
 import { useTheme, Surface } from '../theme';
 import { Press } from '../theme/motion';
@@ -11,6 +11,7 @@ import { useAuth } from '../store/auth';
 import { toast } from '../store/toast';
 import { PlainFields, useDesk, useUnsaved } from '../lib/desk';
 import { plural } from '../lib/format';
+import { useOwnPathname } from '../lib/shown';
 import { AppHeader } from './AppHeader';
 import { Button } from './Button';
 import { ConfirmSheet } from './ConfirmSheet';
@@ -80,7 +81,7 @@ export function SettingsScreen(props) {
 function DeskSettings({ title, subtitle, crumb, above, action, why, changes, onRevert, children }) {
   const t = useTheme();
   const router = useRouter();
-  const at = usePathname().split('/').pop();
+  const at = useOwnPathname().split('/').pop();
   const permissions = useAuth((s) => s.user?.permissions);
   const [asking, setAsking] = useState(null); // the page to open once the changes are given up
   const [leaving, signOut] = useSignOut();

@@ -1,7 +1,7 @@
 // How amounts, names and times are written.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, clock, count, duration, elapsed, elapsedShort, initials, money, money2, moneyShort, orderLabel, plural, tableName } from '../src/lib/format.js';
+import { ago, clock, count, duration, elapsed, elapsedShort, initials, listed, money, money2, moneyShort, orderLabel, plural, tableName } from '../src/lib/format.js';
 
 test('money is grouped the Indian way, with paise only when there are any', () => {
   assert.equal(money(0), '₹0');
@@ -79,6 +79,10 @@ test('counts and names', () => {
   assert.equal(count(1234567), '12,34,567');
   assert.equal(plural(1, 'dish', 'dishes'), '1 dish');
   assert.equal(plural(0, 'guest'), '0 guests');
+  assert.equal(listed(['Table 3', 'Table 5', 'Table 6']), 'Table 3, Table 5 and Table 6');
+  assert.equal(listed(['Table 3', 'Table 5']), 'Table 3 and Table 5');
+  assert.equal(listed(['Table 3']), 'Table 3');
+  assert.equal(listed([]), '');
   assert.equal(initials('Maya Rao Singh'), 'MR');
   assert.equal(initials('  '), '?');
 });

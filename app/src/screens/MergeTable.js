@@ -8,9 +8,10 @@ import { tableAllowed } from '../lib/access';
 import { useLeave } from '../lib/desk';
 import { useTablet } from '../lib/tablet';
 import { useSeesBills } from '../lib/prices';
+import { usePlaceNames, usePlaceWord } from '../lib/places';
 import { groupLabel } from '../lib/units';
 import { joinTables, mergeParts, named, partsOf, seatsOf } from '../lib/tableMoves';
-import { money, plural } from '../lib/format';
+import { listed, money, plural } from '../lib/format';
 import { Screen } from '../components/Screen';
 import { AppHeader } from '../components/AppHeader';
 import { EmptyState } from '../components/EmptyState';
@@ -18,7 +19,7 @@ import { ConfirmSheet } from '../components/ConfirmSheet';
 import { PartsOnFloor, PickRow } from '../components/FloorPlan';
 import { MoveFoot, MovePage } from '../components/MoveFoot';
 
-// Merge tables (board TableMerge, Mark 2), in the two ways a floor does it:
+// Merge tables (boards TableMerge, Mark 2, and TabTableMerge), in the two ways a floor does it:
 //   opened on a whole table   its dining area on the plan: tap free tables to join them to it for one
 //                             party (T4 + T1 + T2). The order and the bill stay on the first table. A
 //                             table where guests already sit can be joined too: their bills become one,
@@ -35,6 +36,9 @@ export function MergeTable({ tableId, above }) {
   const seesBills = useSeesBills();
   const tables = useLive((s) => s.tables);
   const orders = useLive((s) => s.orders);
+  const placeOf = usePlaceNames();
+  const placeWord = usePlaceWord();
+  const manyPlaces = useLive((s) => s.areas.filter((a) => a.active !== false).length > 1);
   const leave = useLeave(above);
   const [picked, setPicked] = useState(null); // ids; null until something was tapped
   const [preview, setPreview] = useState(null);
@@ -96,17 +100,22 @@ export function MergeTable({ tableId, above }) {
   }
 
   const toggle = (id) => setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  // How a table looks: note is the one line of a phone's tile; word and line are the two of a tablet's
+  // card, where a table that is not chosen says what it always does.
   const tile = (x) => {
     const why = block(x);
     const seated = x.order_id ? (x.order_guests ? plural(x.order_guests, 'guest') : 'Occupied') : null;
     const name = named(groupLabel(x));
     if (why) return { state: 'off', note: x.order_id ? 'Occupied' : 'Taken', said: `${name}. ${why}`, onPress: () => toast(`${name}: ${why.toLowerCase()}.`, { icon: 'information-outline' }) };
     const on = chosen.includes(x.id);
-    return { state: on ? 'on' : seated ? 'busy' : 'can', note: on && joining && x.id === leadId ? 'Main' : seated ?? plural(seatsOf(x), 'seat'), said: `${name}, ${seated ?? `free, ${plural(seatsOf(x), 'seat')}`}`, onPress: () => toggle(x.id) };
+    const main = on && joining && x.id === leadId;
+    const sits = seated ?? plural(seatsOf(x), 'seat');
+    return { state: on ? 'on' : seated ? 'busy' : 'can', note: main ? 'Main' : sits, word: main ? 'Main table' : on ? (joining ? 'Added' : 'Chosen') : undefined, line: x.order_id && !x.order_guests ? undefined : sits, said: `${name}, ${seated ?? `free, ${plural(seatsOf(x), 'seat')}`}`, onPress: () => toggle(x.id) };
   };
   const onPlan = (picked_) => {
     const x = (picked_.joined_to_id && area.find((y) => y.id === picked_.joined_to_id)) || picked_;
-    if (x.id === start.id) return { state: 'start', note: leadId === x.id ? 'Main' : x.order_guests ? plural(x.order_guests, 'guest') : plural(seatsOf(x), 'seat') };
+    const sits = x.order_guests ? plural(x.order_guests, 'guest') : plural(seatsOf(x), 'seat');
+    if (x.id === start.id) return { state: 'start', note: leadId === x.id ? 'Main' : sits, word: leadId === x.id ? 'Main table' : 'Added', line: sits };
     if (x.status === 'split' || x.parent_table_id) return { state: 'off', note: 'Split' };
     return others.some((y) => y.id === x.id) ? tile(x) : { state: 'off', note: 'Occupied' };
   };
@@ -134,23 +143,22 @@ export function MergeTable({ tableId, above }) {
   const people = picks.reduce((n, x) => n + (x.order_guests ?? 0), 0);
   const dishes = picks.reduce((n, x) => n + (x.order_item_count ?? 0), 0);
   const seatedToo = joining && others.some((x) => x.order_id && !block(x));
+  const place = joining ? placeOf(start.area_id) : null;
   return (
     <MovePage
-      header={
-        <AppHeader
-          crumb="Merge"
-          title={joining ? `Merge with ${named(groupLabel(start))}` : `Merge ${named(parent.label)}`}
-          subtitle={!joining ? 'Tap the parts to put together' : seatedToo ? 'Tap free tables, or guests who share this bill' : 'Tap free tables to join them'}
-          back
-          onBack={leave}
-        />
-      }
+      crumb="Merge"
+      title={joining ? `Merge with ${named(groupLabel(start))}` : `Merge ${named(parent.label)}`}
+      sub={!joining ? 'Tap the parts to put together' : `${place ? `${place} · tap` : 'Tap'} free tables${seatedToo ? ', or guests who share this bill' : ' to join them'}`}
+      hint={joining ? `Tap free tables${seatedToo ? ', or guests who share this bill,' : ''} to join them. Everyone shares one order and one bill.` : undefined}
+      leave={leave}
+      strip={joining && manyPlaces && place ? { name: place, text: `merge works within one ${placeWord}` } : null}
       plan={joining && choices.length ? { tables: area, pick: onPlan } : null}
       foot={
         choices.length === 0 ? null : (
           <MoveFoot
             what={enough ? together : joining ? 'Tap a table to join it' : 'Tap two parts or more'}
-            sum={enough ? preview?.error ?? `${plural(seats, 'seat')} · ${whole ? 'one table' : `one bill${total}`}` : null}
+            sum={enough ? preview?.error ?? `${plural(seats, 'seat')} · ${whole ? 'one table' : `${held && !total ? 'one order · ' : ''}one bill${total}`}` : null}
+            onCancel={leave}
             warn={enough && !!preview?.error}
             title={enough ? `Merge ${ids.length} ${joining ? 'tables' : 'parts'}` : 'Merge tables'}
             disabled={!enough || !!preview?.error || (parties > 1 && !preview)}
@@ -170,7 +178,7 @@ export function MergeTable({ tableId, above }) {
       <ConfirmSheet
         visible={asking}
         title="Put them on one bill?"
-        text={`${picks.map((x) => named(groupLabel(x))).join(' and ')}: ${[people ? plural(people, 'guest') : null, plural(dishes, 'item'), preview?.merged && seesBills ? money(preview.merged.total) : null].filter(Boolean).join(' · ')}. Their orders become one, and that cannot be undone.`}
+        text={`${listed(picks.map((x) => named(groupLabel(x))))}: ${[people ? plural(people, 'guest') : null, plural(dishes, 'item'), preview?.merged && seesBills ? money(preview.merged.total) : null].filter(Boolean).join(' · ')}. Their orders become one, and that cannot be undone.`}
         confirmLabel={`Merge ${ids.length} ${joining ? 'tables' : 'parts'}`}
         busy={busy}
         onConfirm={merge}

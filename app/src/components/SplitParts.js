@@ -4,8 +4,9 @@ import { BottomSheet } from './BottomSheet';
 import { TableGroupCard } from './TableCard';
 
 // The parts of a split table that had no room of its own on the plan: tap one to open it, hold it for
-// what can be done with it. floor is the page's useWaiterFloor(); paths where splitting again leads.
-export function SplitParts({ floor, now, paths }) {
+// what can be done with it. floor is the page's useWaiterFloor(); paths where splitting again leads, or
+// onSplit(tableId), where it is a dialog over the page.
+export function SplitParts({ floor, now, paths, onSplit }) {
   const router = useRouter();
   const unit = floor.splitUnit;
   return (
@@ -22,7 +23,8 @@ export function SplitParts({ floor, now, paths }) {
           onLongPressTable={floor.hold}
           onChange={() => {
             floor.closeSplit();
-            router.push(paths.split(unit.table.id));
+            if (onSplit) onSplit(unit.table.id);
+            else router.push(paths.split(unit.table.id));
           }}
         />
       ) : null}

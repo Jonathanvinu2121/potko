@@ -29,6 +29,32 @@ export function TabHead({ title, sub, right }) {
   );
 }
 
+// The head of a dialog about a table: its name on a tile, what the dialog is for, and the facts under it.
+//   mark  'T4'; tint  the colour of its tile (a token)
+//   sub   words, or a Txt's children
+export function DialogHead({ mark, tint = 'fill', title, sub }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <View style={[{ minWidth: 56, height: 56, paddingHorizontal: 8, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c[tint] }, t.outline]}>
+        <Txt size={17} weight={600} numberOfLines={1}>
+          {mark}
+        </Txt>
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Txt size={22} weight={600} accessibilityRole="header" numberOfLines={2} style={{ lineHeight: Math.round(t.text(22).fontSize * 1.25), letterSpacing: -0.3 }}>
+          {title}
+        </Txt>
+        {sub ? (
+          <Txt size={13} weight={500} color="textSecondary" tabular>
+            {sub}
+          </Txt>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 // The bar with a page's buttons, under everything else on it.
 export function FootBar({ children }) {
   const t = useTheme();

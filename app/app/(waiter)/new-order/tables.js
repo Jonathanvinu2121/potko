@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { useNow } from '../../../src/lib/useNow';
 import { useTablet } from '../../../src/lib/tablet';
 import { plural, tableName } from '../../../src/lib/format';
-import { FLOOR_STATES, useWaiterFloor } from '../../../src/lib/useWaiterFloor';
+import { useWaiterFloor } from '../../../src/lib/useWaiterFloor';
 import { TABLES_PATHS } from '../../../src/lib/paths';
 import { usePlaceNames } from '../../../src/lib/places';
 import { Screen } from '../../../src/components/Screen';
@@ -12,7 +12,7 @@ import { Txt, Small } from '../../../src/components/Txt';
 import { Button } from '../../../src/components/Button';
 import { EmptyState } from '../../../src/components/EmptyState';
 import { Skeleton } from '../../../src/components/Skeleton';
-import { Segments } from '../../../src/components/Kit';
+import { FloorFilter } from '../../../src/components/FloorFilter';
 import { FloorPlan } from '../../../src/components/FloorPlan';
 import { TableSheet } from '../../../src/components/TableSheet';
 import { SplitParts } from '../../../src/components/SplitParts';
@@ -44,11 +44,7 @@ function PhoneTables() {
       </Txt>
       <AreaPicker {...floor.picker} free={floor.freeIn} />
       <View style={{ height: 12 }} />
-      <Segments
-        options={FLOOR_STATES.map((f) => ({ value: f.key, label: `${f.label} ${floor.counts[f.key]}`, said: `${f.label}, ${floor.counts[f.key]}`, line: f.line }))}
-        value={floor.filter}
-        onChange={floor.setFilter}
-      />
+      <FloorFilter floor={floor} />
       <View style={{ height: 12 }} />
 
       {!floor.synced ? (
@@ -59,9 +55,7 @@ function PhoneTables() {
         <>
           <FloorPlan tables={floor.onPlan} now={now} onPress={floor.tap} onLongPress={floor.hold} isTaken={floor.isTaken} busyId={floor.busyId} dim={floor.dim} showAmount={false} notes />
           <Small center style={{ paddingTop: 12 }}>
-            {floor.filter !== 'all' && floor.shown === 0
-              ? `No ${FLOOR_STATES.find((f) => f.key === floor.filter).label.toLowerCase()} tables here right now.`
-              : 'Hold a table to split, merge or transfer it'}
+            {floor.counts[floor.filter] === 0 ? `No ${floor.filter} tables here right now.` : 'Hold a table to split, merge or transfer it'}
           </Small>
         </>
       )}

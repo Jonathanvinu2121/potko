@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, Image, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
-import { useIsFocused, usePathname, useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { useAuth } from '../store/auth';
@@ -12,6 +12,7 @@ import { crumbsFor } from '../lib/crumbs';
 import { areaAllowed } from '../lib/access';
 import { clock, initials, staffId } from '../lib/format';
 import { BesideRail } from '../lib/tabBar';
+import { useOwnPathname } from '../lib/shown';
 import { OFFICE_ROLES, ROLE_LABEL, homeFor } from '../lib/roles';
 import { Txt, Big, Title, Small } from './Txt';
 import { Icon } from './Icon';
@@ -438,7 +439,7 @@ export function HeaderTab() {
 //   still     nothing in the trail can be tapped now (an order is being sent)
 export function AppHeader({ title, onBack, quietBack, crumb, crumbIcon, above, crumbs, still }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = useOwnPathname();
   const role = useAuth((s) => s.user?.role);
   const restaurant = useAuth((s) => s.restaurant);
   const status = useConnection((s) => s.status);

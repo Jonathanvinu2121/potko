@@ -4,7 +4,7 @@ import { Txt, inkOf } from './Txt';
 import { Mark } from './Glyph';
 
 // variant: 'primary' (the one main action on a screen: saffron with white words), 'secondary' (white
-// with a fine grey edge), 'tint' (peach with orange words: Apply discount), 'success', 'destructive'
+// with a fine grey edge), 'soft' (filled grey: Cancel at the foot of a phone's sheet), 'tint' (peach with orange words: Apply discount), 'success', 'destructive'
 // (solid red), 'danger' (red words on white with a red edge: Decline) or 'link' (orange words only).
 //   label    spoken name for an icon-only button (title left empty)
 //   amount   what it comes to, after a dot: Send to Kitchen · ₹740
@@ -23,6 +23,7 @@ export function Button({ title, label, onPress, variant = 'primary', icon, iconS
     {
       primary: { bg: t.c.primary, pressedBg: t.c.primaryPressed, fg: 'onPrimary' },
       secondary: { bg: t.c.card, pressedBg: t.c.fill, fg: 'text', edge: t.c.cardLine },
+      soft: { bg: t.c.fill, pressedBg: t.c.line, fg: 'text' },
       tint: { bg: t.c.primaryTint, pressedBg: t.c.primaryLine, fg: 'orangeInk', edge: t.c.primaryLine },
       success: { bg: t.c.success, pressedBg: t.c.successPressed, fg: 'onSolid' },
       destructive: { bg: t.c.error, pressedBg: t.c.errorPressed, fg: 'onError' },

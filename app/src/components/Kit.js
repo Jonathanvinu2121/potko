@@ -80,14 +80,14 @@ export function Segments({ options, value, onChange, scroll, fit, tall, ink = 't
             aria-selected={on}
             hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [
-              { height: tall ? 40 : 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: tall ? 12 : 10, alignItems: 'center', justifyContent: 'center' },
+              { height: tall ? (short ? 44 : 40) : 36, paddingHorizontal: scroll ? 12 : 6, borderRadius: tall ? 12 : 10, alignItems: 'center', justifyContent: 'center' },
               // Sharing the width: every choice the same width, as on the boards.
               scroll ? null : fit ? { flexGrow: 1 } : { flex: 1, minWidth: 0 },
               on ? [{ backgroundColor: t.c.card }, t.name === 'light' ? { boxShadow: '0px 2px 6px rgba(24, 24, 27, 0.08)' } : null, t.outline] : pressed ? { backgroundColor: t.c.fill2 } : null,
             ]}
           >
             <View style={{ gap: 3 }}>
-              <Txt size={tall ? 14 : 13} weight={on ? 600 : 500} color={on ? 'text' : ink} numberOfLines={1} allowFontScaling={false}>
+              <Txt size={tall ? (short ? 15 : 14) : 13} weight={on ? 600 : 500} color={on ? 'text' : ink} numberOfLines={1} allowFontScaling={false}>
                 {option.label}
               </Txt>
               {option.line ? <View style={{ height: 3, borderRadius: 2, backgroundColor: t.c[option.line] ?? option.line, ...(short ? { width: 32, alignSelf: 'center' } : null) }} /> : null}

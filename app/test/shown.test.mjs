@@ -1,7 +1,7 @@
 // Pages behind the one in front rest: what they listen to is held back, and told once when they return.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeDoor } from '../src/lib/shown.js';
+import { makeDoor, ownAddress } from '../src/lib/shown.js';
 
 // Something that changes, as a store does.
 function source() {
@@ -84,4 +84,18 @@ test('one that leaves while the door opens does not trouble the others', () => {
   assert.deepEqual(seen, ['a', 'c']);
   store.change();
   assert.deepEqual(seen.slice(-2), ['a', 'c']);
+});
+
+test('a page keeps its own address while another one is in front', () => {
+  let page = ownAddress({ mine: '/more', theirs: null }, true, '/more');
+  assert.equal(page.mine, '/more');
+  page = ownAddress(page, false, '/more'); // the page has changed, the address has not yet
+  page = ownAddress(page, false, '/more/reports');
+  assert.equal(page.mine, '/more', 'it is still sliding away');
+  page = ownAddress(page, true, '/more/reports'); // back in front, the address is a moment late again
+  assert.equal(page.mine, '/more');
+  page = ownAddress(page, true, '/more');
+  assert.equal(page.mine, '/more');
+  page = ownAddress(page, true, '/more/staff'); // its own address changes while it is in front
+  assert.equal(page.mine, '/more/staff');
 });
