@@ -11,7 +11,7 @@ what changed in each version.
 describes that branch as a whole; start there before you change a screen.
 
 No password, PIN, connection string, setup code or private link is written here. The repository was made
-**private** on 23 October 2026; keep secrets out of it anyway.
+**private** on 23 October 2026, was found public on 31 December 2026 and made private again the same day; keep secrets out of it anyway.
 
 ---
 
@@ -68,9 +68,9 @@ themselves with the first-run set-up). A public demo with sample data is used to
 | Database | Neon PostgreSQL, free plan, Singapore (project "Potko") |
 | Public demo | `https://potko-demo.onrender.com`: its own in-memory database with sample data and one-tap sign-in |
 | Android app | `release/POTKO-2.0.3.apk`, built on the development laptop, installed by hand (not in git, not in a store) |
-| Next version | **[2.1]** The redesign, on branch `redesign-2.1`: every page redrawn, pages of their own for a tablet and a desktop, the kitchen TV. Not released ([section 21](#21-the-redesign-branch-redesign-21)) |
-| Source code | `github.com/Jonathanvinu2121/potko` (private since 23 Oct 2026). Branch `main` = the client's server, branch `demo` = the demo (shows the redesign), branch `redesign-2.1` = the work in progress |
-| Tests | 92 server tests on `main`; on `redesign-2.1` 140 server tests and 105 tests of the app's own rules. Robots that use the pages like a person are on the development laptop ([section 10](#10-testing-and-quality)) |
+| Next version | **[2.1]** The redesign, on branch `redesign-2.1`: every page redrawn, pages of their own for a tablet and a desktop, the kitchen TV, and a restaurant's own way in, from signing up to its first order ([section 8.2](#82-first-run-set-up-and-new-restaurants)). Not released ([section 21](#21-the-redesign-branch-redesign-21)) |
+| Source code | `github.com/Jonathanvinu2121/potko` (private). Branch `main` = the client's server, branch `demo` = the demo (shows the redesign), branch `redesign-2.1` = the work in progress |
+| Tests | 92 server tests on `main`; on `redesign-2.1` 157 server tests and 116 tests of the app's own rules. Robots that use the pages like a person are on the development laptop ([section 10](#10-testing-and-quality)) |
 | Client documentation | "POTKO Client Guide", a document in the owner's Claude account (install, set-up, daily use) |
 | Keep-awake | The client's server stays awake 09:00 to 23:30 India time (free-plan workaround, [section 8.13](#813-keep-awake-on-the-free-plan)) |
 
@@ -82,7 +82,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 
 | Service | What is there | Notes |
 |---|---|---|
-| GitHub | Repository `Jonathanvinu2121/potko` | Private since 23 Oct 2026. GitHub Actions is enabled for one scheduled job (the morning wake-up) |
+| GitHub | Repository `Jonathanvinu2121/potko` | Private. GitHub Actions is enabled for one scheduled job (the morning wake-up) |
 | Render | Workspace "Apex", Blueprint "Potko_mark1" made from [`render.yaml`](render.yaml): services `potko-server` and `potko-demo` | A push to `main` that changes `server/` redeploys `potko-server`; a push to `demo` redeploys `potko-demo` |
 | Neon | Project "Potko", AWS Asia Pacific (Singapore) | An older, unused Neon project in Ohio may also exist |
 | Claude | The client guide document | Update it with every release |
@@ -96,6 +96,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 | `DATABASE_URL` | Render › potko-server › Environment; on the laptop in `server/.env.online` (git-ignored) | Neon connection string |
 | `JWT_SECRET` | Render (generated) | Signs sign-in tokens. Changing it signs everybody out |
 | `SETUP_CODE` | Render (generated) | Typed once by the client on the first-run "Set up your restaurant" screen. The owner reads it in Render › Environment |
+| `SIGNUP` | Render (optional; not set) | **[2.1]** Who may set up a restaurant on this server. Not set: only the first one, with the setup code. `code`: whoever has the setup code. `open`: anyone. See [section 8.2](#82-first-run-set-up-and-new-restaurants) before changing it |
 | `KEEP_AWAKE_HOURS` | Render (optional; default `09:00-23:30`) | Opening hours for keep-awake; `off` switches it off |
 | Demo logins and the demo approval PIN | Top comment of [`server/sql/seed.sql`](server/sql/seed.sql) (public) | **Demo data only.** Never load the seed on a real restaurant's database |
 | Local settings | `server/.env`, `app/.env` (git-ignored; templates in `*.env.example`) | Local database address, a local `JWT_SECRET`, `DEV_LOGIN` |
@@ -104,13 +105,13 @@ themselves with the first-run set-up). A public demo with sample data is used to
 
 | Folder | What it holds |
 |---|---|
-| `release/` | Built APKs (`POTKO-1.0.0.apk` … `POTKO-2.0.3.apk`) |
+| `release/` | Built APKs (`POTKO-1.0.0.apk` … `POTKO-2.0.3.apk`), and **[2.1]** `POTKO-2.1.0-test.apk` (versionCode 6), the redesign for testers. It opens the public demo, not the restaurant's server |
 | `app/android/` | The generated Android project (made again by `expo prebuild`) |
 | `.gradle-home/` | Gradle's cache and the low-memory build settings |
 | `.avd/` | The Android emulator (virtual phone "potko") |
 | `.tools/` | `cloudflared` (temporary public links for testing), small scripts that serve and share a test build, and **[2.1]** the robots that use the app like a person (`.tools/qa/`, [section 10](#10-testing-and-quality)). They are nowhere else: copy this folder when the laptop changes hands |
 | `backups/` | JSON copies of the online database taken on 16 Oct 2026 before it was emptied for the client (old test data). Keep private or delete |
-| `spec/` | The client's specification, design sheets, Figma exports and WhatsApp screenshots. **Not in git on purpose** (client material, and the repository is public). Hand it over separately |
+| `spec/` | The client's specification, design sheets, Figma exports and WhatsApp screenshots. **Not in git on purpose** (client material). Hand it over separately |
 | `.claude/skills/` | Third-party design guidance used while building the screens. Not part of the product |
 
 ---
@@ -192,7 +193,7 @@ An early product brief listed ten features. Where each stands today:
 **Code layout** (more detail in README › Where things are)
 
 ```
-app/app/            screens (Expo Router): (auth), (waiter), (chef), (manager); +not-found.js answers unknown addresses
+app/app/            screens (Expo Router): (auth), (waiter), (chef), (manager), [2.1] (setup); +not-found.js answers unknown addresses
 app/src/screens/    screens shared by waiter and manager: BillScreen, OrderView, SplitTable, MergeTable, TransferTable
 app/src/screens/tab/   [2.1] the waiter's pages on a tablet
 app/src/screens/desk/  [2.1] the office's pages on a desktop
@@ -203,7 +204,7 @@ app/src/theme/      tokens.js: every colour, radius and font size; [2.1] motion.
 app/scripts/        build-apk.js
 server/src/         index.js (start), auth.js, permissions.js, scope.js, bill.js, orders.js, tables.js, settings.js,
                     importer.js, keep-awake.js, demo.js, routes/ (REST), ws/ (live actions)
-server/sql/         schema.sql (version 1), migrations/002–007 ([2.1] –010), seed.sql (demo data)
+server/sql/         schema.sql (version 1), migrations/002–007 ([2.1] –011), seed.sql (demo data)
 server/test/        the tests
 server/demo-web/    the web build served by the public demo
 server/landing/     [2.1] the landing page with its film, at /welcome on the demo
@@ -215,11 +216,11 @@ server/landing/     [2.1] the landing page with its film, at /welcome on the dem
 ## 6. Data model
 
 All data belongs to a restaurant (`restaurant_id` on every row, and every query is filtered by it). Staff IDs are
-unique across all restaurants.
+unique across all restaurants (**[2.1]** within a restaurant).
 
 | Table | Holds |
 |---|---|
-| `restaurants` | Name, `settings` (tax, service charge, round off, payment methods, discount presets, time zone, business-day start, service hours, devices), `profile` (address, GSTIN, bill footer, logo), order and KOT counters |
+| `restaurants` | Name, `settings` (tax, service charge, round off, payment methods, discount presets, time zone, business-day start, service hours, devices), `profile` (address, GSTIN, bill footer, logo), order and KOT counters. **[2.1]** `code` (six digits a person types once on a new phone), `setup` (how far the set-up has got; empty for a restaurant from before), `practice_since` (set until it opens) |
 | `users` | Name, Staff ID (`login_id`), role, password hash, PIN hash, `permissions` (per-person overrides), `access` (a waiter's areas and tables), `payment_access` (take / close / none), discount limit, active, deleted |
 | `sessions`, `login_otps` | Sign-in sessions the server can end; one-time codes for roles that need them |
 | `floors`, `dining_areas`, `tables` | The floor. A table has seats, layout position and status, the waiter holding it (`locked_by`), a parent (`parent_table_id`, for split parts) and `joined_to_id` (joined tables) |
@@ -248,8 +249,10 @@ audit log). `002_pos_manager` is the large version 2 change (dining areas, kitch
 KOTs, payments, images, imports, the audit trigger, and many new columns). Then `003` floors, join and split;
 `004` the design's fields; `005` Category IDs; `006` Item IDs held only by dishes on the menu; `007` the Close
 Table handover. **[2.1]** `008` a kitchen's drawing, short name, place and times; `009` the note on a ticket; `010`
-requests that were taken back. They add columns and allow one more status, nothing else, so the 2.0.3 code still
-runs on a database that has them (a rollback of the code is safe).
+requests that were taken back; `011` a code for every restaurant, its set-up and practice, and Staff IDs unique within a
+restaurant. They add columns, allow one more status and loosen one rule, nothing else, so the 2.0.3 code still runs on a
+database that has them. A rollback of the code is safe as long as the server holds one restaurant: 2.0.3 finds a person by
+their Staff ID alone.
 
 ---
 
@@ -289,6 +292,13 @@ one who can switch a manager's access off. A role change, deactivation or passwo
   device or all of them. Every live action re-checks that the session is still valid (cached for 30 seconds).
 - Five wrong passwords lock that sign-in for 1 minute, then 5, then 15. The same lock protects the approval PIN.
   These counters are kept in the server's memory, so a restart clears them.
+- **[2.1]** A server can hold several restaurants. Each has a **restaurant code** of six digits. On a new phone a person types it
+  once (`/start`) or opens the link or QR code their manager sent (`/join/<code>`); the phone then remembers its restaurant
+  ([`app/src/lib/start.js`](app/src/lib/start.js)). The app sends the code with the sign-in, because two restaurants may both
+  have a W-101. A server with one restaurant that takes no others asks nobody for a code: signing in there is as it was.
+- **[2.1]** Wrong restaurant codes and new sign-ups are counted by the caller's address (`clientIp` in
+  [`server/src/auth.js`](server/src/auth.js)). On Render that is `CF-Connecting-IP`, which the caller cannot write. Until
+  December 2026 the first entry of `X-Forwarded-For` was believed, which anybody can make up.
 - Roles listed in the restaurant setting `otp_roles` also need a one-time code, given to them by a manager (no SMS or email).
 - **Developer mode** (`DEV_LOGIN=1` in `server/.env`): the first screen lists the people for one-tap sign-in. It is
   refused on any hosted server and through any tunnel, except the public demo's in-memory database.
@@ -298,6 +308,27 @@ one who can switch a manager's access off. A role change, deactivation or passwo
   Staff ID, password and approval PIN. Once a restaurant exists the screen never appears again.
 - The admin's Overview then shows **Getting started** (tables, menu, waiters, kitchens and chefs).
 - Further restaurants on the same server: `npm run restaurant:add` (see README › Setting up a real restaurant).
+
+**[2.1] From nothing to the first order, in the app.** The canvas has no boards for this part; it was designed in the same style.
+
+| Step | Page | What happens |
+|---|---|---|
+| 1 | `/start` | The starting page: set up a new restaurant, type the code of the one you work in, or (on the demo) look around the sample one. The app opens here only where there is something to choose; on a server of one restaurant people still begin with their role. `GET /auth/start` says which it is |
+| 2 | `/setup` | The restaurant's name and the admin's own sign-in, nothing else. `POST /auth/setup` makes the restaurant with a code of its own, one dining area and a Main Kitchen, and signs the admin in |
+| 3 | `/setting-up` | Six short pages, each saved on its own, in any order, any of them left for later: **Your restaurant** (address, phone, GSTIN, as they stand on the bill), **Tables** (areas, and how many tables each has), **Menu** (suggested dishes, a spreadsheet, or typed in), **Kitchens** (which cooks what), **Staff** (everybody gets a Staff ID and a first password, told once, to send with the link or the code), **Bills and payment** |
+| 4 | the whole app | **Practice.** Everything works from the first minute, but the restaurant is not open yet; the sidebar, the Overview and the set-up page say so |
+| 5 | `/setting-up` | **Open for business** (`POST /setup/open`) asks first, then deletes the practice orders with their tickets, payments and requests, frees the tables and starts the numbers at 1. The menu, tables, staff and settings stay, and the audit log keeps an entry |
+
+- Practice orders can be cleared **once**, on opening, and never when the first of them is more than 14 days old
+  (`PRACTICE_DAYS` in [`server/src/routes/setup.js`](server/src/routes/setup.js)): then somebody has been trading without
+  opening, and the orders are kept. A restaurant from before 2.1 counts as open, so nothing of it can ever be cleared.
+- The server decides who may set up a restaurant (`SIGNUP`, [section 3](#3-accounts-services-and-secrets)). One address can make at
+  most 10 an hour. Before setting `SIGNUP=open` on a real server, decide how owners are verified (19.7): today anybody who
+  reaches the page could make one, with any name.
+- The rules and words of the steps are in [`app/src/lib/setup.js`](app/src/lib/setup.js) and tested there; the suggested dishes in
+  `lib/starterMenus.js` (names only, the owner types the prices); the pages in `app/app/(setup)/`, made of `components/SetupPage.js`.
+- The same card with a Staff ID and password to hand over now also follows **Add staff** and **Reset password** on the ordinary
+  staff pages.
 
 ### 8.3 The floor: areas, tables, locking
 - Dining areas hold tables with a drawn layout. Floors exist in the database but the app shows them only when a
@@ -435,6 +466,9 @@ one who can switch a manager's access off. A role change, deactivation or passwo
   a second here (ten times as long on the free plan's tenth of a CPU).
 - **Keep it on Node 22** (`NODE_VERSION` in [`render.yaml`](render.yaml)). Measured on 26 December 2026: at most 400 MB
   there, but 860 MB on Node 25, which compiles the in-memory database more greedily; the free plan has 512 MB.
+- **[2.1]** Anybody can set up a restaurant of their own there (`demo.js` sets `SIGNUP=open`), beside the sample one. It is gone at
+  the next restart, and the pages say so. A new visitor starts at `/start`; `/role` still opens the one-tap list of the sample
+  restaurant, whose code is written in `demo.js`. The demo holds at most 150 restaurants.
 - In the demo data, Maya takes payment and Amit is "Close table only", so both waiter flows can be shown.
 - **[2.1]** The demo starts with two months of made-up business ([`server/src/demo-history.js`](server/src/demo-history.js)),
   so its reports and comparisons have something to show. The build makes them up to a week ahead (`prepareHistory`); a start
@@ -463,8 +497,8 @@ damaged by a hard kill can only be rebuilt (delete `server/.pgdata`; it is recre
 
 ### 9.2 Tests
 ```bash
-cd server && npm test     # 92 tests ([2.1] 140)
-cd app && npm test        # [2.1] 105 tests of the app's rules, a few seconds, no phone or server needed (Node 22.15 or newer)
+cd server && npm test     # 92 tests ([2.1] 157)
+cd app && npm test        # [2.1] 116 tests of the app's rules, a few seconds, no phone or server needed (Node 22.15 or newer)
 ```
 Run them after every server change and before every release. Every test file starts a database of its own. A laptop
 with little memory runs out of it when all files start together; then run them in two parts:
@@ -518,6 +552,13 @@ npm run apk -- https://potko-server.onrender.com           # → release/POTKO-<
 ### 9.7 Set up or reset a restaurant's database
 - A new restaurant on an empty database: `npm run db:schema`, give the client the `SETUP_CODE`, they use the app's
   first-run screen. Never run `db:setup` (it loads the demo data) on a real restaurant.
+- **[2.1]** From there the app leads the admin through the rest (8.2). Several restaurants on one server: set `SIGNUP=code` on Render,
+  and whoever has the setup code can set one up. From the second restaurant on, everybody on a **new** phone is asked for their
+  restaurant code. The 2.0.3 app cannot send one, so first put the new app on every phone.
+- **[2.1] The only admin forgot the password.** Nobody in the app can give them a new one. Make sure it is really them (call the
+  restaurant on a number you know), then `npm run password:reset -- A-101 436175` (Staff ID, restaurant code) against that
+  database. It says the new password once, signs them out everywhere and leaves an entry in the audit log. Without the code it
+  lists the restaurants that have this Staff ID, which is also how to find a lost restaurant code.
 - `npm run db:clear -- --yes` empties a database (asks no questions after `--yes`; take a backup first).
 - Run any script against the online database by passing `DATABASE_URL` for that one command. Never print it.
 
@@ -559,6 +600,7 @@ drives it through REST and live WebSocket actions, exactly like the app.
 | `estimate.test.js` | **[2.1]** The estimate equals the real bill, on its own and on top of an order; who gets none |
 | `tablet-bill.test.js` | **[2.1]** Approving on the waiter's device, taking a request back, paid-today, pay later with a name |
 | `office.test.js` | **[2.1]** Kitchens, categories, areas and tables as the desktop's forms save them; the kitchen's ticket times |
+| `restaurants.test.js` | **[2.1]** Several restaurants on one server: who may set one up and how often, the code at sign-in, the same Staff ID in two of them, the six steps, made-up passwords, practice and opening. It tries every address and every live action on one restaurant as a person of another, and none may get through |
 | `reports.test.js`, `demo-history.test.js` | **[2.1]** The reports' numbers and comparisons; the demo's two months of business |
 | `upgrade.test.js` | **[2.1]** A database as 2.0.3 left it, in the middle of a day, brought up to date by the server at its start; the day goes on |
 | `demo-web.test.js` | **[2.1]** The app and the server at one address: which answer an address gives, and what a browser may keep |
@@ -577,6 +619,7 @@ not inside a component**.
 | `split.test.mjs`, `bigTable.test.mjs` | How a table's seats are shared out; where a merged table stands on the plan and how large it is |
 | `drag.test.mjs` | Rows put in order by dragging: how they stand while the server is being told |
 | `kitchen.test.mjs` | Stages, late times, progress; how the kitchen TV splits and packs its tickets (4,000 made-up kitchens) |
+| `setup.test.mjs` | Where the app opens before anybody has signed in; what each step of the set-up says, suggests and asks for; the suggested dishes; what a new person is sent; the sample bill beside the server's |
 | `reports.test.mjs`, `forms.test.mjs` | Dates, comparisons and exports; the dish form, the GSTIN |
 | `qr.test.mjs` | Every QR code read back by a decoder of its own, also with the logo over it |
 | `shown.test.mjs` | Pages behind the one in front rest, are told once when they come back, and keep their own address |
@@ -593,7 +636,7 @@ and after each step compare the page with the server. They live in `.tools/qa/` 
 
 | Robot | What it goes through |
 |---|---|
-| `final-web.sh [step 1-4]`, `final-android.sh [step 1-5]` | **Before a release:** the whole pass, one after the other, on a finished build. Web, 25 minutes: the server's tests, the kitchen TV, the round below on the demo, a day with several people. Android, 75 minutes: starts the emulator and the server itself, runs every robot below, gives one with faults a second try, stops everything. Results in `.tools/logs/final-web.txt` and `final-android.txt`; each ends with "final done" |
+| `final-web.sh [step 1-5]`, `final-android.sh [step 1-6]` | **Before a release:** the whole pass, one after the other, on a finished build. Web, 30 minutes: the server's tests, the kitchen TV, the round below on the demo, a day with several people, a new restaurant. Android, 75 minutes: starts the emulator and the server itself, runs every robot below, gives one with faults a second try, stops everything. Results in `.tools/logs/final-web.txt` and `final-android.txt`; each ends with "final done" |
 | `rounds.sh` | **Start here:** everything below for the web, two robots at a time, in an order in which they do not disturb each other. About 20 minutes. With `APP=http://localhost:4000` and the test server started with `POTKO_WEB_DIR=<a finished build>` it runs as the demo does, app and server at one address, which is closer to what people get |
 | `run-pair.sh` (`flow-new.js`, `live.js`) | A day from seating to closing with several people, and whether open screens follow what others do. About 8 minutes; needs a server without history |
 | `desk.js <part>` | The office on a desktop: `staff settings password kitchens menu areas setup drags compose away pay pay2 discount queue plan recut import help takephone` |
@@ -607,6 +650,8 @@ and after each step compare the page with the server. They live in `.tools/qa/` 
 | `browser-back.js` | The browser's own Back and Forward lead to the page seen before, also from one section to another |
 | `cost.js [office phone waiter tablet chef tv]` | How many milliseconds each page works for one change made by somebody else. On the laptop, finished build: 1 to 45, the kitchen TV 46 |
 | `android/js-cost.js <label> [phone\|desk]` | The same on Android: the time the app's own thread works for one change, with several pages visited. Run it with the build before a change and the one after |
+| `new-restaurant.js` | **The whole way of a new restaurant:** the starting page, signing up, the six steps, waiter and chef signing in on their own phones, a practice order to its payment, opening. `HALF=1` and `HALF=2` are its two halves, `SIZE=phone\|tablet\|desk`, `THEME=dark\|contrast` |
+| `new-around.js [steps] [ways] [staff]`, `new-join.js` | What surrounds it: loading a step again, leaving with something typed, Later, going to the menu page and back, sign-ins handed over; the link and the QR code, which only a server that serves the app has |
 | `demo-smoke.js [address]` | The demo opened like a visitor: the landing page and film, sign-in, going back, loading again, a file saved, reports, the phone, tablet and kitchen pages |
 | `long-names.js set`, then `phone\|tab\|desk\|tv` | Very long names of dishes, people, places and guests on about 110 pages: text beside the page, over other text, squeezed or cut. With `--plain` the ordinary names, so what is cut then is cut every day. Needs a fresh server; `names-all.sh` starts one for each and does it all, in about 6 minutes |
 | `new-day.js` | The pages in the first minutes of a business day, when every number is still zero (moves the start of the day and puts it back) |
@@ -614,6 +659,7 @@ and after each step compare the page with the server. They live in `.tools/qa/` 
 | `android/build-test.js` | Builds the app for a phone (or, with `ARCH=x86_64`, for the emulator) against the test server |
 | `android/pages.js <folder> <phone\|tablet\|tall\|desk\|tv> <person>` | Opens every page of a role on Android and stops at a crash |
 | `android/touch.js <part>` | Real touches and the real on-screen keyboard: an order taken, cooked, served and paid; every form typed in |
+| `android/setup-touch.js [signup] [steps] [open] [join]` | A new restaurant set up by touch: every field above the keyboard, prices on the number pad, Back asking before something typed is lost, Android's share sheet with a sign-in, then a second phone with the code and the link |
 | `android/tables-touch.js [phone] [wide] [tall]` | A party moved, joined and split by touch, each taken back with Undo; the floor plan's filter |
 | `android/touch-wide.js`, `wide-looks.js`, `one-tap.js` | Typing on a wide tablet; one tap that counts while the keyboard is open |
 | `android/touch-more.js`, `back-check.js` | Holding, dragging, printing, sharing, files, photos, the back gesture, the TV staying awake |
@@ -740,12 +786,14 @@ connection pooler when there are several processes.
 - Money is computed on the server from the menu; paid bills never change; the audit log cannot be altered.
 - Uploads are limited (JSON 100 KB, menu files and pictures 8 MB per request, pictures 400 KB, menu files 5 MB).
 - Developer sign-in is refused on hosted servers (except the in-memory demo) and through tunnels.
+- **[2.1]** Restaurants on one server cannot see each other: a test calls every address and live action across the border. Wrong
+  restaurant codes lock like wrong passwords, and new restaurants are limited per address.
 
 **Risks, with what to do**
 
 | Risk | Recommendation |
 |---|---|
-| The repository is public: anyone can read the code and the demo logins | Make it private if that is not intended (GitHub › Settings › Change visibility). The wake workflow then uses about 60 of the 2,000 free Actions minutes a month |
+| The repository was public until 31 Dec 2026: whoever copied it has the code and the demo logins (no password or key of the real server was ever in it) | It is private now; look at GitHub › Settings › Visibility after every change there. The demo logins open sample data only |
 | The APK is signed with the public Android debug key. Anyone could build an "update" with the same signature | Create a private release keystore, keep it safe (losing it means every phone must uninstall and reinstall), and sign every release with it. The switch itself needs one uninstall on every phone |
 | CORS allows every origin (`app.use(cors())`) | Restrict it to the demo's address; the Android app does not need CORS |
 | The sign-in token travels in the WebSocket address (`/ws?token=`) and can appear in proxy logs | Send it in the first message instead, or use a short-lived ticket |
@@ -850,8 +898,9 @@ These came from the owner and the client and override the original specification
 | Item | Owner | State |
 |---|---|---|
 | Hosting plan (free with keep-awake, or Render Starter) | Owner | Free plan with keep-awake (option B) chosen on 22 Oct; Starter recommended before real dependence |
-| Repository visibility | Owner | Made private on 23 Oct 2026 |
-| One app for many restaurants (section 19) | Owner decides, developer builds | Direction agreed, not started |
+| Repository visibility | Owner | Private (again since 31 Dec 2026) |
+| One app for many restaurants (section 19) | Owner decides, developer builds | **[2.1]** Built on the branch and shown on the demo: signing up, the set-up, restaurant codes (8.2). Not built: a one-time code to verify owners, the owner's panel, row-level security, export and deletion of one restaurant |
+| **[2.1]** Who may set up a restaurant on the real server (`SIGNUP`) | Owner | Not set, so closed after the first. To decide together with how owners are verified (19.7) |
 | Release keystore | Developer | Not created; APKs use the debug key |
 | Backups and monitoring | Developer | None yet |
 | Support contact in the client guide | Owner | Empty |
@@ -878,18 +927,21 @@ These came from the owner and the client and override the original specification
 | Reopen | A manager puts a closed table's order back on its table (2.0.3) |
 | Void / cancel | Taking off a dish that was served / that the kitchen already started (both need a manager) |
 | Staff ID | The sign-in name of a person (for example W-104) |
-| Setup code | The one-time code the client types to create their restaurant on an empty server |
+| Setup code | The one-time code the client types to create their restaurant on an empty server (**[2.1]** with `SIGNUP=code`, for every new restaurant) |
+| Practice | **[2.1]** The time before a new restaurant opens. Everything works; its orders are deleted when it opens |
 | Approval PIN | A manager's or admin's 4-digit code for approvals |
 | Business day | The restaurant's day for reports, starting at `day_start` |
 | Keep-awake | The free-plan workaround that keeps the server from sleeping during opening hours |
 | Multi-tenant | One server and one database serving many restaurants, each seeing only its own data (section 19) |
-| Restaurant code | Planned (2.1): a short code per restaurant that staff enter once at sign-in |
+| Restaurant code | **[2.1]** Six digits per restaurant that a person types once on a new phone. A link or QR code brings it along |
 
 ---
 
 ## 19. Plan: one app for many restaurants (agreed direction, 23 Oct 2026)
 
-Recorded from the owner's discussion on 23 October 2026. Nothing in this section is built yet.
+Recorded from the owner's discussion on 23 October 2026. **State on 31 December 2026:** on the branch `redesign-2.1`, items 1 and 2
+of 19.5 are built and shown on the demo, without the one-time code for owners ([section 8.2](#82-first-run-set-up-and-new-restaurants)).
+The rest is still a plan.
 
 ### 19.1 The goal, in the owner's words
 "One app, multiple users", like any store app (Instagram, Clash of Clans): one POTKO app, one server, and **any
@@ -920,8 +972,8 @@ works with every option: its first screen has a Server setting.
 
 | Limitation | Where |
 |---|---|
-| Staff IDs are unique on the whole server: two restaurants cannot both have `W-101` | `users_login_id_key` on `lower(login_id)`; sign-in looks a person up by ID alone (`server/src/routes/auth.js`) |
-| The app's set-up creates only the first restaurant; more need a developer to run `npm run restaurant:add` | `POST /auth/setup` refuses once a restaurant exists |
+| (**[2.1]** solved) Staff IDs are unique on the whole server: two restaurants cannot both have `W-101` | `users_login_id_key` on `lower(login_id)`; sign-in looks a person up by ID alone (`server/src/routes/auth.js`) |
+| (**[2.1]** solved) The app's set-up creates only the first restaurant; more need a developer to run `npm run restaurant:add` | `POST /auth/setup` refuses once a restaurant exists |
 | No owner panel to see, suspend or count restaurants | — |
 | Separation is enforced by code only; one query without the restaurant filter could leak data | No row-level security in PostgreSQL |
 | Backups and restore cover the whole database; no per-restaurant export or account deletion | — |
@@ -933,10 +985,11 @@ works with every option: its first screen has a Server setting.
 **Version 2.1: many restaurants on the current server**
 1. **Create your restaurant** in the app for anyone: owner's name, phone or email verified with a one-time code,
    restaurant name, password and PIN. It replaces the single `SETUP_CODE` set-up; the existing restaurant stays as it is.
-   Sign-ups are rate-limited.
+   Sign-ups are rate-limited. **[2.1] Built, except the one-time code.**
 2. **Restaurant code at staff sign-in** (for example `POTKO-4821`, shown to the admin in Settings). Staff type it
    once; the phone remembers it. The unique index becomes `(restaurant_id, lower(login_id))`. The current client gets
-   a code in a migration; their Staff IDs keep working.
+   a code in a migration; their Staff IDs keep working. **[2.1] Built**, with six digits instead of `POTKO-4821`: a phone shows its
+   number pad for them.
 3. **Platform owner panel** for the POTKO owner (a separate role above restaurant admins): list of restaurants,
    sign-up date, last activity, order counts, suspend and resume.
 4. **Row-level security** in PostgreSQL: each request sets the current restaurant, and the database refuses rows of
@@ -986,8 +1039,8 @@ Effort is a rough estimate for one developer working with Claude Code.
 | 13 | English only | Move screen texts to translation files; add Hindi and Punjabi | Someone checks the translations | 1–2 weeks |
 | 14 | No iOS app | The same code builds for iOS (EAS cloud build, no Mac needed) | Owner: Apple developer account (yearly fee) | 1–2 weeks |
 | 15 | Reopen does not cover joined tables or split parts (8.7) | Extend `order.reopen` to rebuild the join or split, with tests | — | 2–3 days |
-| 16 | Staff IDs unique on the whole server | Restaurant code at staff sign-in (19.5 item 2) | — | Part of 2.1 |
-| 17 | Only the first restaurant can sign up | Create your restaurant with OTP (19.5 item 1) | Owner: phone or email OTP choice | Part of 2.1 |
+| 16 | Staff IDs unique on the whole server | Restaurant code at staff sign-in (19.5 item 2) | — | **[2.1]** Built |
+| 17 | Only the first restaurant can sign up | Create your restaurant with OTP (19.5 item 1) | Owner: phone or email OTP choice | **[2.1]** Built, without the OTP |
 | 18 | No owner panel | Platform owner role and panel (19.5 item 3) | — | Part of 2.1 |
 | 19 | Separation by code only | PostgreSQL row-level security (19.5 item 4) | — | Part of 2.1 |
 | 20 | No per-restaurant export or deletion | Export file and account deletion (19.5 item 5) | — | 3–4 days |
@@ -1001,7 +1054,8 @@ the public launch; then 7, 9 and 10, which restaurants feel most; then the rest 
 
 ## 20. Launch scope and timeline (agreed 24 Oct 2026)
 
-Recorded from the owner's answers on 23–24 October 2026. Nothing in this section is built yet.
+Recorded from the owner's answers on 23–24 October 2026. **State on 31 December 2026:** of 20.2, creating a restaurant (without
+the OTP), restaurant codes and the UPI QR with the amount are built on the branch `redesign-2.1`. The rest is not.
 
 ### 20.1 The target
 - **Customers first:** full-service restaurants and cafés.
@@ -1075,7 +1129,7 @@ tablet, for the office on a desktop and for the TV in the kitchen. Every functio
 
 - It is **not released**. The restaurant's server and phones run 2.0.3 from `main`.
 - The public demo (branch `demo`) shows it, as far as it has been pushed there.
-- About 330 files differ from `main`. Three database migrations (008–010) and one new native package
+- About 400 files differ from `main`. Four database migrations (008–011) and one new native package
   (`react-native-svg`), so an APK needs a full build after `expo prebuild`.
 - The number is given at the release. (Section 20 also calls the many-restaurants version "2.1".)
 
@@ -1095,6 +1149,9 @@ export default function OrdersRoute() {
   return useDesk() ? <DeskOrders /> : <PhoneOrders />;
 }
 ```
+
+The pages before signing in and the set-up of a new restaurant are drawn once for every width: centred, and in two columns
+where there is room (`useWide()` in `components/SetupPage.js`).
 
 The shared parts know where they are: on a desktop `Screen` leaves out the phone's header, `AppHeader` gives way to the
 sidebar's bar, and a `BottomSheet` becomes a dialog in the middle. A chef and a manager on a tablet get the phone's pages
@@ -1176,8 +1233,8 @@ Left out, because the server has no such data. Each is a feature to decide on, n
 ### 21.7 Releasing it
 1. The owner tries the demo and says yes, also to the two changed rules in [section 17](#17-open-items-and-pending-decisions).
 2. Take a backup of the online database (9.9) and restore it into a local PostgreSQL. Start the branch's server against
-   that copy: migrations 008–010 must run, and old orders and reports must open. (With the sample restaurant this was
-   rehearsed on 26 Dec 2026, both ways: 2.0.3 ran half a day, the new server took over its database, everybody stayed signed
+   that copy: migrations 008–011 must run, and old orders and reports must open. (With the sample restaurant this was
+   rehearsed on 26 Dec 2026, and again on 31 Dec with migration 011, both ways: 2.0.3 ran half a day, the new server took over its database, everybody stayed signed
    in and every order begun before was finished; then 2.0.3 ran again on the upgraded database. `server/test/upgrade.test.js`
    keeps the first half; the whole rehearsal is `.tools/upgrade/rehearse.js` on the laptop.)
 3. Try the new app by hand on a real phone and a real tablet: the keyboard in every form, printing a bill, a night's work.
@@ -1186,5 +1243,7 @@ Left out, because the server has no such data. Each is a feature to decide on, n
 5. Install the new APK on every phone soon after, best the same day. A phone that still has 2.0.3 keeps working: every page
    of its app was opened on the new server on 26 Dec 2026 (in a browser, from the same code), and every address and action it
    uses is still there. It just does not know what is new, nor the words for new entries of the audit log.
-6. If something is wrong, roll the server back to 2.0.3 (its code runs on the upgraded database) and reinstall the 2.0.3
+6. Leave `SIGNUP` unset. Then nothing about signing in changes for the restaurant: nobody is asked for a code, no set-up appears,
+   and its orders can never be cleared as practice.
+7. If something is wrong, roll the server back to 2.0.3 (its code runs on the upgraded database) and reinstall the 2.0.3
    APK; Android asks to uninstall the newer one first.

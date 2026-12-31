@@ -196,16 +196,23 @@ Do **not** use the demo data for a real restaurant: its logins and PIN are publi
    is generated for you, see Environment). The first person to open the app sees **Set up your restaurant**:
    restaurant name, the setup code, their name, Staff ID, password and 4-digit approval PIN. They become the
    admin and are signed in; the set-up screen never shows again. (Without a setup code the screen says the
-   server is not ready.) Or add the restaurant from the command line instead:
+   server is not ready.) The app then leads them through six short steps: the restaurant's details, tables, menu, kitchens,
+   staff, bills and payment. Until they press **Open for business** their orders are practice, and opening deletes them.
+   Or add the restaurant from the command line instead:
    ```bash
    npm run restaurant:add -- "Street Feast Mall Road" "Priya" "A-201" "a-strong-password" 4321
    ```
-4. The admin's Overview shows **Getting started** (tables, menu, waiters, kitchens and their chefs), ticking
-   itself as each is done. Everything is under **More**: **Settings** (restaurant profile, tax and billing),
-   **Tables** (dining areas and their tables), **Menu** (categories, then dishes, or import them from Excel
-   or CSV), **Kitchens** (each kitchen's dishes), then **Staff** (each waiter's areas, each chef's kitchens). Managers and admins set their own 4-digit approval PIN under **Settings, Manager PIN**.
+4. Everything can also be changed later, under **More**: **Set-up guide** (the six steps again), **Settings** (restaurant
+   profile, tax and billing), **Tables** (dining areas and their tables), **Menu** (categories, then dishes, or import them
+   from Excel or CSV), **Kitchens** (each kitchen's dishes), then **Staff** (each waiter's areas, each chef's kitchens).
+   Managers and admins set their own 4-digit approval PIN under **Settings, Manager PIN**.
 
-Run step 3 again for each further restaurant. Staff IDs are unique across all restaurants, and each
+**The only admin forgot the password.** `npm run password:reset -- A-101 436175` (Staff ID, restaurant code) makes a new one.
+Everybody else gets a new password from their manager or admin, under **More, Staff**.
+
+**Several restaurants on one server.** `SIGNUP` in the server's settings says who may set one up in the app: not set, only
+the first; `code`, whoever has the setup code; `open`, anyone (the demo). `npm run restaurant:add` always works. Every
+restaurant has a six-digit code, which its staff type once on a new phone, so two restaurants may both have a W-101. Each
 restaurant only ever sees its own data.
 
 ## Deploy (free)
@@ -234,7 +241,8 @@ A link anyone can open to try POTKO, apart from the client's server: the `potko-
 - the web app from the same address (`server/demo-web`, built with
   `EXPO_PUBLIC_API_URL=same-origin npx expo export --platform web --output-dir ../server/demo-web` in `app/`);
 - the landing page and its film at `/welcome` (`server/landing`, plain HTML), only where the web app is served too;
-- one-tap sign-in (developer mode), which a hosted server allows only for this in-memory demo.
+- one-tap sign-in (developer mode), which a hosted server allows only for this in-memory demo;
+- anybody can set up a restaurant of their own there, beside the sample one. It is gone at the next restart.
 
 The build (`npm install && npm run demo:snapshot`) saves the demo database, with two months of made-up business, as
 `demo-db.tgz`. A start loads it and moves the dates up to today: about a second here, about ten times that on the free
@@ -340,6 +348,7 @@ app/
       new-order/        order type → details or tables → menu → preview; split, merge and transfer from the tables
       given-orders/     the list, one order's status, bill, split, merge, transfer
       ready.js          dishes ready to deliver
+    (setup)/            setting-up/: a new restaurant's six steps, and the page that lists them
     (chef)/             kitchen board (everything happens here) and kitchen/[id] (one ticket, large)
     (manager)/          four tabs, used by manager, admin and cashier
       overview.js
@@ -356,7 +365,8 @@ app/
                         BillSummary, OrderLines, Charts, Forms, Lists, Feedback, Picture, …
   src/store/            auth (with permissions), settings (look and sound), menu, draft (dishes being chosen),
                         live (floors, areas, tables, terminals, orders, approvals), staff, toast
-  src/lib/              api.js (REST), ws.js (live connection), server.js (the server's address), orders.js,
+  src/lib/              api.js (REST), ws.js (live connection), server.js (the server's address), start.js (which page
+                        comes first, the restaurant's code), setup.js and starterMenus.js (the set-up), orders.js,
                         units.js (tables as the floor shows them), seating.js, kitchen.js, kitchenWall.js, crumbs.js, prices.js,
                         access.js, receipt.js, reports.js, files.js, audit.js, format.js
   scripts/build-apk.js  builds the installable Android app (npm run apk)
@@ -369,8 +379,9 @@ server/
   src/bill.js           the bill: discount, service charge, tax, round off (one place, in paise)
   src/orders.js         shared order query, the status-from-items rule, the audit-log helper
   src/importer.js       reading, checking and matching menu files (CSV and Excel)
-  src/routes/           auth, me, sync, menu, import, floor (areas, tables, terminals), users, orders,
-                        reports, images, manage (restaurant, overview, history, approvals, audit)
+  src/routes/           auth (also signing up), setup (a new restaurant's steps, opening), me, sync, menu, import, floor
+                        (areas, tables, terminals), users, orders, reports, images, manage (restaurant, overview,
+                        history, approvals, audit)
   src/ws/events.js      live connection, rooms, presence, duplicate-action protection
   src/ws/orders.js      order.create, order.addItems, order.estimate, item.edit, item.remove, waiter.deliver
   src/ws/tables.js      table.lock, table.release and the 5-minute stale-lock sweep

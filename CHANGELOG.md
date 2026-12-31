@@ -6,6 +6,20 @@ Every page in the new design (Saffron × Graphite), and pages of their own for a
 kitchen TV. Every function of 2.0.3 is still there. The restaurant keeps running 2.0.3 until this is released;
 the public demo shows it.
 
+### A new restaurant
+- A **starting page**: set up a new restaurant, type the six-digit code of the one you work in, or, on the demo, look around
+  the sample restaurant first.
+- **Set up your restaurant** in one short form and six steps: your restaurant, tables, menu, kitchens, staff, bills and
+  payment. Every step is saved on its own, in any order, and any of them can wait. A picture of the shop fills up on the way.
+- The menu comes from a list of suggested dishes (you type the prices), from a spreadsheet, or is typed in.
+- Every new person gets a Staff ID and a first password, ready to send as a message with the restaurant's link or code. The
+  same card now follows **Add staff** and **Reset password** on the ordinary staff pages.
+- **Practise first.** Orders, kitchen, bills and payments work from the first minute. When you open for business, the
+  practice orders are deleted: your reports start empty and your first bill is number 1. This can happen only once, and
+  never to orders that go back more than two weeks.
+- A phone is asked for the restaurant's code once. On a server with a single restaurant nobody is asked for anything new.
+- If an online server has to wake up first, a new phone waits for it on the starting page, which says so.
+
 ### For everybody
 - A dark bar with the logo and a trail that says where you are; every step of it leads back.
 - What you do is confirmed where you did it, with **Undo** where it can be undone. News from others waits until
@@ -57,7 +71,13 @@ the public demo shows it.
 - After a split, the seated guests keep **at least** their seats: 3 guests may keep a part of 4.
 
 ### Server
-- Migrations 008 (a kitchen's details), 009 (the note on a ticket), 010 (requests taken back).
+- Migrations 008 (a kitchen's details), 009 (the note on a ticket), 010 (requests taken back), 011 (several restaurants on one
+  server: a code for each, Staff IDs unique within a restaurant, the set-up and practice).
+- `npm run password:reset -- <Staff ID> [restaurant code]`: a new password for the only admin of a restaurant who forgot theirs.
+- New for restaurants that set themselves up: `GET /auth/start`, `GET /auth/restaurant/:code`, `/setup`, and `make_password` when
+  adding or changing staff. `SIGNUP` in the server's settings says who may do it: not set (only the first), `code` or `open`.
+- Fixed: wrong tries at a code or sign-ups were counted by an address that the caller could make up. Now it is the one the
+  host reports.
 - New: `order.estimate`, `approval.deciders`, `approval.withdraw`, `chef.itemUndo`, `GET /orders/paid-today`,
   `GET /terminals/pace`. `approval.decide` also takes the manager who types the PIN (`by`).
 - The office's `GET /sync` also holds the orders closed in the last 15 minutes ("Just done" on the kitchen TV, latest orders).
@@ -68,8 +88,8 @@ the public demo shows it.
 - Fixed on the demo, where the app and the server share an address: going back in the browser could show raw data instead of
   the page, and the menu templates opened the app once more instead of being saved. (The restaurant's phones never had either.)
 - Phones that still have the 2.0.3 app keep working with this server.
-- Tests: 140 server tests (new: a database of 2.0.3 is upgraded in the middle of a day), and for the first time tests of
-  the app itself (`npm test` in `app/`): 105, for its sums and words, the kitchen TV's packing, the QR codes, every link
+- Tests: 157 server tests (new: a database of 2.0.3 is upgraded in the middle of a day; one restaurant can reach nothing of
+  another), and for the first time tests of the app itself (`npm test` in `app/`): 116, for its sums and words, the kitchen TV's packing, the QR codes, every link
   between its pages and every call to the server.
 
 ## 2.0.3 — 2026-10-23
