@@ -19,13 +19,13 @@ async function main() {
   try {
     await client.query('BEGIN');
     // The restaurant, its admin, and one floor, dining area and kitchen terminal to start with.
-    await createRestaurant(client, { restaurantName, adminName, loginId, password, pin });
+    const { code } = await createRestaurant(client, { restaurantName, adminName, loginId, password, pin });
     await client.query('COMMIT');
-    console.log(`Added "${restaurantName}". ${adminName} can now sign in as Admin with the Staff ID ${loginId}.`);
-    console.log('Next, in the app under More: add dining areas and tables (Tables), categories and dishes (Menu), and people (Staff).');
+    console.log(`Added "${restaurantName}", restaurant code ${code}. ${adminName} can now sign in as Admin with that code and the Staff ID ${loginId}.`);
+    console.log('The app then leads through the rest: tables, menu, kitchens, staff and bills.');
   } catch (err) {
     await client.query('ROLLBACK');
-    throw err.code === '23505' || err.code === 'login_taken' ? new Error(`The Staff ID ${loginId} is already used. Staff IDs are unique across all restaurants.`) : err;
+    throw err;
   } finally {
     client.release();
   }

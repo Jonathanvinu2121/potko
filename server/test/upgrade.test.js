@@ -76,6 +76,14 @@ test('the day of 2.0.3 is all there: orders, amounts, the request, the tables, t
   assert.deepEqual([(await manager.get(`/orders/${old.id}`)).data.order.total, (await manager.get('/reports/overview?range=7d')).data.kpis.net_sales], [294, 280]);
 });
 
+test('its people sign in as before; it has a code now, and is open: nothing of it can be cleared as practice', async () => {
+  const admin = await signIn(env.base, 'A-101', 'admin', { live: false }); // no code sent, as an app of 2.0.3 does
+  assert.match(admin.restaurant.code, /^[1-9]\d{5}$/);
+  assert.deepEqual([admin.restaurant.practice, admin.restaurant.setting_up], [false, false]);
+  assert.equal((await admin.post('/setup/open', {})).data.error, 'already_open');
+  assert.equal((await env.pg.query('SELECT count(*)::int AS n FROM orders')).rows[0].n, 3);
+});
+
 test('what 2.0.3 had begun is finished: cooked, served, approved, paid', async () => {
   const cooking = await open('T1');
   const ready = await sanjay.send('chef.allReady', { orderId: cooking.id });

@@ -63,6 +63,7 @@ app.use('/images', require('./routes/images'));
 app.use('/orders', require('./routes/orders')); // recent customers (before the manager's /orders/:id)
 app.use('/users', require('./routes/users'));
 app.use('/reports', require('./routes/reports'));
+app.use('/setup', require('./routes/setup')); // the first steps of a new restaurant
 app.use('/', require('./routes/floor')); // dining areas, tables, kitchen terminals
 app.use('/', require('./routes/manage')); // restaurant, overview, order history, approvals, audit
 

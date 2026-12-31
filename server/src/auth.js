@@ -84,7 +84,13 @@ function deviceName(userAgent = '') {
   return system ? `${system} browser` : 'Unknown device';
 }
 
-const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().replace(/^::ffff:/, '').slice(0, 60);
+// Where a request comes from. Online the connection is Render's own, and Cloudflare in front of it says whose
+// request it passes on. Limits count by this, so nothing a caller can write is believed: a made-up
+// X-Forwarded-For stays at the front of the list, all the way to here.
+const clientIp = (req) => {
+  const online = process.env.RENDER ? req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] : null;
+  return String(online || req.socket?.remoteAddress || '').split(',')[0].trim().replace(/^::ffff:/, '').slice(0, 60);
+};
 
 async function startSession(q, user, req) {
   const id = crypto.randomBytes(18).toString('base64url');

@@ -83,8 +83,9 @@ async function call(base, pathname, { token, method = 'GET', body } = {}) {
 //   me.get/post/patch/put/del(path, body)  REST, answers { status, data }
 //   me.send(type, payload)                 a live action; throws with .code on refusal
 //   me.try(type, payload)                  the same, answering { ok, payload | error, message }
-async function signIn(base, loginId, role, { live = true, password = PASSWORD } = {}) {
-  const r = await call(base, '/auth/login', { method: 'POST', body: { loginId, password, role } });
+//   restaurant  its code, where several restaurants have the same Staff ID
+async function signIn(base, loginId, role, { live = true, password = PASSWORD, restaurant } = {}) {
+  const r = await call(base, '/auth/login', { method: 'POST', body: { loginId, password, role, restaurant } });
   if (r.status !== 200) throw new Error(`login ${loginId}: ${r.status} ${JSON.stringify(r.data)}`);
   const me = { token: r.data.token, user: r.data.user, restaurant: r.data.restaurant, events: [] };
   for (const [name, method] of [['get', 'GET'], ['post', 'POST'], ['patch', 'PATCH'], ['put', 'PUT'], ['del', 'DELETE']]) {

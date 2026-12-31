@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { AppError } = require('../errors');
 const { forgetUser, endSessions } = require('../auth');
+const { makePassword } = require('../passwords');
 const { requirePerm, can, readOverrides, PERMISSIONS, PRESETS } = require('../permissions');
 const ws = require('../ws/events');
 const { audit } = require('../orders');
@@ -285,8 +286,9 @@ function readLevel(body) {
   return undefined;
 }
 
-// POST /users { name, login_id, password, role, phone?, email?, discount_limit_pct?, pin?,
+// POST /users { name, login_id, password | make_password, role, phone?, email?, discount_limit_pct?, pin?,
 //               access?, can_collect_payment?, terminals?, permissions? }
+// With make_password the server makes one up and answers with it, this once: only its hash is kept.
 router.post('/', manage, async (req, res) => {
   const body = req.body || {};
   const { restaurantId } = req.user;
@@ -299,7 +301,8 @@ router.post('/', manage, async (req, res) => {
 
   const contact = {};
   readContact(body, contact);
-  const passwordHash = await readPassword(body.password);
+  const made = body.make_password === true ? makePassword() : null;
+  const passwordHash = await readPassword(made ?? body.password);
   const pinHash = body.pin ? await readPin(body.pin) : null;
   const limit = body.discount_limit_pct === undefined ? 3 : readLimit(body.discount_limit_pct);
   const access = body.role === 'waiter' ? await readAccess(restaurantId, body.access) : {};
@@ -325,10 +328,10 @@ router.post('/', manage, async (req, res) => {
   }).catch((err) => { throw taken(err); });
 
   const { rows } = await db.query(`${USER_SELECT} WHERE u.id = $1`, [created]);
-  res.status(201).json({ user: publicUser(rows[0]) });
+  res.status(201).json({ user: publicUser(rows[0]), ...(made ? { password: made } : null) });
 });
 
-// PATCH /users/:id — any of the fields above, plus active.
+// PATCH /users/:id — any of the fields above, plus active. With make_password the answer holds the new one.
 router.patch('/:id', manage, async (req, res) => {
   const body = req.body || {};
   const { restaurantId } = req.user;
@@ -352,7 +355,8 @@ router.patch('/:id', manage, async (req, res) => {
   if (role !== before.role) { set.role = role; changes.role = role; }
   if (body.active !== undefined && (body.active === true) !== before.active) { set.active = body.active === true; changes.active = set.active; }
   if (body.discount_limit_pct !== undefined) { set.discount_limit_pct = readLimit(body.discount_limit_pct); if (set.discount_limit_pct !== before.discount_limit_pct) changes.discount_limit_pct = set.discount_limit_pct; }
-  if (body.password) { set.password_hash = await readPassword(body.password); changes.password = 'reset'; }
+  const made = body.make_password === true ? makePassword() : null;
+  if (made || body.password) { set.password_hash = await readPassword(made ?? body.password); changes.password = 'reset'; }
   if (body.pin) { set.pin_hash = await readPin(body.pin); changes.pin = 'set'; }
   readContact(body, set);
   for (const key of ['phone', 'email', 'image_id']) if (set[key] !== undefined && set[key] !== before[key]) changes[key] = set[key];
@@ -416,7 +420,7 @@ router.patch('/:id', manage, async (req, res) => {
     ws.toUser(restaurantId, id, 'me.updated', {});
   }
   const { rows } = await db.query(`${USER_SELECT} WHERE u.id = $1`, [id]);
-  res.json({ user: publicUser(rows[0]) });
+  res.json({ user: publicUser(rows[0]), ...(made ? { password: made } : null) });
 });
 
 // POST /users/:id/logout { sessionId? } — end one session of this person, or all of them.

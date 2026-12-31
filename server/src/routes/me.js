@@ -6,7 +6,8 @@ const { endSessions, loginLimiter } = require('../auth');
 const { requirePerm } = require('../permissions');
 const { audit } = require('../orders');
 const ws = require('../ws/events');
-const { publicUser, publicRestaurant, USER_SELECT } = require('./auth');
+const { publicRestaurant, getRestaurant } = require('../restaurants');
+const { publicUser, USER_SELECT } = require('./auth');
 
 const router = express.Router();
 const note = (req, action, extra = {}) => audit(db, { restaurantId: req.user.restaurantId, userId: req.user.id, action, entity: 'user', entityId: req.user.id, ...extra });
@@ -16,8 +17,7 @@ router.get('/', async (req, res) => {
   const { rows } = await db.query(`${USER_SELECT} WHERE u.id = $1 AND u.restaurant_id = $2 AND u.active`, [req.user.id, req.user.restaurantId]);
   const user = rows[0];
   if (!user) throw new AppError(401, 'unauthorized', 'Please sign in again');
-  const restaurant = (await db.query('SELECT id, name, settings, profile FROM restaurants WHERE id = $1', [user.restaurant_id])).rows[0];
-  res.json({ user: publicUser(user), restaurant: publicRestaurant(restaurant), sessionId: req.user.sessionId });
+  res.json({ user: publicUser(user), restaurant: publicRestaurant(await getRestaurant(db, user.restaurant_id)), sessionId: req.user.sessionId });
 });
 
 // POST /me/pin { currentPin | password, pin } — set or change the PIN used to approve requests.

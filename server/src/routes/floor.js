@@ -712,6 +712,7 @@ router.delete('/terminals/:id', menuOrTables, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.AREA_KINDS = AREA_KINDS;
 module.exports.listAreas = listAreas;
 module.exports.listFloors = listFloors;
 module.exports.listTerminals = listTerminals;

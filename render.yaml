@@ -18,6 +18,8 @@ services:
         generateValue: true
       # The code the client types on the app's first screen to set up their restaurant on an empty
       # database (Render makes a random one: read it under Environment and give it to the client).
+      # Only the first restaurant can be set up this way. SIGNUP=code would let everybody with this code
+      # set up one of their own on this server, SIGNUP=open anybody at all (see HANDOVER.md, 8.2).
       - key: SETUP_CODE
         generateValue: true
       - key: NODE_VERSION

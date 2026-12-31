@@ -10,7 +10,7 @@ const { ORDER_SELECT, audit } = require('../orders');
 const { APPROVAL_SELECT } = require('../approvals');
 const { settingsOf, readSettings, readProfile, businessDayStart, currentService } = require('../settings');
 const ws = require('../ws/events');
-const { publicRestaurant } = require('./auth');
+const { publicRestaurant, getRestaurant, RESTAURANT_COLS } = require('../restaurants');
 
 const router = express.Router();
 const bad = (message) => new AppError(400, 'bad_input', message);
@@ -21,7 +21,7 @@ const text = (value, max) => String(value ?? '').trim().slice(0, max);
 router.patch('/restaurant', requirePerm('settings.manage'), async (req, res) => {
   const body = req.body || {};
   const { restaurantId } = req.user;
-  const before = (await db.query('SELECT id, name, settings, profile FROM restaurants WHERE id = $1', [restaurantId])).rows[0];
+  const before = await getRestaurant(db, restaurantId);
   const name = body.name === undefined ? before.name : text(body.name, 60);
   if (!name) throw bad('Enter the restaurant name');
   const changes = readSettings(body);
@@ -29,7 +29,7 @@ router.patch('/restaurant', requirePerm('settings.manage'), async (req, res) => 
   const profile = body.profile === undefined ? before.profile : readProfile(body.profile || {}, before.profile);
 
   const { rows } = await db.query(
-    'UPDATE restaurants SET name = $1, settings = $2, profile = $3 WHERE id = $4 RETURNING id, name, settings, profile',
+    `UPDATE restaurants SET name = $1, settings = $2, profile = $3 WHERE id = $4 RETURNING ${RESTAURANT_COLS}`,
     [name, JSON.stringify(settings), JSON.stringify(profile), restaurantId]
   );
   await audit(db, {

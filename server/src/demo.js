@@ -38,7 +38,8 @@ async function demoDatabase() {
   const made = await bringUpToDate(pg); // the last two months, up to a while ago
   // A UPI ID, so that a bill shows its QR code. No bank has the handle "example": a payment app refuses
   // the code, so nobody can pay a stranger by scanning the demo.
-  await pg.query(`UPDATE restaurants SET settings = settings || '{"devices":{"upi_id":"downtown@example"}}'`);
+  // Its restaurant code is one that can be printed in a guide.
+  await pg.query(`UPDATE restaurants SET settings = settings || '{"devices":{"upi_id":"downtown@example"}}', code = '246810'`);
   // The database engine takes about 300 MB; what setting it up used is handed back before serving
   // (started with node --expose-gc), to stay well inside a small host's memory.
   global.gc?.();
@@ -50,6 +51,7 @@ async function demoDatabase() {
   process.env.DATABASE_URL = `postgresql://postgres:postgres@127.0.0.1:${dbPort}/postgres`;
   process.env.POTKO_DEMO = 'in-memory'; // lets developer mode work on this hosted demo (routes/auth.js)
   process.env.DEV_LOGIN = 'public';
+  process.env.SIGNUP = 'open'; // anyone may set up a restaurant of their own here, to see how it goes (it lasts until the restart)
   process.env.JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
   process.env.POTKO_WEB_DIR = path.join(__dirname, '..', 'demo-web'); // the web app (index.js)
   const { start } = require('./index');

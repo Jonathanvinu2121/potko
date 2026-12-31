@@ -15,6 +15,7 @@
     "db:reset": "node src/scripts/db.js reset",
     "db:clear": "node src/scripts/db.js clear",
     "restaurant:add": "node src/scripts/add-restaurant.js",
+    "password:reset": "node src/scripts/reset-password.js",
     "demo:snapshot": "node src/demo-snapshot.js",
     "demo": "node --expose-gc src/demo.js"
   },
