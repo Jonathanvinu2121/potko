@@ -1,6 +1,6 @@
 # POTKO — Developer Handover
 
-**Version 2.0.3 · 23 October 2026; the redesign on branch `redesign-2.1` as of 23 December 2026.** This is the
+**Version 2.0.3 · 23 October 2026; the redesign on branch `redesign-2.1` as of 31 December 2026.** This is the
 complete picture for whoever takes POTKO over: what it is, what has been built and how, where everything lives,
 what is weak or missing, how it scales, what to do next, and which decisions must be kept. Read it first. Then use
 [`README.md`](README.md) for the detailed rules and the commands to run, and [`CHANGELOG.md`](CHANGELOG.md) for
@@ -70,7 +70,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 | Android app | `release/POTKO-2.0.3.apk`, built on the development laptop, installed by hand (not in git, not in a store) |
 | Next version | **[2.1]** The redesign, on branch `redesign-2.1`: every page redrawn, pages of their own for a tablet and a desktop, the kitchen TV. Not released ([section 21](#21-the-redesign-branch-redesign-21)) |
 | Source code | `github.com/Jonathanvinu2121/potko` (private since 23 Oct 2026). Branch `main` = the client's server, branch `demo` = the demo (shows the redesign), branch `redesign-2.1` = the work in progress |
-| Tests | 92 server tests on `main`; on `redesign-2.1` 140 server tests and 87 tests of the app's own rules. Robots that use the pages like a person are on the development laptop ([section 10](#10-testing-and-quality)) |
+| Tests | 92 server tests on `main`; on `redesign-2.1` 140 server tests and 105 tests of the app's own rules. Robots that use the pages like a person are on the development laptop ([section 10](#10-testing-and-quality)) |
 | Client documentation | "POTKO Client Guide", a document in the owner's Claude account (install, set-up, daily use) |
 | Keep-awake | The client's server stays awake 09:00 to 23:30 India time (free-plan workaround, [section 8.13](#813-keep-awake-on-the-free-plan)) |
 
@@ -464,7 +464,7 @@ damaged by a hard kill can only be rebuilt (delete `server/.pgdata`; it is recre
 ### 9.2 Tests
 ```bash
 cd server && npm test     # 92 tests ([2.1] 140)
-cd app && npm test        # [2.1] 87 tests of the app's rules, a few seconds, no phone or server needed (Node 22.15 or newer)
+cd app && npm test        # [2.1] 105 tests of the app's rules, a few seconds, no phone or server needed (Node 22.15 or newer)
 ```
 Run them after every server change and before every release. Every test file starts a database of its own. A laptop
 with little memory runs out of it when all files start together; then run them in two parts:
@@ -574,10 +574,12 @@ not inside a component**.
 | `words.test.mjs` | Amounts (Indian grouping, paise, lakh and crore), names of tables and orders, times |
 | `bills.test.mjs` | What an order and its bill wait for, what is still to pay, the lines above the total, the printed bill |
 | `tables.test.mjs` | Split and joined tables as one unit, who may serve which table, the staff form |
+| `split.test.mjs`, `bigTable.test.mjs` | How a table's seats are shared out; where a merged table stands on the plan and how large it is |
+| `drag.test.mjs` | Rows put in order by dragging: how they stand while the server is being told |
 | `kitchen.test.mjs` | Stages, late times, progress; how the kitchen TV splits and packs its tickets (4,000 made-up kitchens) |
 | `reports.test.mjs`, `forms.test.mjs` | Dates, comparisons and exports; the dish form, the GSTIN |
 | `qr.test.mjs` | Every QR code read back by a decoder of its own, also with the logo over it |
-| `shown.test.mjs` | Pages behind the one in front rest, and are told once when they come back |
+| `shown.test.mjs` | Pages behind the one in front rest, are told once when they come back, and keep their own address |
 | `pages.test.mjs` | Every address in the code leads to a page; no two route groups share one; every step of the header's path can be opened |
 | `server.test.mjs` | Every REST address and live action the app uses exists on the server, and the other way round; the audit log has words for every entry |
 | `source.test.mjs` | Names used but never defined, imports and functions nobody uses, lists that swallow a tap while the keyboard is open, fields outside `FieldScroll`, colours outside the theme |
@@ -598,6 +600,8 @@ and after each step compare the page with the server. They live in `.tools/qa/` 
 | `tablet.js <part>` | The waiter's tablet: `dinein serve moves lists low amit plan again newbie cancel away adding approve discount` |
 | `chef-check.js`, `tv-scene.js` + `tv-check.js` | The two ways to accept; a busy kitchen on the TV |
 | `tv-look.js <name>`, `tv-banner.js <name>` | Pictures of the kitchen TV, and of its "new order" banner, at several sizes; `960x540tv` poses as an Android TV (`TV=1` for `tv-check.js`) |
+| `moves-boards.js <who> <w>x<h> <name> [look] [actions transfer merge split]` | Table actions, Transfer, Merge and Split with their Undo, a picture of each step to lay beside its board |
+| `tab-states.js`, `big-split.js`, `undo-taken.js`, `drop-check.js` | What no board shows: a paid or joined table, a table of 8 and of 12 split, Undo when somebody has taken the old table, a dragged row on a slow connection |
 | `moves-all.js`, `waiting-tables.js`, `filter-check.js`, `filter-areas.js`, `receipts.js`, `dates-check.js`, `car-trail.js`, `desk-pin.js`, `added.js`, `hover-check.js` | One thing each, on the widths where it exists |
 | `resting.js`, `hidden-pages.js` | What a page shows the moment somebody comes back to it; the Tab key and a screen reader find only the page in front |
 | `browser-back.js` | The browser's own Back and Forward lead to the page seen before, also from one section to another |
@@ -610,11 +614,13 @@ and after each step compare the page with the server. They live in `.tools/qa/` 
 | `android/build-test.js` | Builds the app for a phone (or, with `ARCH=x86_64`, for the emulator) against the test server |
 | `android/pages.js <folder> <phone\|tablet\|tall\|desk\|tv> <person>` | Opens every page of a role on Android and stops at a crash |
 | `android/touch.js <part>` | Real touches and the real on-screen keyboard: an order taken, cooked, served and paid; every form typed in |
+| `android/tables-touch.js [phone] [wide] [tall]` | A party moved, joined and split by touch, each taken back with Undo; the floor plan's filter |
 | `android/touch-wide.js`, `wide-looks.js`, `one-tap.js` | Typing on a wide tablet; one tap that counts while the keyboard is open |
 | `android/touch-more.js`, `back-check.js` | Holding, dragging, printing, sharing, files, photos, the back gesture, the TV staying awake |
 | `android/tv-touch.js` (`tv-android.sh` starts a server and a busy kitchen for it) | The kitchen TV on Android at a television's size: the screen kept on, Recall, the way back, what the page costs at rest. Needs a build made with `EXPO_PUBLIC_SCREEN=tv` |
 | `android/boot.sh [apk]` | Starts the emulator offline, installs a build and says when it has settled |
 | `android/rest-check.js`, `arrive.js` | A page is up to date the moment it comes back; every address arrives, and how fast |
+| `android/still.js [who] [route …]` | What moves on a page while nobody touches it. Only the kitchen screen's clock should |
 | `demo-final.sh build\|serve` | The demo built anew and started by its own program; then `demo-smoke.js http://localhost:4000` and `rounds.sh` against it |
 
 Scanners read the code instead (`.tools/`): `undef.js` (names that do not exist), `tokens.js` and `glyph-scan.js` (colours and
@@ -815,6 +821,7 @@ These came from the owner and the client and override the original specification
   follow: boards are copied exactly, their movement included, and what the app can do beyond them is kept and drawn in
   the same style ([section 21](#21-the-redesign-branch-redesign-21)).
 - **[2.1]** In the kitchen a tap accepts, a slide accepts and starts; Start preparing is a tap, never a slider.
+- **[2.1]** The rebuilt kitchen TV stays, and whatever the canvas shows is built (31 Dec 2026).
 
 **Security and money**
 - Approvals use the 4-digit Manager PIN only. Prices and tax come from the server; paid bills never change.
@@ -851,9 +858,9 @@ These came from the owner and the client and override the original specification
 | Accountant check of the GST bill | Owner / client | Not done |
 | Installing 2.0.3 on the client's phones | Client | To do |
 | Reopen onto joined tables and split parts | Developer | Not built (8.7) |
-| **[2.1]** Two rules changed with their tests: whoever takes payments may print an unpaid bill (8.6); after a split the seated party keeps **at least** its seats (8.3) | Owner to confirm | Built, waiting for a yes |
+| **[2.1]** Two rules changed with their tests: whoever takes payments may print an unpaid bill (8.6); after a split the seated party keeps **at least** its seats (8.3) | Owner | Confirmed on 31 Dec 2026 |
 | **[2.1]** Releasing the redesign to the restaurant | Owner decides after trying the demo | Steps in [section 21.7](#217-releasing-it) |
-| **[2.1]** A phone number or email for the landing page | Owner | Empty |
+| **[2.1]** A phone number or email for the landing page | Owner | Later, the owner's wish (31 Dec 2026) |
 | Offline mode, printers, push, payment gateway, languages | Owner to prioritise | Not built |
 
 ---
@@ -1062,7 +1069,7 @@ and voids, cash mismatch at day end.
 ## 21. The redesign (branch `redesign-2.1`)
 
 ### 21.1 What it is and where it stands
-The owner's design canvas "POTKO Restaurant POS" (look: *Saffron × Graphite*; 93 boards, kept as files in
+The owner's design canvas "POTKO Restaurant POS" (look: *Saffron × Graphite*; its boards are kept as files in
 `spec/pos-design/boards/` on the laptop) built into the app: every page redrawn, and pages of their own for a waiter's
 tablet, for the office on a desktop and for the TV in the kitchen. Every function of 2.0.3 is still there.
 
@@ -1100,6 +1107,11 @@ with more room and a rail of tabs at the left; the design has no boards of their
 | The rules of a page, whatever its size | `lib/useBill` (a bill to money), `useSendOrder`, `useEstimate`, `useDetails` (takeaway, car, delivery), `useWaiterFloor`, `useWaiterOrders`, `useWaiterBills`, `useWaiterMenu`, `useReadyQueue`, `useMenuImport`, `useApprovals` |
 | A new rule (a sum, a word, what a state means) | A file in `src/lib` without JSX, so that `npm test` in `app/` can check it ([section 10](#10-testing-and-quality)) |
 | Words for a bill's or an area's state | `lib/billState.js`, `lib/places.js` |
+| Tables joined for one party, drawn as one | `components/BigTable.js`; how large it is and where it stands are sums in `lib/bigTable.js` |
+| Splitting a table by seats | `lib/useSplit.js` with the rule in `lib/splitSeats.js`; drawn by `screens/SplitTable.js`, on a waiter's tablet by `screens/tab/SplitDialog.js` |
+| All, Free, Occupied, Ready over a floor plan | `lib/floorFilter.js`, `components/FloorFilter.js` |
+| Rows put in order by dragging | `components/DragList.js`. `onReorder` returns its promise: the rows stay as they were dropped until it is done |
+| The address of a page, for something drawn in it | `useOwnPathname()` from `lib/shown.js`. `usePathname()` is the address in front, for the bars around the pages |
 | Moving, joining, cutting tables, with Undo | `lib/tableMoves.js` + `store/floorNote.js`; the floor as people see it (split, joined) is `lib/units.js` |
 | The foot of a page that changes tables | `components/MoveFoot.js` (`MoveFoot`, `MovePage`) |
 | Taking a dish off; a small button under a dish | `components/TakeOff.js` (`useTakeOff`), `components/LineAct.js` |
@@ -1139,6 +1151,9 @@ earlier dark display.
   same (a wake lock). A TV with its own power saving still needs that switched off.
 
 ### 21.5 Keeping to the design
+- Compared with the canvas on 31 December 2026 (its state of 23 December, version `1797974146-e850`): every board is built, apart
+  from what 21.6 lists. When the canvas changes, save the new boards beside the old ones, measure both
+  (`.tools/board-measure.js`) and build the differences (`.tools/design/measure-diff.js` lists them).
 - The boards are the specification, their movement and hover included. `.tools/board-words.js` lists every word on the
   boards that the code lacks, `.tools/board-motion.js` every movement.
 - Where the owner decided otherwise later (section 15), the owner wins.

@@ -17,6 +17,7 @@ the public demo shows it.
 - Long names of dishes, people, guests and places take a second line instead of being cut (on the kitchen TV smaller letters first),
   and never run over other words.
 - A shared bill is a file with a proper name, "Bill 1748 - restaurant.pdf".
+- A row dragged to a new place stays there while it is saved. Before, it jumped back for a moment on a slow connection.
 - A mistyped address or an old link says so and leads back to the start, instead of a page made for developers.
 - Lighter work for the device: a change in the restaurant draws only the page in front, not every page visited before. Measured
   with several pages visited: on a phone 13 ms of work for each change instead of 178, on a large tablet 26 instead of
@@ -29,7 +30,11 @@ the public demo shows it.
 - **On a tablet**, pages of their own: the floor with every dining area on a tab, the order beside its table, the menu
   with the bill worked out before sending, Ready with one tap for a whole order, Bills with those paid today.
 - A **note for the whole order** reaches the kitchen's ticket and the TV.
-- **Transfer, Merge and Split** draw the tables while you choose, and end with a line on the floor plan instead of a page.
+- **Transfer, Merge and Split** are shown on the floor plan itself: the party that moves and the table it goes to are marked
+  while you choose, and a line with **Undo** says what was done. On a tablet Split opens as a dialog over the plan.
+- Tables merged for one party are **one large table** on the plan, "T1 + T2"; a split table shows its parts side by side.
+- The floor plan has a **filter**: All, Free, Occupied, Ready, each with its number.
+- A split shares the seats out in pairs: 8 seats become 4 + 4, or 4 + 2 + 2. Every part can still be changed.
 - A **manager can approve on your device** with their own PIN; a request can be **taken back** while it waits.
 - The UPI QR carries the amount. (POTKO is still not told when it is paid; you confirm it.)
 
@@ -47,7 +52,7 @@ the public demo shows it.
 - Reports compare with the period before (an unfinished day only up to the same time), take any dates from a calendar,
   and can be saved as a file for a spreadsheet.
 
-### Rules that changed (please confirm)
+### Rules that changed (confirmed by the owner on 31 Dec 2026)
 - Whoever takes payments may print or send a bill **before** it is paid. The audit log says so.
 - After a split, the seated guests keep **at least** their seats: 3 guests may keep a part of 4.
 
@@ -64,7 +69,7 @@ the public demo shows it.
   the page, and the menu templates opened the app once more instead of being saved. (The restaurant's phones never had either.)
 - Phones that still have the 2.0.3 app keep working with this server.
 - Tests: 140 server tests (new: a database of 2.0.3 is upgraded in the middle of a day), and for the first time tests of
-  the app itself (`npm test` in `app/`): 87, for its sums and words, the kitchen TV's packing, the QR codes, every link
+  the app itself (`npm test` in `app/`): 105, for its sums and words, the kitchen TV's packing, the QR codes, every link
   between its pages and every call to the server.
 
 ## 2.0.3 — 2026-10-23
