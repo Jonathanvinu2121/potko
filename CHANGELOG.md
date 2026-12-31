@@ -12,8 +12,9 @@ the public demo shows it.
 - **Set up your restaurant** in one short form and six steps: your restaurant, tables, menu, kitchens, staff, bills and
   payment. Every step is saved on its own, in any order, and any of them can wait. A picture of the shop fills up on the way.
 - The menu comes from a list of suggested dishes (you type the prices), from a spreadsheet, or is typed in.
-- Every new person gets a Staff ID and a first password, ready to send as a message with the restaurant's link or code. The
-  same card now follows **Add staff** and **Reset password** on the ordinary staff pages.
+- Every new person gets a Staff ID and a first password, ready to send as a message with the restaurant's link or code. As the
+  password is told only once, it stands in front of the page until you close it. The same now follows **Add staff** and
+  **Reset password** on the ordinary staff pages.
 - **Practise first.** Orders, kitchen, bills and payments work from the first minute. When you open for business, the
   practice orders are deleted: your reports start empty and your first bill is number 1. This can happen only once, and
   never to orders that go back more than two weeks.

@@ -105,7 +105,7 @@ themselves with the first-run set-up). A public demo with sample data is used to
 
 | Folder | What it holds |
 |---|---|
-| `release/` | Built APKs (`POTKO-1.0.0.apk` … `POTKO-2.0.3.apk`), and **[2.1]** `POTKO-2.1.0-test.apk` (versionCode 6), the redesign for testers. It opens the public demo, not the restaurant's server |
+| `release/` | Built APKs (`POTKO-1.0.0.apk` … `POTKO-2.0.3.apk`), and **[2.1]** `POTKO-2.1.0-test2.apk` (versionCode 7), the redesign for testers. It opens the public demo, not the restaurant's server |
 | `app/android/` | The generated Android project (made again by `expo prebuild`) |
 | `.gradle-home/` | Gradle's cache and the low-memory build settings |
 | `.avd/` | The Android emulator (virtual phone "potko") |
