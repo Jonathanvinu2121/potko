@@ -1,7 +1,7 @@
 // Payments & checkout on a desktop (boards A3): the bills waiting to be paid in a column that folds
 // away to a narrow rail, and the chosen bill beside it, from its dishes to the money.
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { Enter, Press } from '../../theme/motion';
 import { useLive } from '../../store/live';
@@ -55,26 +55,26 @@ function BillCard({ order, on, now, onPress }) {
       accessibilityRole="button"
       aria-current={on ? 'true' : undefined}
       accessibilityLabel={`${orderLabel(order)}, bill ${order.number}, ${money(amountDue(order))}, ${state}, ${waited(minutesSince(since(order), now))}`}
-      style={({ hovered }) => [{ gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.primary : hovered ? t.c.chair : t.c.cardLine, backgroundColor: on ? t.c.primaryWash : t.c.card }, on ? null : t.lift]}
+      style={({ hovered }) => [{ gap: 7, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.primary : hovered ? t.c.chair : t.c.cardLine, backgroundColor: on ? t.c.primaryWash : t.c.card }, on ? null : t.lift]}
     >
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-        <PeachTile glyph={TILE[order.type]} size={40} radius={11} mark={19} tone={on ? 'primaryTint' : 'fill'} color={on ? 'primary' : 'textMid'} />
+        <PeachTile glyph={TILE[order.type]} size={32} radius={9} mark={16} tone={on ? 'primaryTint' : 'fill'} color={on ? 'primary' : 'textMid'} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Txt size={16} weight={600} numberOfLines={2}>{orderLabel(order)}</Txt>
-          <Txt size={13} weight={500} color="textSecondary" tabular>Bill #{order.number}</Txt>
+          <Txt size={14} weight={600} numberOfLines={2}>{orderLabel(order)}</Txt>
+          <Txt size={12} weight={500} color="textSecondary" tabular>Bill #{order.number}</Txt>
         </View>
-        <Txt size={17} weight={600} tabular>{money(amountDue(order))}</Txt>
+        <Txt size={15} weight={600} tabular>{money(amountDue(order))}</Txt>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <DotLine size={12} facts={[order.guests ? plural(order.guests, 'guest') : null, TYPE_LABEL[order.type]]} />
         <Pill label={state} tone={tone} />
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: on ? t.c.primaryLine : t.c.line }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 7, borderTopWidth: 1, borderTopColor: on ? t.c.primaryLine : t.c.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
-          <DotLine size={13} facts={[order.waiter_name?.split(' ')[0], plural(liveItems(order).length, 'item')]} />
+          <DotLine size={12} facts={[order.waiter_name?.split(' ')[0], plural(liveItems(order).length, 'item')]} />
           <Wait order={order} now={now} />
         </View>
-        <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: t.c.cardLine, backgroundColor: on ? t.c.primary : t.c.card }}>
+        <View style={{ width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: t.c.cardLine, backgroundColor: on ? t.c.primary : t.c.card }}>
           <Glyph name="arrow-right" size={16} color={on ? 'onPrimary' : 'text'} />
         </View>
       </View>
@@ -131,6 +131,7 @@ export function DeskPayments({ first }) {
   const [chosen, setChosen] = useState(first ?? null);
   const [folded, fold] = useFold(KEY);
   const [high, setHigh] = useState(632); // the height the queue has
+  const queueWidth = useWindowDimensions().width < 1440 ? 280 : 320;
   useEffect(() => {
     if (first) setChosen(first);
   }, [first]);
@@ -145,6 +146,8 @@ export function DeskPayments({ first }) {
   // address that nobody asked for yet stands beside the queue too.
   const open = (chosen && orders.some((o) => o.id === chosen) ? chosen : null) ?? bills[0]?.id ?? null;
   const count = (key) => found.filter((o) => key === 'all' || o.type === key).length;
+  const picked = areas.filter((a) => filter.areaIds?.includes(a.id));
+  const areaName = picked.length === 1 ? picked[0].name : picked.length ? `${picked.length} areas` : 'All areas';
   // The folded queue shows as many bills as fit under each other, always with the open one among them.
   const at = bills.findIndex((o) => o.id === open);
   const room = Math.max(1, Math.floor((high - 40 - 48) / 68));
@@ -152,16 +155,25 @@ export function DeskPayments({ first }) {
   const turn = (by) => (at >= 0 && bills[at + by] ? () => setChosen(bills[at + by].id) : undefined);
 
   return (
-    <Screen fixed header={<AppHeader title="Payments & checkout" crumbs={[{ label: 'Payments & checkout' }]} />}>
-      <View style={{ flex: 1, minHeight: 0, gap: 14 }}>
-        <SearchField value={query} onChangeText={setQuery} placeholder="Search table, bill, waiter or phone" filter={areas.length > 1 ? { on: filterCount(filter), onPress: () => setFiltering(true) } : undefined} />
-        <Groove label="Kind of order" value={type} onChange={setType} options={['all', 'dine_in', 'takeaway', 'delivery'].map((k) => ({ value: k, label: `${k === 'all' ? 'All' : TYPE_LABEL[k]} ${count(k)}` }))} />
+    <Screen fixed tight header={<AppHeader title="Payments & checkout" crumbs={[{ label: 'Payments & checkout' }]} />}>
+      <View style={{ flex: 1, minHeight: 0, gap: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <SearchField value={query} onChangeText={setQuery} placeholder="Search table, bill, waiter or phone" short="Search" filter={areas.length > 1 ? { on: filterCount(filter), onPress: () => setFiltering(true) } : undefined} style={{ flex: 1, minHeight: 40, paddingVertical: 0, borderRadius: 13 }} />
+          {areas.length > 1 ? (
+            <Press onPress={() => setFiltering(true)} accessibilityRole="button" accessibilityLabel={`Dining area: ${areaName}. Change`} style={({ hovered }) => [{ height: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, borderRadius: 13, backgroundColor: hovered ? t.c.fill : t.c.card }, t.edge, t.outline]}>
+              <Glyph name="tables" size={15} color="primary" />
+              <Txt size={13} weight={600}>{areaName}</Txt>
+              <Glyph name="chevron-down" size={14} color="textSecondary" />
+            </Press>
+          ) : null}
+        </View>
+        <Groove label="Kind of order" value={type} onChange={setType} height={34} options={['all', 'dine_in', 'takeaway', 'delivery'].map((k) => ({ value: k, label: `${k === 'all' ? 'All' : TYPE_LABEL[k]} ${count(k)}` }))} />
         {!synced ? (
           <ListState loading rowHeight={150} />
         ) : !open ? (
           queue.length ? <NoMatch title="No bills match" onClear={() => { setQuery(''); setType('all'); setFilter(NO_FILTER); }} /> : <ListState empty art="slip" title="No bills waiting" text="A bill joins this queue when a waiter asks for it." />
         ) : (
-          <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 16 }}>
+          <View onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 14 }}>
             {folded ? (
               <Enter key="rail" style={{ width: 72, gap: 8, zIndex: 4 }}>
                 <View style={{ height: 32, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -174,12 +186,12 @@ export function DeskPayments({ first }) {
                 </Press>
               </Enter>
             ) : (
-              <Enter key="queue" style={{ width: 340, minHeight: 0, gap: 10 }}>
+              <Enter key="queue" style={{ width: queueWidth, minHeight: 0, gap: 6 }}>
                 <View style={{ minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 4, paddingRight: 10 }}>
-                  <Txt size={16} weight={600} accessibilityRole="header" style={{ flex: 1 }}>Payment queue ({bills.length})</Txt>
+                  <Txt size={14} weight={600} accessibilityRole="header" style={{ flex: 1 }}>Payment queue ({bills.length})</Txt>
                   <TextToggle title={newest ? 'Newest first' : 'Oldest first'} label={`${newest ? 'Newest' : 'Oldest'} first. Change the order`} up={!newest} onPress={() => setNewest((v) => !v)} />
                 </View>
-                <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingRight: 6, paddingBottom: 8 }}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 6, paddingBottom: 8 }}>
                   {bills.map((o) => <BillCard key={o.id} order={o} on={o.id === open} now={now} onPress={() => setChosen(o.id)} />)}
                   {bills.length === 0 ? <Txt size={13} weight={500} color="textSecondary" style={{ padding: 4 }}>No bills are waiting.</Txt> : null}
                 </ScrollView>

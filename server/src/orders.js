@@ -132,7 +132,7 @@ async function refreshOrder(q, restaurantId, orderId) {
   if (!order || SETTLED.includes(order.status)) return order;
 
   const bill = billFor(order, await restaurantSettings(q, restaurantId));
-  const pct = order.discount_type === 'pct' ? order.discount_value : bill.subtotal > 0 ? Math.round((bill.discount_amount / bill.subtotal) * 10000) / 100 : 0;
+  const pct = order.discount_type === 'pct' && !bill.item_discount ? order.discount_value : bill.subtotal > 0 ? Math.round((bill.discount_amount / bill.subtotal) * 10000) / 100 : 0;
   await q.query(
     `UPDATE orders
         SET subtotal = $2, discount_amount = $3, discount_pct = $4, taxable = $5, tax_total = $6, tax_lines = $7,

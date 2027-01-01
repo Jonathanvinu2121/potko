@@ -13,6 +13,7 @@ import { useTheme } from '../src/theme';
 import { palettes } from '../src/theme/tokens';
 import { useAuth } from '../src/store/auth';
 import { ToastHost, stepAside } from '../src/components/Toast';
+import { FullScreen } from '../src/components/FullScreen';
 import { WebPolish } from '../src/theme/motion';
 import { useWebKeyboardFit } from '../src/lib/keyboard';
 
@@ -78,6 +79,7 @@ export default function RootLayout() {
       <View style={{ flex: 1 }} onTouchStart={stepAside} onPointerDown={stepAside}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.c.background } }} />
       </View>
+      <FullScreen />
       <ToastHost />
       <WebPolish primary={t.c.primary} over={t.c.background} edge={t.outline ? t.c.cardLine : t.c.chair} />
     </SafeAreaProvider>

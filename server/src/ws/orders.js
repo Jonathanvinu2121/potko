@@ -357,7 +357,8 @@ ws.on('item.edit', async (user, payload) => {
     const next = resolveLine(menu, { ...payload, menuItemId: item.menu_item_id }, { mustBeAvailable: false });
     await client.query(
       `UPDATE order_items
-          SET size = $2, qty = $3, unit_price = $4, customisations = $5, note = $6, allergy_note = $7, addons = $8, updated_at = now()
+          SET discount_value = CASE WHEN discount_type = 'amount' AND $3::int < qty THEN round(discount_value * $3::int / qty, 2) ELSE discount_value END,
+              size = $2, qty = $3, unit_price = $4, customisations = $5, note = $6, allergy_note = $7, addons = $8, updated_at = now()
         WHERE id = $1`,
       [item.id, next.size, next.qty, next.unitPrice, next.customisations, next.note, next.allergyNote, JSON.stringify(next.addons)]
     );

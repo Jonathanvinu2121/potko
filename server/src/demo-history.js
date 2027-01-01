@@ -117,7 +117,8 @@ async function addHistory(q, { now = new Date(), days = 62, perDay = 26 } = {}) 
         };
       });
       const pct = !calledOff && roll() < 0.06 ? 10 : 0;
-      const bill = computeBill(rows.filter((r) => r.status === 'delivered'), { discountValue: pct, serviceChargePct: dine ? settings.service_charge_pct : 0, serviceTaxRate: settings.tax.rate, taxSplit: settings.tax.split, roundOff: settings.round_off });
+      // item_discount is worked out from the dishes, not kept on the order.
+      const { item_discount, ...bill } = computeBill(rows.filter((r) => r.status === 'delivered'), { discountValue: pct, serviceChargePct: dine ? settings.service_charge_pct : 0, serviceTaxRate: settings.tax.rate, taxSplit: settings.tax.split, roundOff: settings.round_off });
       const method = weighted(METHODS);
       const counter = people[waiter === people['W-104'] && roll() < 0.6 ? 'W-104' : 'K-106'];
       orders.push({

@@ -4,7 +4,8 @@
 // All sums are done in paise (whole numbers) and turned back into rupees at the end.
 //
 //   Items total     what the menu prices add up to
-//   Discount        a percentage or a fixed amount, shared across the lines in proportion
+//   Dish discount   a percentage or a fixed amount off one line
+//   Discount        on the whole bill, after the dishes' own: shared across the lines in proportion
 //   Service charge  optional, a percentage of the value after discount
 //   Taxable value   what tax is charged on
 //   Tax             per line, at the rate and mode saved on the line when it was ordered
@@ -28,7 +29,15 @@ function share(amount, weights) {
   return parts;
 }
 
-// lines: [{ qty, unit_price, tax_rate, tax_mode }] — only dishes that count (not removed or cancelled).
+// What a line's own discount takes off it, in paise. Never more than the line comes to.
+function lineOff(line) {
+  const gross = line.qty * paise(line.unit_price);
+  const value = Number(line.discount_value) || 0;
+  const wanted = line.discount_type === 'amount' ? paise(value) : Math.round((gross * value) / 100);
+  return Math.max(0, Math.min(gross, wanted));
+}
+
+// lines: [{ qty, unit_price, tax_rate, tax_mode, discount_type?, discount_value? }] — only dishes that count (not removed or cancelled).
 // options:
 //   discountType 'pct' | 'amount', discountValue
 //   serviceChargePct, serviceTaxRate (the rate charged on the service charge)
@@ -49,9 +58,13 @@ function computeBill(lines, options = {}) {
   const gross = lines.map((l) => l.qty * paise(l.unit_price));
   const subtotal = gross.reduce((a, b) => a + b, 0);
 
-  const wanted = discountType === 'amount' ? paise(discountValue) : Math.round((subtotal * Number(discountValue || 0)) / 100);
-  const discount = Math.max(0, Math.min(subtotal, wanted));
-  const cut = share(discount, gross);
+  const own = lines.map(lineOff);
+  const ownTotal = own.reduce((a, b) => a + b, 0);
+  const left = gross.map((g, i) => g - own[i]);
+  const base = subtotal - ownTotal; // what the discount on the whole bill is taken from
+  const wanted = discountType === 'amount' ? paise(discountValue) : Math.round((base * Number(discountValue || 0)) / 100);
+  const discount = Math.max(0, Math.min(base, wanted));
+  const cut = share(discount, left);
 
   // Tax per rate, inclusive and exclusive lines kept apart: tax inside a price is taken out of it,
   // tax on top is added to it.
@@ -62,7 +75,7 @@ function computeBill(lines, options = {}) {
   };
   let net = 0;
   lines.forEach((line, i) => {
-    const value = gross[i] - cut[i];
+    const value = left[i] - cut[i];
     net += value;
     const rate = Number(line.tax_rate) || 0;
     if (rate <= 0) return;
@@ -100,7 +113,8 @@ function computeBill(lines, options = {}) {
 
   return {
     subtotal: rupees(subtotal),
-    discount_amount: rupees(discount),
+    discount_amount: rupees(ownTotal + discount), // every discount on the bill
+    item_discount: rupees(ownTotal), // the part of it given on single dishes
     service_charge: rupees(serviceCharge),
     taxable: rupees(taxable),
     tax_total: rupees(taxTotal),
@@ -117,4 +131,4 @@ function discountPct(type, value, subtotal) {
   return Number(value) || 0;
 }
 
-module.exports = { computeBill, discountPct, share, paise, rupees };
+module.exports = { computeBill, discountPct, lineOff, share, paise, rupees };

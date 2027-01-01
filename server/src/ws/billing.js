@@ -6,7 +6,7 @@ const db = require('../db');
 const { AppError } = require('../errors');
 const { loginLimiter } = require('../auth');
 const { getOrder, refreshOrder, audit, allSettled, amountDue, billFor, restaurantSettings, releaseTable, DEAD, SETTLED_SQL, TABLE_STATUS } = require('../orders');
-const { discountPct } = require('../bill');
+const { discountPct, lineOff, paise, rupees } = require('../bill');
 const { getApproval } = require('../approvals');
 const { can, need, nameFor, permissionsOf } = require('../permissions');
 const { approvalFor } = require('../scope');
@@ -24,6 +24,38 @@ function readDiscount(input) {
   if (!Number.isFinite(value) || value < 0) throw new AppError(400, 'bad_discount', 'Enter a discount amount');
   if (type === 'pct' && value > 100) throw new AppError(400, 'bad_pct', 'Enter a discount between 0 and 100 percent');
   return { type, value };
+}
+
+// The order with this discount on it: on the dish itemId, or on the whole bill.
+//   bill      what it then comes to
+//   off, of   what the discount takes off, and what it is taken from
+//   pct       every discount on the bill together, as a share of the items total: what a person's
+//             limit is compared with
+function withDiscount(order, itemId, discount, settings) {
+  let item = null;
+  if (itemId != null) {
+    item = order.items.find((i) => i.id === Number(itemId) && !DEAD.includes(i.status));
+    if (!item) throw new AppError(404, 'no_item', 'That item is not on this order');
+  }
+  const next = item
+    ? { ...order, items: order.items.map((i) => (i.id === item.id ? { ...i, discount_type: discount.type, discount_value: discount.value } : i)) }
+    : { ...order, discount_type: discount.type, discount_value: discount.value };
+  const bill = billFor(next, settings);
+  const dishes = order.items.some((i) => !DEAD.includes(i.status) && lineOff(i) > 0);
+  const of = item ? rupees(item.qty * paise(item.unit_price)) : rupees(paise(order.subtotal) - paise(bill.item_discount));
+  if (discount.type === 'amount' && discount.value > of) throw new AppError(400, 'bad_discount', item ? 'The discount cannot be more than the dish' : 'The discount cannot be more than the bill');
+  const off = item ? rupees(lineOff({ ...item, discount_type: discount.type, discount_value: discount.value })) : rupees(paise(bill.discount_amount) - paise(bill.item_discount));
+  // Without discounts on dishes the bill's own figure is the share, exactly as it was entered.
+  const pct = !item && !dishes ? discountPct(discount.type, discount.value, order.subtotal) : discountPct('amount', bill.discount_amount, order.subtotal);
+  return { item, bill, off, of, pct };
+}
+
+// Writes a discount on the dish (item) or on the whole bill (orderId). A value of 0 takes it off.
+function saveDiscount(client, orderId, item, discount, reason, by) {
+  return client.query(
+    `UPDATE ${item ? 'order_items' : 'orders'} SET discount_type = $1, discount_value = $2, discount_reason = $3, discount_by = $4 WHERE id = $5`,
+    [discount.type, discount.value, discount.value > 0 ? reason : null, discount.value > 0 ? by : null, item ? item.id : orderId]
+  );
 }
 
 // Before a bill can be asked for or paid: nothing still with the kitchen or waiting to be
@@ -86,10 +118,9 @@ ws.on('discount.preview', async (user, payload) => {
   if (!order) throw new AppError(404, 'no_order', 'This order is no longer open');
   const counter = user.role !== 'waiter' && can(user, 'payments.collect');
   if (order.waiter_id !== user.id && !counter && !can(user, 'orders.manage')) throw new AppError(403, 'not_your_order', 'This order belongs to another waiter');
-  if (discount.type === 'amount' && discount.value > order.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
-  const bill = billFor({ ...order, discount_type: discount.type, discount_value: discount.value }, await restaurantSettings(db, user.restaurantId));
-  const { subtotal, discount_amount, service_charge, taxable, tax_total, tax_lines, round_off, total } = bill;
-  return { subtotal, discount_amount, service_charge, taxable, tax_total, tax_lines, round_off, total, pct: discountPct(discount.type, discount.value, order.subtotal), limit: user.discountLimit };
+  const { bill, pct, off } = withDiscount(order, payload.itemId, discount, await restaurantSettings(db, user.restaurantId));
+  const { subtotal, discount_amount, item_discount, service_charge, taxable, tax_total, tax_lines, round_off, total } = bill;
+  return { subtotal, discount_amount, item_discount, off, service_charge, taxable, tax_total, tax_lines, round_off, total, pct, limit: user.discountLimit };
 });
 
 ws.on('discount.apply', async (user, payload) => {
@@ -97,25 +128,28 @@ ws.on('discount.apply', async (user, payload) => {
   const reason = text(payload.reason, 200);
   if (discount.value > 0 && !reason && payload.pct === undefined) throw new AppError(400, 'no_reason', 'Choose a reason for the discount');
   const order = await db.tx(async (client) => {
-    const before = await lockForBilling(client, user, payload.orderId);
-    if (discount.type === 'amount' && discount.value > before.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
-    const pct = discountPct(discount.type, discount.value, before.subtotal);
-    if (pct > user.discountLimit) {
+    const row = await lockForBilling(client, user, payload.orderId);
+    const before = await getOrder(client, user.restaurantId, row.id);
+    const settings = await restaurantSettings(client, user.restaurantId);
+    const itemId = payload.itemId ?? null;
+    // all: every discount on the bill comes off, the dishes' own too ("Clear discounts").
+    const all = payload.all === true && discount.value === 0;
+    const { item, pct } = withDiscount(before, itemId, discount, settings);
+    if (discount.value > 0 && pct > user.discountLimit) {
       throw new AppError(409, 'above_limit', `You can give up to ${user.discountLimit}%. Ask for manager approval for more.`, { limit: user.discountLimit });
     }
-    await client.query(
-      'UPDATE orders SET discount_type = $1, discount_value = $2, discount_reason = $3, discount_by = $4 WHERE id = $5',
-      [discount.type, discount.value, discount.value > 0 ? reason : null, discount.value > 0 ? user.id : null, before.id]
-    );
+    await saveDiscount(client, before.id, item, discount, reason, user.id);
+    if (all) await client.query(`UPDATE order_items SET discount_type = 'pct', discount_value = 0, discount_reason = NULL, discount_by = NULL WHERE order_id = $1`, [before.id]);
     const fresh = await refreshOrder(client, user.restaurantId, before.id);
+    const old = item ?? before;
     await audit(client, {
       restaurantId: user.restaurantId,
       userId: user.id,
       action: 'discount.apply',
       entity: 'order',
       entityId: before.id,
-      old: { type: before.discount_type, value: before.discount_value, pct: before.discount_pct, total: before.total },
-      new: { type: discount.type, value: discount.value, pct: fresh.discount_pct, amount: fresh.discount_amount, total: fresh.total },
+      old: { type: old.discount_type, value: old.discount_value, pct: before.discount_pct, total: before.total },
+      new: { type: discount.type, value: discount.value, pct: fresh.discount_pct, amount: fresh.discount_amount, total: fresh.total, item: item?.name_snapshot, itemId: item?.id, all: all || undefined },
       reason,
       refs: { order_id: before.id, table_id: before.table_id || undefined },
     });
@@ -128,7 +162,7 @@ ws.on('discount.apply', async (user, payload) => {
 // What taking qty of a dish off an order does to its bill: what the dish comes to, and the bill's
 // total before and after.
 function withoutPart(order, item, qty, settings) {
-  const rest = order.items.flatMap((i) => (i.id !== item.id ? [i] : qty < i.qty ? [{ ...i, qty: i.qty - qty }] : []));
+  const rest = order.items.flatMap((i) => (i.id !== item.id ? [i] : qty < i.qty ? [{ ...i, qty: i.qty - qty, discount_value: i.discount_type === 'amount' ? money((i.discount_value * (i.qty - qty)) / i.qty) : i.discount_value }] : []));
   return { amount: money(qty * item.unit_price), total_before: order.total, total_after: billFor({ ...order, items: rest }, settings).total };
 }
 
@@ -174,14 +208,17 @@ ws.on('approval.request', async (user, payload) => {
     if (type === 'discount') {
       const discount = readDiscount(payload.payload);
       if (!reason) throw new AppError(400, 'no_reason', 'Give a reason for the discount');
-      if (discount.type === 'amount' && discount.value > before.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
-      const pct = discountPct(discount.type, discount.value, before.subtotal);
-      if (pct <= user.discountLimit) throw new AppError(409, 'within_limit', `${discount.type === 'pct' ? `${pct}%` : `₹${discount.value}`} is within your limit. Apply it directly.`);
-      const now = billFor({ ...before, discount_type: 'pct', discount_value: 0 }, settings);
-      const then = billFor({ ...before, discount_type: discount.type, discount_value: discount.value }, settings);
+      const { item, bill: then, off, of, pct } = withDiscount(before, payload.itemId ?? null, discount, settings);
+      if (pct <= user.discountLimit) throw new AppError(409, 'within_limit', `${discount.type === 'pct' ? `${discount.value}%` : `₹${discount.value}`} is within your limit. Apply it directly.`);
       // What the manager is shown: the bill as it is, the change asked for, and the bill after it.
-      // subtotal: the items total the discount is taken from (before tax), so "20% of ₹380 = ₹76" adds up.
-      details = { type: discount.type, value: discount.value, pct, reason, amount: then.discount_amount, subtotal: before.subtotal, total_before: now.total, total_after: then.total };
+      // subtotal: what the discount is taken from (before tax), so "20% of ₹380 = ₹76" adds up.
+      if (item) {
+        itemId = item.id;
+        details = { type: discount.type, value: discount.value, pct: discountPct(discount.type, discount.value, of), reason, item: item.name_snapshot, amount: off, subtotal: of, total_before: before.total, total_after: then.total };
+      } else {
+        const now = billFor({ ...before, discount_type: 'pct', discount_value: 0 }, settings);
+        details = { type: discount.type, value: discount.value, pct: discountPct(discount.type, discount.value, of), reason, amount: off, subtotal: of, total_before: now.total, total_after: then.total };
+      }
     } else if (type === 'refund') {
       need(user, 'payments.collect');
       if (!reason) throw new AppError(400, 'no_reason', 'Give a reason for the refund');
@@ -289,11 +326,9 @@ ws.on('approval.decide', async (user, payload) => {
 
     if (approve && approval.type === 'discount') {
       const given = payload.override && !visit ? readDiscount(payload.override) : { type: approval.payload.type || 'pct', value: approval.payload.value ?? approval.payload.pct };
-      if (given.type === 'amount' && given.value > before.subtotal) throw new AppError(400, 'bad_discount', 'The discount cannot be more than the bill');
-      await client.query(
-        'UPDATE orders SET discount_type = $1, discount_value = $2, discount_reason = $3, discount_by = $4 WHERE id = $5',
-        [given.type, given.value, approval.payload.reason || decision, approval.requested_by, approval.order_id]
-      );
+      // Refuses a dish that has left the bill, and an amount larger than it is taken from.
+      const { item } = withDiscount(before, approval.order_item_id, given, await restaurantSettings(client, user.restaurantId));
+      await saveDiscount(client, approval.order_id, item, given, approval.payload.reason || decision, approval.requested_by);
       result.given = given;
     }
     if (approve && (approval.type === 'cancel' || approval.type === 'void')) {
@@ -302,7 +337,12 @@ ws.on('approval.decide', async (user, payload) => {
       if (item && part > 0 && part < item.qty && ['preparing', 'ready', 'delivered'].includes(item.status)) {
         // Part of the dish: the rest stays on the order as it was, and the part taken off becomes a
         // cancelled line of its own, so the order still shows what was cancelled.
-        await client.query('UPDATE order_items SET qty = qty - $2, updated_at = now() WHERE id = $1', [item.id, part]);
+        // A discount of so many rupees on the dish shrinks with what is left of it.
+        await client.query(
+          `UPDATE order_items SET discount_value = CASE WHEN discount_type = 'amount' THEN round(discount_value * (qty - $2) / qty, 2) ELSE discount_value END,
+                                  qty = qty - $2, updated_at = now() WHERE id = $1`,
+          [item.id, part]
+        );
         await client.query(
           `INSERT INTO order_items (order_id, menu_item_id, name_snapshot, veg, size, qty, unit_price, customisations, note, allergy_note,
                                     status, tax_rate, tax_mode, addons, terminal_id, terminal_ids, kot_id, started_at, ready_at, delivered_at,

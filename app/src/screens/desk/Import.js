@@ -1,5 +1,5 @@
-// Importing the menu on a desktop: the four steps at the left, the step itself at the right. The file
-// can be dropped on the page; every row it holds is shown in a table with what will happen to it.
+// Adding to the menu from a file on a desktop: one screen. The file is chosen or dropped, every row
+// is shown with what will happen to it, and one button says what will be added.
 // What each step does is in lib/useMenuImport, which the phone's page uses too.
 import { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
@@ -7,35 +7,28 @@ import { useRouter } from 'expo-router';
 import { useTheme } from '../../theme';
 import { useLeave } from '../../lib/desk';
 import { plural } from '../../lib/format';
-import { INCLUDES, RESULT, ROW_STATUS, foundWords, importTotals, rowPrice, useMenuImport } from '../../lib/useMenuImport';
+import { RESULT, ROW_STATUS, importTotals, rowPrice, useMenuImport } from '../../lib/useMenuImport';
+import { Press } from '../../theme/motion';
+import { AddWays } from '../../components/AddWays';
 import { Screen } from '../../components/Screen';
 import { AppHeader } from '../../components/AppHeader';
 import { Txt } from '../../components/Txt';
 import { Glyph } from '../../components/Glyph';
-import { DeskButton, DeskTable, DropButton, Groove, PeachTile, Pill, TabText, Two } from '../../components/Desk';
-import { Lead, PickCard, StepWords } from '../../components/DeskForm';
+import { DeskButton, DeskLink, DeskTable, DropButton, Groove, PeachTile, Pill, TabText, Two } from '../../components/Desk';
+import { Lead, PickCard } from '../../components/DeskForm';
 import { Numbers } from '../../components/DeskCharts';
 
-const STEPS = ['choose', 'map', 'preview', 'done'];
-
+// One screen for both "Add category > From Excel" and the menu's "Import from file".
 export function DeskImport({ kind }) {
   const t = useTheme();
   const router = useRouter();
   const job = useMenuImport(kind);
   const leave = useLeave('/more/menu');
   const { step, preview, result, busy } = job;
-  const at = STEPS.indexOf(step);
   const totals = result ? importTotals(result) : null;
-  const notes = {
-    choose: job.file?.name ?? 'Excel or CSV',
-    map: preview?.needs_mapping ? plural(preview.columns.length, 'column') : at > 1 ? 'All recognised' : 'Only if needed',
-    preview: preview?.counts ? `${plural(preview.records.length, 'record')} found` : 'Nothing is saved yet',
-    done: totals ? `${plural(totals.dishes.created, 'dish', 'dishes')} added` : 'What was saved',
-  };
-  const names = { choose: 'Choose the file', map: 'Match the columns', preview: 'Check the rows', done: 'Result' };
   const foot = {
     map: { back: true, why: job.missing.length ? `Still needed: ${job.missing.map((f) => f.label).join(', ')}` : null, main: <DeskButton variant="primary" after="chevron-right" title="Continue" disabled={job.missing.length > 0} busy={busy === 'check'} onPress={job.matched} /> },
-    preview: { back: true, main: <DeskButton variant="primary" glyph="check" title={`Import ${job.willImport}`} label={`Import ${plural(job.willImport, 'record')}`} disabled={job.willImport === 0} busy={busy === 'import'} onPress={job.commit} /> },
+    preview: { back: true, main: <DeskButton variant="primary" glyph="check" title={addWords(job)} disabled={job.willImport === 0} busy={busy === 'import'} onPress={job.commit} /> },
     done: {
       main: (
         <>
@@ -50,41 +43,40 @@ export function DeskImport({ kind }) {
   return (
     <Screen
       fixed
-      header={
-        <AppHeader
-          title="Import menu"
-          onBack={leave}
-          quietBack
-          lead={<Lead glyph="upload" onBack={leave} />}
-          right={step === 'done' ? null : <DeskButton glyph="close" title="Cancel" onPress={leave} />}
-        />
-      }
+      tight
+      header={<AppHeader title="Add from Excel" onBack={leave} quietBack lead={<Lead glyph="upload" onBack={leave} />} right={step === 'done' ? null : <DeskButton glyph="close" title="Cancel" onPress={leave} />} />}
     >
-      <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: 20 }}>
-        <View role="list" aria-label="Steps" style={[{ width: 270, alignSelf: 'flex-start', gap: 2, padding: 8, borderRadius: 16, backgroundColor: t.c.card, borderWidth: 1, borderColor: t.c.cardLine }, t.outline]}>
-          {STEPS.map((key, i) => (
-            <View key={key} role="listitem" aria-current={i === at ? 'step' : undefined} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10, borderRadius: 11, backgroundColor: i === at ? t.c.primaryWash : 'transparent', opacity: i > at ? 0.7 : 1 }}>
-              <StepWords n={i + 1} title={names[key]} note={notes[key]} on={i === at} done={i < at} />
-            </View>
-          ))}
-        </View>
-        <View style={[{ flex: 1, minWidth: 0, borderRadius: t.radius.card, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline]}>
-          <ScrollView key={step} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 26, paddingVertical: 24, gap: 20 }}>
-            {step === 'map' ? <Match job={job} /> : step === 'preview' ? <Rows job={job} /> : step === 'done' && result ? <Done result={result} totals={totals} /> : <Choose job={job} />}
-          </ScrollView>
-          {foot ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 26, paddingVertical: 16, borderTopWidth: 1, borderTopColor: t.c.line }}>
-              <Txt size={13} weight={600} color={foot.why ? 'errorText' : 'textSecondary'} tabular accessibilityLiveRegion="polite" style={{ flex: 1 }}>
-                {foot.why ?? `Step ${at + 1} of ${STEPS.length}`}
-              </Txt>
-              {foot.back ? <DeskButton glyph="chevron-left" title="Another file" disabled={!!busy} onPress={() => job.setStep('choose')} /> : null}
-              {foot.main}
-            </View>
-          ) : null}
-        </View>
+      <View style={[{ flex: 1, minHeight: 0, borderRadius: t.radius.card, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline]}>
+        <ScrollView key={step} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 14, gap: 12 }}>
+          {step === 'map' ? <Match job={job} /> : step === 'preview' ? <Rows job={job} /> : step === 'done' && result ? <Done result={result} totals={totals} /> : (
+            <>
+              <AddWays value="excel" onChange={() => router.replace('/more/menu/category')} />
+              <Choose job={job} />
+            </>
+          )}
+        </ScrollView>
+        {foot ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, paddingVertical: 10, borderTopWidth: 1, borderTopColor: t.c.line }}>
+            <Txt size={13} weight={600} color={foot.why ? 'errorText' : 'textSecondary'} accessibilityLiveRegion="polite" style={{ flex: 1 }}>
+              {foot.why ?? (step === 'preview' ? 'Nothing is saved until you press the orange button.' : '')}
+            </Txt>
+            {foot.back ? <DeskButton glyph="chevron-left" title="Another file" disabled={!!busy} onPress={() => job.setStep('choose')} /> : null}
+            {foot.main}
+          </View>
+        ) : null}
       </View>
     </Screen>
   );
+}
+
+// The main button says what will happen: Add 4 dishes.
+function addWords({ preview, mode, willImport }) {
+  if (!preview?.records || !willImport) return 'Nothing to add';
+  const added = preview.records.filter((r) => r.status === 'new');
+  const dishes = added.filter((r) => r.kind !== 'category').length;
+  const words = dishes ? `Add ${plural(dishes, 'dish', 'dishes')}` : added.length ? `Add ${plural(added.length, 'category', 'categories')}` : null;
+  const changed = mode === 'update' ? preview.counts.update : 0;
+  return [words, changed ? `${words ? 'change' : 'Change'} ${changed}` : null].filter(Boolean).join(', ');
 }
 
 const Heading = ({ title, sub }) => (
@@ -148,44 +140,36 @@ function useDrop(onFile) {
   return [ref, over];
 }
 
+const SAMPLE = [
+  ['Category Name', 'Item Name', 'Veg / Non-Veg', 'Base Price'],
+  ['Starters', 'Masala Papad', 'Veg', '60'],
+  ['Drinks', 'Sweet Lassi', 'Veg', '90'],
+];
+
 function Choose({ job }) {
   const t = useTheme();
   const [ref, over] = useDrop(job.drop);
-  const box = [{ flex: 1, minWidth: 0, gap: 14, padding: 18, borderRadius: 18, borderWidth: 1, borderColor: t.c.cardLine }, t.outline];
   return (
     <>
-      <Heading title="Choose the file" sub="Add many categories and dishes at once. Every row is checked and shown to you before anything is saved." />
-      <View ref={ref} collapsable={false} style={{ alignItems: 'center', gap: 14, paddingVertical: 36, paddingHorizontal: 24, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: over ? t.c.primary : t.c.chair, backgroundColor: over ? t.c.primaryWash : t.c.background }}>
-        <PeachTile glyph="upload" size={56} radius={16} mark={26} />
-        <View style={{ alignItems: 'center', gap: 4 }}>
-          <Txt size={16} weight={600}>{over ? 'Let go to read the file' : Platform.OS === 'web' ? 'Drop your file here' : 'Choose your file'}</Txt>
-          <Txt size={13} weight={500} color="textSecondary">Excel (.xlsx) or CSV, up to 5 MB and 2,000 rows</Txt>
-        </View>
-        <DeskButton variant="primary" title={job.busy === 'check' ? 'Reading the file…' : 'Choose file'} busy={job.busy === 'check'} onPress={job.choose} />
+      <View ref={ref} collapsable={false}>
+        <Press onPress={job.choose} disabled={job.busy === 'check'} accessibilityRole="button" accessibilityLabel="Choose an Excel or CSV file" style={({ hovered }) => ({ alignItems: 'center', gap: 10, paddingVertical: 40, paddingHorizontal: 24, borderRadius: 18, borderWidth: 1.5, borderStyle: 'dashed', borderColor: over || hovered ? t.c.primary : t.c.chair, backgroundColor: over ? t.c.primaryWash : t.c.background })}>
+          <PeachTile glyph="upload" size={52} radius={15} mark={24} />
+          <Txt size={16} weight={600}>{job.busy === 'check' ? 'Reading the file…' : over ? 'Let go to read the file' : 'Drop your file here, or click to choose'}</Txt>
+          <Txt size={13} weight={500} color="textSecondary">Excel (.xlsx) or CSV · you check every row before anything is saved</Txt>
+        </Press>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 20 }}>
-        <View style={box}>
-          <View style={{ gap: 2 }}>
-            <Txt size={15} weight={600} accessibilityRole="header">Start from the template</Txt>
-            <Txt size={13} weight={500} color="textSecondary">It has the right headings, a few sample rows and a Read Me sheet.</Txt>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <DeskButton glyph="download" title="Excel (.xlsx)" busy={job.busy === 'template-xlsx'} onPress={() => job.template('xlsx')} />
-            <DeskButton glyph="download" title="CSV" busy={job.busy === 'template-csv'} onPress={() => job.template('csv')} />
-          </View>
+        <View style={{ width: 240, gap: 8, alignItems: 'flex-start' }}>
+          <Txt size={14} weight={600}>Not sure how it should look?</Txt>
+          <DeskLink title="Download sample file" onPress={() => job.template('xlsx')} />
+          <DeskLink title="Same as CSV" tone="textSecondary" onPress={() => job.template('csv')} />
         </View>
-        <View style={[box, { flex: 1.5 }]}>
-          <Txt size={15} weight={600} accessibilityRole="header">What the file can hold</Txt>
-          <View style={{ gap: 9 }}>
-            {INCLUDES.map((line) => (
-              <View key={line} style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ height: 19, justifyContent: 'center' }}>
-                  <Glyph name="check" size={14} color="successText" />
-                </View>
-                <Txt size={13} weight={500} color="textMid" style={{ flex: 1 }}>{line}</Txt>
-              </View>
-            ))}
-          </View>
+        <View accessible accessibilityLabel="Example of the columns" style={[{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: t.c.cardLine, overflow: 'hidden' }, t.outline]}>
+          {SAMPLE.map((cells, n) => (
+            <View key={n} style={{ flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: n ? 1 : 0, borderTopColor: t.c.line, backgroundColor: n ? t.c.card : t.c.fill }}>
+              {cells.map((c, i) => <Txt key={i} size={12} weight={n ? 500 : 600} color={n ? 'text' : 'textSecondary'} style={{ flex: 1 }}>{c}</Txt>)}
+            </View>
+          ))}
         </View>
       </View>
     </>
@@ -235,13 +219,21 @@ function Rows({ job }) {
   const errorRows = c.error_rows ?? c.error;
   const rows = preview.records.filter((r) => filter === 'all' || r.status === filter);
   const kitchens = preview.new_kitchens ?? [];
+  const fresh = (kind) => preview.records.filter((r) => r.status === 'new' && (r.kind === 'category') === (kind === 'category')).length;
   return (
     <>
-      <Heading title="Check the rows" sub={`${foundWords(preview)} found in ${preview.filename}${preview.sheet && preview.sheet !== 'CSV' ? `, sheet ${preview.sheet}` : ''}${c.rows ? ` · ${plural(c.rows, 'row')} read` : ''}`} />
-      {errorRows > 0 ? <Note tone="error" title={`${plural(errorRows, 'row')} cannot be imported and will be left out`} text={`Fix ${errorRows === 1 ? 'it' : 'them'} in the file and import again, or go on with the rest.`} /> : null}
+      <View accessibilityLiveRegion="polite" style={{ gap: 2 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <Pill label={plural(fresh('item'), 'new dish', 'new dishes')} tone="success" />
+          {fresh('category') ? <Pill label={plural(fresh('category'), 'new category', 'new categories')} tone="success" /> : null}
+          {c.update ? <Pill label={`${c.update} already on the menu`} tone="warning" /> : null}
+          {errorRows ? <Pill label={plural(errorRows, 'row to fix', 'rows to fix')} tone="error" /> : null}
+          <Txt size={13} weight={500} color="textSecondary" numberOfLines={1}>{preview.filename}</Txt>
+        </View>
+      </View>
+      {errorRows > 0 ? <Note tone="error" title={`${plural(errorRows, 'row')} will be left out. Fix ${errorRows === 1 ? 'it' : 'them'} in the file, or add the rest now.`} /> : null}
       {(preview.orphans || []).map((line) => <Note key={line} tone="error" title={line} />)}
-      {kitchens.length ? <Note glyph="kitchen" title={`New ${kitchens.length === 1 ? 'kitchen' : 'kitchens'}: ${kitchens.join(', ')}`} text={`Added with the import. Give ${kitchens.length === 1 ? 'it its' : 'them their'} chefs under Kitchens.`} /> : null}
-      {preview.reused?.length ? <Txt size={13} weight={500} color="textSecondary">{preview.reused.length === 1 ? 'Goes into a category you have' : 'Go into categories you have'}: {preview.reused.join(', ')}</Txt> : null}
+      {kitchens.length ? <Note glyph="kitchen" title={`This also creates ${plural(kitchens.length, 'new kitchen')}: ${kitchens.join(', ')}`} /> : null}
 
       {c.update > 0 ? (
         <View accessibilityRole="radiogroup" accessibilityLabel="Rows already on the menu" style={{ gap: 10 }}>
@@ -257,7 +249,7 @@ function Rows({ job }) {
         label="Rows shown"
         value={filter}
         onChange={job.setFilter}
-        height={38}
+        height={34}
         options={[
           { value: 'all', label: `All ${preview.records.length}` },
           { value: 'new', label: `New ${c.new}` },

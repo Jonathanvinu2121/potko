@@ -3,7 +3,7 @@ import { money } from './format';
 // The same, as one short sentence for a toast: "20% discount", "Cancel 1 × Paneer Tikka".
 export function approvalShort(a) {
   const p = a.payload || {};
-  if (a.type === 'discount') return p.type === 'amount' ? `${money(p.value)} discount` : `${p.value ?? p.pct}% discount`;
+  if (a.type === 'discount') return `${p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} discount${p.item ? ` on ${p.item}` : ''}`;
   if (a.type === 'refund') return `Refund of ${money(p.amount)}`;
   return `${a.type === 'void' ? 'Void' : 'Cancel'} of ${a.item_name ?? 'a dish'}`;
 }
@@ -15,9 +15,7 @@ export function approvalAsk(a, where) {
   const dish = `${qty > 1 ? `${qty} × ` : ''}${a.item_name ?? 'a dish'}`;
   const what =
     a.type === 'discount'
-      ? p.type === 'amount'
-        ? `${money(p.value)} off`
-        : `${p.value ?? p.pct}% off`
+      ? `${p.type === 'amount' ? money(p.value) : `${p.value ?? p.pct}%`} off${p.item ? ` ${p.item}` : ''}`
       : a.type === 'refund'
         ? `a refund of ${money(p.amount)}`
         : `${a.type === 'void' ? 'voiding' : 'cancelling'} ${dish}`;

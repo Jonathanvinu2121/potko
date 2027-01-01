@@ -6,6 +6,14 @@ Every page in the new design (Saffron × Graphite), and pages of their own for a
 kitchen TV. Every function of 2.0.3 is still there. The restaurant keeps running 2.0.3 until this is released;
 the public demo shows it.
 
+### Payments, approvals, kitchens and the menu on a desktop (2 January 2027)
+- **A discount on one dish**, in percent or rupees, beside the discount on the whole bill. Both together count against a
+  person's limit; above it, the manager is asked. **Clear discounts** takes all of them off.
+- **Payments** and **Approvals** rearranged, and **Kitchens** a little more compact, so they fit a laptop.
+- **Add category** starts with a choice, **Type it in** or **From Excel**. The file is checked first: you see what will be added
+  and what needs fixing, and nothing is saved before you press the button.
+- In a browser POTKO offers to **use the whole screen** after signing in.
+
 ### A new restaurant
 - A **starting page**: set up a new restaurant, type the six-digit code of the one you work in, or, on the demo, look around
   the sample restaurant first.

@@ -1,6 +1,6 @@
 // A bill in words, wherever a waiter's tablet shows one (its card in the list of bills, its preview, the
 // bill being paid): what it is waiting for, and the lines above its total.
-import { isOpen, goodPayments, itemCount, methodLabel, orderStage } from './orders';
+import { isOpen, goodPayments, itemCount, methodLabel, orderStage, billOff } from './orders';
 import { elapsedShort, money, money2, plural } from './format';
 import { minutesSince } from './useNow';
 
@@ -31,7 +31,9 @@ export function sumsOf(bill, { order = bill, asked } = {}) {
   const cut = bill.discount_amount > 0;
   const kind = asked ?? { type: order.discount_type, value: order.discount_value };
   const lines = [{ key: 'items', label: `Items total (${plural(itemCount(order), 'item')})`, value: money2(bill.subtotal) }];
-  if (cut) lines.push({ key: 'discount', label: `Discount${kind.type === 'amount' || !kind.value ? '' : ` ${share(kind.value)}`}`, value: `−${money2(bill.discount_amount)}`, tone: 'link' });
+  const whole = cut ? billOff(bill, order) : 0;
+  if (cut && bill.discount_amount > whole) lines.push({ key: 'dishes', label: 'Item discounts', value: `−${money2(bill.discount_amount - whole)}`, tone: 'link' });
+  if (whole > 0) lines.push({ key: 'discount', label: `Discount${kind.type === 'amount' || !kind.value ? '' : ` ${share(kind.value)}`}`, value: `−${money2(whole)}`, tone: 'link' });
   if (bill.service_charge > 0) lines.push({ key: 'service', label: 'Service charge', value: money2(bill.service_charge) });
   if (cut || bill.service_charge > 0 || Number(bill.taxable) !== Number(bill.subtotal)) lines.push({ key: 'taxable', label: 'Taxable value', value: money2(bill.taxable) });
   for (const l of bill.tax_lines || []) lines.push({ key: l.label, label: l.label, value: money2(l.amount) });

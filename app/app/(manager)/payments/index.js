@@ -223,7 +223,7 @@ function Payments({ first }) {
     const open = a.status === 'pending';
     const place = placeOf(a);
     const { what, change } = requestLine(a);
-    const ref = a.type === 'discount' || a.type === 'refund' ? `Bill #${a.order_number}` : `Order #${a.order_number}`;
+    const ref = a.type === 'discount' || a.type === 'refund' ? `Bill #${a.order_number}${a.payload?.item ? ` · ${a.payload.item}` : ''}` : `Order #${a.order_number}`;
     // The card opens the request in full; Decline and Approve sit under it, not inside it (a button
     // may not hold another button).
     return (

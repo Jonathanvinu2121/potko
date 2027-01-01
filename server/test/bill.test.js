@@ -78,3 +78,23 @@ test('a fixed discount is compared with a limit as a percentage of the bill', ()
   assert.equal(discountPct('pct', 7.5, 1000), 7.5);
   assert.equal(discountPct('amount', 50, 0), 0);
 });
+
+test('a discount on one dish comes off that dish, before the discount on the bill', () => {
+  // The design board's own sum: 10% off ₹220, ₹20 off ₹320, then 10% off the bill.
+  const lines = [[220, 'pct', 10], [320, 'amount', 20], [200, 'pct', 0], [80, 'pct', 0]].map(([unit_price, discount_type, discount_value]) => ({ qty: 1, unit_price, tax_rate: 5, tax_mode: 'exclusive', discount_type, discount_value }));
+  const bill = computeBill(lines, { discountValue: 10, taxSplit: false });
+  assert.equal(bill.subtotal, 820);
+  assert.equal(bill.item_discount, 42);
+  assert.equal(bill.discount_amount, 119.8); // 42 + 10% of 778
+  assert.equal(bill.taxable, 700.2);
+  assert.equal(bill.tax_total, 35.01);
+  assert.equal(bill.total, 735);
+});
+
+test('a dish discount never exceeds its dish, and the bill discount only takes what is left', () => {
+  const lines = [{ qty: 2, unit_price: 50, tax_rate: 0, discount_type: 'amount', discount_value: 500 }, { qty: 1, unit_price: 60, tax_rate: 0 }];
+  const bill = computeBill(lines, { discountType: 'amount', discountValue: 100 });
+  assert.equal(bill.item_discount, 100);
+  assert.equal(bill.discount_amount, 160);
+  assert.equal(bill.total, 0);
+});

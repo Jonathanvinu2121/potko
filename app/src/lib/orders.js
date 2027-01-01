@@ -80,7 +80,7 @@ export function orderTags(order) {
   } else {
     tags.push({ key: 'closed', label: 'Closed', tone: 'neutral', icon: 'cash-check' });
   }
-  if (order.discount_amount > 0) tags.push({ key: 'discount', label: order.discount_type === 'amount' ? 'Discount' : `${order.discount_value}% off`, tone: 'primary', icon: 'tag-outline' });
+  if (order.discount_amount > 0) tags.push({ key: 'discount', label: order.discount_type === 'amount' || !(order.discount_value > 0) ? 'Discount' : `${order.discount_value}% off`, tone: 'primary', icon: 'tag-outline' });
   return tags.length ? tags : [{ key: order.status, ...ORDER_STATUS[order.status] }];
 }
 
@@ -148,3 +148,13 @@ export const APPROVAL_TYPES = {
   void: { label: 'Void', title: 'Void Item Approval', icon: 'delete-outline', tone: 'warning' },
   refund: { label: 'Refund', title: 'Refund Approval', icon: 'cash-refund', tone: 'warning' },
 };
+
+// What a dish's own discount takes off its line, in rupees: the server's sum (server/src/bill.js).
+export function lineOff(i) {
+  const gross = i.qty * Math.round(i.unit_price * 100);
+  const value = Number(i.discount_value) || 0;
+  return Math.max(0, Math.min(gross, i.discount_type === 'amount' ? Math.round(value * 100) : Math.round((gross * value) / 100))) / 100;
+}
+// The dishes' own discounts together, and the rest of a bill's discount: the one on the whole bill.
+export const itemsOff = (order) => Math.round(liveItems(order).reduce((sum, i) => sum + lineOff(i), 0) * 100) / 100;
+export const billOff = (bill, order = bill) => Math.round((bill.discount_amount - (bill.item_discount ?? (order.items ? itemsOff(order) : 0))) * 100) / 100;

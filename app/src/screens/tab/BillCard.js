@@ -44,7 +44,7 @@ function Sum({ label, value, tone = 'textMid', strong, right }) {
 function QuickDiscount({ order, discount, tall }) {
   const t = useTheme();
   const { presets, note, off, onPick, onClear } = discount;
-  const now = order.discount_amount > 0 ? (order.discount_type === 'amount' ? 'amount' : Number(order.discount_value)) : null;
+  const now = order.discount_value > 0 ? (order.discount_type === 'amount' ? 'amount' : Number(order.discount_value)) : null;
   const picks = presets.slice(0, 3);
   const other = now !== null && !picks.includes(now);
   const pills = [

@@ -26,6 +26,7 @@ import { TextField } from '../../components/TextField';
 import { ListState } from '../../components/Feedback';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
+import { AddWays } from '../../components/AddWays';
 import { AddLine, CountCard, DeskForm, Labelled, PickCard, Side, SwitchCard, TickCard, useDraft } from '../../components/DeskForm';
 
 const price = (i) => (i.open_price ? 'Open price' : money(priceRange(i)[0]));
@@ -126,6 +127,7 @@ export function DeskCategoryForm({ id }) {
 
   const details = (
     <>
+      {id ? null : <AddWays value="type" onChange={() => router.replace('/more/menu/import?kind=categories')} />}
       <PhotoBox title="Category picture" text="JPG or PNG. Shown next to the category." imageId={form.image_id} onChange={(image_id) => set({ image_id })} />
       <Side>
         <TextField plain label="Category name" value={form.name} onChangeText={(name) => set({ name })} placeholder="e.g. Starters" autoCapitalize="words" maxLength={40} error={taken ? 'Another category has this name' : undefined} />

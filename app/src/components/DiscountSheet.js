@@ -5,6 +5,7 @@ import { useAuth } from '../store/auth';
 import { send } from '../lib/ws';
 import { toast } from '../store/toast';
 import { money } from '../lib/format';
+import { itemsOff } from '../lib/orders';
 import { ROLE_LABEL } from '../lib/roles';
 import { useTablet } from '../lib/tablet';
 import { BottomSheet } from './BottomSheet';
@@ -62,7 +63,7 @@ function Limit({ over }) {
 // drawings of the sheet, the phone's and the tablet's, work with this.
 //   start   a percentage it opens with (a quick pill on the tablet's bill)
 //   quiet   the page itself shows that a request went to the manager: no message on top
-function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
+function useDiscount({ visible, order, itemId, start, startType, quiet, onClose, onApplied }) {
   const settings = useAuth((s) => s.restaurant?.settings);
   const me = useAuth((s) => s.user);
   const ownLimit = me?.discount_limit ?? 0;
@@ -77,8 +78,9 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
   // Each time it opens: the discount already on the bill, no reason yet.
   useEffect(() => {
     if (!visible) return;
-    setType(start == null && order.discount_type === 'amount' && order.discount_value > 0 ? 'amount' : 'pct');
-    setValue(start != null ? String(start) : order.discount_value > 0 ? String(order.discount_value) : '');
+    const now = itemId == null ? order : order.items.find((i) => i.id === itemId) ?? {};
+    setType(startType ?? (start == null && now.discount_type === 'amount' && now.discount_value > 0 ? 'amount' : 'pct'));
+    setValue(start != null ? String(start) : now.discount_value > 0 && (!startType || (now.discount_type === 'amount') === (startType === 'amount')) ? String(now.discount_value) : '');
     setReason(null);
     setNote('');
     setBusy(null);
@@ -87,7 +89,10 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const v = num(value);
-  const subtotal = Number(order?.subtotal) || 0;
+  const item = itemId == null ? null : order?.items.find((i) => i.id === itemId) ?? null;
+  const itemsTotal = Number(order?.subtotal) || 0;
+  // What the discount is taken from: the dish, or the bill as the dishes' own discounts leave it.
+  const subtotal = item ? round2(item.qty * item.unit_price) : round2(itemsTotal - (order ? itemsOff(order) : 0));
   const amount = type === 'pct' ? round2((subtotal * v) / 100) : v;
   const pct = type === 'pct' ? v : subtotal > 0 ? round2((v / subtotal) * 100) : 0;
   const tooMuch = type === 'pct' ? v > 100 : v > subtotal;
@@ -97,7 +102,7 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
     if (!visible || !order || tooMuch) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      send('discount.preview', { orderId: order.id, type, value: v })
+      send('discount.preview', { orderId: order.id, itemId: itemId ?? undefined, type, value: v })
         .then((p) => live && p && (setPreview({ ...p, key }), setFailed(false)))
         .catch(() => live && setFailed(true));
     }, 150);
@@ -109,7 +114,8 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
 
   const exact = preview && preview.key === key ? preview : null;
   const limit = exact?.limit ?? ownLimit;
-  const over = pct > limit && !tooMuch; // more than the bill is a mistake, not something to ask a manager for
+  const share = exact?.pct ?? (itemsTotal > 0 ? round2((amount / itemsTotal) * 100) : 0); // of all the bill's discounts
+  const over = share > limit && !tooMuch; // more than the bill is a mistake, not something to ask a manager for
   const why = [reason, note.trim()].filter(Boolean).join(' — ');
   const fail = (err) => toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
   const presets = settings?.discount_presets ?? [5, 10, 15, 20, 25];
@@ -119,12 +125,12 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
     setBusy('apply');
     try {
       if (over) {
-        await send('approval.request', { type: 'discount', orderId: order.id, payload: { type, value: v, reason: why } });
+        await send('approval.request', { type: 'discount', orderId: order.id, itemId: itemId ?? undefined, payload: { type, value: v, reason: why } });
         if (!quiet) toast('Discount request sent to the manager', { icon: 'shield-account-outline', duration: 4000 });
         onClose();
       } else {
-        await send('discount.apply', { orderId: order.id, type, value: v, reason: why });
-        toast(`Discount of ${money(amount)} applied`, { tone: 'success' });
+        await send('discount.apply', { orderId: order.id, itemId: itemId ?? undefined, type, value: v, reason: why });
+        toast(`Discount of ${money(exact?.off ?? amount)} applied`, { tone: 'success' });
         onClose();
         if (!free) onApplied?.();
       }
@@ -138,7 +144,7 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
   const remove = async () => {
     setBusy('remove');
     try {
-      await send('discount.apply', { orderId: order.id, type: 'pct', value: 0 });
+      await send('discount.apply', { orderId: order.id, itemId: itemId ?? undefined, type: 'pct', value: 0 });
       toast('Discount removed', { tone: 'success' });
       onClose();
     } catch (err) {
@@ -157,7 +163,8 @@ function useDiscount({ visible, order, start, quiet, onClose, onApplied }) {
   };
   // What the bill comes to: null while the server works it out, and for a discount that cannot be given.
   const total = tooMuch ? null : exact ? exact.total : failed ? Math.max(0, subtotal - amount) : null;
-  return { me, type, pickType, value, setValue, reason, setReason, note, setNote, busy, exact, total, failed, v, subtotal, amount, pct, tooMuch, limit, over, free, presets, reasons, ready, apply, remove };
+  const given = (item ?? order)?.discount_value > 0;
+  return { item, given, me, type, pickType, value, setValue, reason, setReason, note, setNote, busy, exact, total, failed, v, subtotal, amount, pct, tooMuch, limit, over, free, presets, reasons, ready, apply, remove };
 }
 
 // The new total at the foot of the sheet.
@@ -180,10 +187,10 @@ function NewTotal({ discount: { total, tooMuch, exact, failed }, size }) {
 //   onApplied  after a discount within the limit is applied (the bill moves on to payment)
 //   next       the words on that button: Proceed to payment, or Apply discount
 //   start, quiet  see useDiscount
-export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proceed to payment', start, quiet }) {
+export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proceed to payment', itemId, start, startType, quiet }) {
   const t = useTheme();
   const tablet = !!useTablet();
-  const discount = useDiscount({ visible, order, start, quiet, onClose, onApplied });
+  const discount = useDiscount({ visible, order, itemId, start, startType, quiet, onClose, onApplied });
   if (!order) return null;
   if (tablet) return <DiscountDialog visible={visible} order={order} onClose={onClose} discount={discount} />;
   const { me, type, pickType, value, setValue, reason, setReason, note, setNote, busy, exact, v, subtotal, amount, pct, tooMuch, limit, over, free, presets, reasons, ready, apply, remove } = discount;
@@ -195,7 +202,7 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
       title={
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-            <Title accessibilityRole="header">Apply discount</Title>
+            <Title accessibilityRole="header">{discount.item ? `Discount on ${discount.item.name_snapshot}` : 'Apply discount'}</Title>
             {free ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, minHeight: 26, paddingHorizontal: 10, borderRadius: t.radius.pill, backgroundColor: t.c.successTint }}>
                 <Glyph name="check" size={12} color="successText" stroke={2.4} />
@@ -207,7 +214,7 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
               <Txt size={13} weight={500} color="textSecondary">
                 Max without approval:{' '}
                 <Txt size={13} weight={600} tabular>
-                  {`${pctText(limit)} · ${money(round2((subtotal * limit) / 100))}`}
+                  {discount.item ? `${pctText(limit)} of the bill` : `${pctText(limit)} · ${money(round2((order.subtotal * limit) / 100))}`}
                 </Txt>
               </Txt>
             )}
@@ -257,7 +264,7 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
           <MoneyField label="Discount amount" placeholder="Discount amount" value={value} onChangeText={setValue} error={tooMuch} />
           {tooMuch ? (
             <Txt size={12} weight={500} color="errorText">
-              The discount cannot be more than the items total ({money(subtotal)}).
+              The discount cannot be more than {money(subtotal)}.
             </Txt>
           ) : null}
         </View>
@@ -277,8 +284,8 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
       <NoteField icon="note" value={note} onChangeText={setNote} placeholder="Add a note (optional)" label="Note" maxLength={120} low />
 
       <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.background }, t.edge, t.outline]}>
-        <Sum label="Items total" value={money(subtotal)} />
-        {v > 0 && !tooMuch ? <Sum label={`Discount ${pctText(pct)}`} value={`−${money(exact?.discount_amount ?? amount)}`} tone="link" strong /> : null}
+        <Sum label={discount.item ? discount.item.name_snapshot : 'Items total'} value={money(subtotal)} />
+        {v > 0 && !tooMuch ? <Sum label={`Discount ${pctText(pct)}`} value={`−${money(exact?.off ?? amount)}`} tone="link" strong /> : null}
         {exact?.service_charge > 0 ? <Sum label="Service charge" value={`+${money(exact.service_charge)}`} /> : null}
         {exact?.tax_total > 0 ? <Sum label={taxLabel(exact.tax_lines)} value={`+${money(exact.tax_total)}`} /> : null}
         <Dash style={{ marginVertical: 4 }} />
@@ -294,7 +301,7 @@ export function DiscountSheet({ visible, order, onClose, onApplied, next = 'Proc
         </View>
       </View>
 
-      {order.discount_amount > 0 ? <Button title="Remove discount" variant="link" danger disabled={!!busy} loading={busy === 'remove'} onPress={remove} style={{ alignSelf: 'center' }} /> : null}
+      {discount.given ? <Button title="Remove discount" variant="link" danger disabled={!!busy} loading={busy === 'remove'} onPress={remove} style={{ alignSelf: 'center' }} /> : null}
     </BottomSheet>
   );
 }
@@ -359,7 +366,7 @@ function DiscountDialog({ visible, order, onClose, discount }) {
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 6, alignItems: 'flex-start' }}>
             <Txt size={18} weight={600} accessibilityRole="header">
-              Apply discount
+              {discount.item ? `Discount on ${discount.item.name_snapshot}` : 'Apply discount'}
             </Txt>
             <View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24, paddingHorizontal: 9, borderRadius: t.radius.pill, backgroundColor: t.c[state.bg] }, t.outline]}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.c[state.dot] }} />
@@ -412,7 +419,7 @@ function DiscountDialog({ visible, order, onClose, discount }) {
         <Slider label={share ? 'Discount in percent' : 'Discount in rupees'} value={v} onChange={(n) => setValue(String(n))} {...range} marks={[range.min, Math.floor((range.min + range.max) / 2 / range.step) * range.step, range.max]} say={say} />
         {tooMuch ? (
           <Txt size={12} weight={500} color="errorText" accessibilityRole="alert">
-            The discount cannot be more than the items total ({money(subtotal)}).
+            The discount cannot be more than {money(subtotal)}.
           </Txt>
         ) : null}
       </View>
@@ -437,8 +444,8 @@ function DiscountDialog({ visible, order, onClose, discount }) {
       <NoteField icon="note" value={note} onChangeText={setNote} placeholder="Add a note (optional)" label="Note" maxLength={120} low />
 
       <View style={[{ gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: t.c.inset }, t.edge, t.outline]}>
-        <Sum label="Items total" value={money(subtotal)} />
-        {chosen ? <Sum label={`Discount ${pctText(pct)}`} value={`−${money(exact?.discount_amount ?? amount)}`} tone="link" strong /> : null}
+        <Sum label={discount.item ? discount.item.name_snapshot : 'Items total'} value={money(subtotal)} />
+        {chosen ? <Sum label={`Discount ${pctText(pct)}`} value={`−${money(exact?.off ?? amount)}`} tone="link" strong /> : null}
         {exact?.service_charge > 0 ? <Sum label="Service charge" value={`+${money(exact.service_charge)}`} /> : null}
         {exact?.tax_total > 0 ? <Sum label={taxLabel(exact.tax_lines)} value={`+${money(exact.tax_total)}`} /> : null}
         <Dash style={{ marginVertical: 4 }} />
@@ -450,7 +457,7 @@ function DiscountDialog({ visible, order, onClose, discount }) {
         </View>
       </View>
 
-      {order.discount_amount > 0 ? <Button title="Remove discount" variant="link" danger disabled={!!busy} loading={busy === 'remove'} onPress={remove} style={{ alignSelf: 'center' }} /> : null}
+      {discount.given ? <Button title="Remove discount" variant="link" danger disabled={!!busy} loading={busy === 'remove'} onPress={remove} style={{ alignSelf: 'center' }} /> : null}
     </BottomSheet>
   );
 }

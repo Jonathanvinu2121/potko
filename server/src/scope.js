@@ -87,7 +87,7 @@ function orderFor(user, order) {
   }
   if (!can(user, 'prices.view')) items = items.map(withoutLinePrices);
   const named = namesInOrder(user, order);
-  if (!can(user, 'bills.view')) return { ...withoutBill(named), items };
+  if (!can(user, 'bills.view')) return { ...withoutBill(named), items: items.map(({ discount_type, discount_value, discount_reason, ...line }) => line) };
   return { ...named, items };
 }
 

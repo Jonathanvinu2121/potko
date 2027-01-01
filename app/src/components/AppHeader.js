@@ -563,15 +563,15 @@ export function GuestHeader({ trail, onBack }) {
 
 // The title at the top of a page, with what it is about under it and a note or a button beside it.
 //   lead   before the title on a desktop: a drawing in a square; tag: a small state after it
-export function PageTitle({ title, subtitle, right, lead, tag }) {
+export function PageTitle({ title, subtitle, right, lead, tag, tight }) {
   const desk = useDesk();
   if (!title && !right) return null;
   return (
-    <View style={{ flexDirection: 'row', alignItems: subtitle ? 'flex-end' : 'center', gap: 12, minHeight: 30, paddingBottom: desk ? 16 : 12 }}>
+    <View style={{ flexDirection: 'row', alignItems: subtitle ? 'flex-end' : 'center', gap: 12, minHeight: 30, paddingBottom: desk ? (tight ? 8 : 16) : 12 }}>
       {desk ? lead : null}
       <View style={{ flex: 1, minWidth: 0, gap: desk ? 4 : 2, ...(desk && tag ? { flexDirection: 'row', alignItems: 'center', gap: 10 } : null) }}>
         {title ? (
-          <Big color="text" numberOfLines={3} size={desk ? 26 : 24}>
+          <Big color="text" numberOfLines={3} size={desk ? (tight ? 22 : 26) : 24}>
             {title}
           </Big>
         ) : null}

@@ -6,7 +6,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { money, money2, orderLabel } from './format';
-import { amountDue, liveItems, methodLabel, goodPayments, TYPE_LABEL } from './orders';
+import { amountDue, liveItems, methodLabel, goodPayments, TYPE_LABEL, billOff } from './orders';
 import { api, apiFile } from './api';
 import { serverUrl } from './server';
 
@@ -23,7 +23,9 @@ function parts(order, restaurant) {
     amount: money(Math.round(i.qty * i.unit_price * 100) / 100),
   }));
   const totals = [['Items total', money(order.subtotal)]];
-  if (order.discount_amount > 0) totals.push([order.discount_type !== 'amount' && order.discount_value ? `Discount (${order.discount_value}%)` : 'Discount', `- ${money(order.discount_amount)}`]);
+  const whole = order.discount_amount > 0 ? billOff(order) : 0;
+  if (order.discount_amount > whole) totals.push(['Item discounts', `- ${money(order.discount_amount - whole)}`]);
+  if (whole > 0) totals.push([order.discount_type !== 'amount' && order.discount_value ? `Discount (${order.discount_value}%)` : 'Discount', `- ${money(whole)}`]);
   if (order.service_charge > 0) totals.push(['Service charge', money2(order.service_charge)]);
   if (order.discount_amount > 0 || order.service_charge > 0 || order.taxable !== order.subtotal) totals.push(['Taxable value', money2(order.taxable)]);
   for (const line of order.tax_lines || []) totals.push([line.label, money2(line.amount)]);

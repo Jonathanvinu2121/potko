@@ -6,7 +6,7 @@
 const db = require('../db');
 const { AppError } = require('../errors');
 const { getOrder, refreshOrder, audit, releaseTable, DEAD, SETTLED, FINISHED_SQL } = require('../orders');
-const { share, paise, rupees } = require('../bill');
+const { share, paise, rupees, lineOff } = require('../bill');
 const { getTable, tableAllowed } = require('../tables');
 const { can } = require('../permissions');
 const ws = require('./events');
@@ -255,14 +255,21 @@ async function splitFirst(client, user, parent, wanted, seats) {
         await client.query(
           `INSERT INTO order_items (order_id, menu_item_id, name_snapshot, veg, size, qty, unit_price, customisations, note, allergy_note,
                                     status, unavailable_reason, created_at, updated_at, tax_rate, tax_mode, addons, terminal_id, kot_id, terminal_ids,
-                                    started_at, ready_at, delivered_at, ready_by, delivered_by)
+                                    started_at, ready_at, delivered_at, ready_by, delivered_by,
+                                    discount_type, discount_value, discount_reason, discount_by)
            SELECT $1, menu_item_id, name_snapshot, veg, size, $2, unit_price, customisations, note, allergy_note,
                   status, unavailable_reason, created_at, updated_at, tax_rate, tax_mode, addons, terminal_id, kot_id, terminal_ids,
-                  started_at, ready_at, delivered_at, ready_by, delivered_by
+                  started_at, ready_at, delivered_at, ready_by, delivered_by,
+                  discount_type, CASE WHEN discount_type = 'amount' THEN round(discount_value * $2::int / qty, 2) ELSE discount_value END,
+                  discount_reason, discount_by
              FROM order_items WHERE id = $3`,
           [made.rows[0].id, qty, item.id]
         );
-        await client.query('UPDATE order_items SET qty = qty - $1 WHERE id = $2', [qty, item.id]);
+        await client.query(
+          `UPDATE order_items SET discount_value = CASE WHEN discount_type = 'amount' THEN discount_value - round(discount_value * $1::int / qty, 2) ELSE discount_value END,
+                                  qty = qty - $1 WHERE id = $2`,
+          [qty, item.id]
+        );
       }
     }
   }
@@ -272,7 +279,7 @@ async function splitFirst(client, user, parent, wanted, seats) {
     // A fixed-amount discount is shared between the bills in proportion to what each one ordered.
     for (const id of orderIds) fresh.push(await refreshOrder(client, user.restaurantId, id));
     if (original.discount_type === 'amount' && original.discount_value > 0) {
-      const cuts = share(paise(original.discount_value), fresh.map((o) => paise(o.subtotal)));
+      const cuts = share(paise(original.discount_value), fresh.map((o) => paise(o.subtotal) - o.items.filter((i) => !DEAD.includes(i.status)).reduce((n, i) => n + lineOff(i), 0)));
       for (let n = 0; n < orderIds.length; n += 1) {
         await client.query(`UPDATE orders SET discount_type = 'amount', discount_value = $1 WHERE id = $2`, [rupees(cuts[n]), orderIds[n]]);
       }
@@ -400,7 +407,7 @@ async function combine(client, orders) {
   const samePct = orders.every((o) => o.discount_type === 'pct' && o.discount_value === survivor.discount_value);
   const discount = samePct
     ? { type: 'pct', value: survivor.discount_value }
-    : { type: 'amount', value: Math.round(orders.reduce((sum, o) => sum + o.discount_amount, 0) * 100) / 100 };
+    : { type: 'amount', value: rupees(orders.reduce((sum, o) => sum + paise(o.discount_amount) - o.items.filter((i) => !DEAD.includes(i.status)).reduce((n, i) => n + lineOff(i), 0), 0)) };
   const billAsked = orders.every((o) => o.bill_requested_at);
 
   await client.query('UPDATE order_items SET order_id = $1 WHERE order_id = ANY($2::int[])', [survivor.id, others.map((o) => o.id)]);
@@ -412,8 +419,10 @@ async function combine(client, orders) {
               min(i.id) OVER w AS keep_id, sum(i.qty) OVER w AS total_qty
          FROM order_items i
         WHERE i.order_id = $1 AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.order_item_id = i.id)
+          -- A line with rupees off it stays on its own, so that none of them are lost.
+          AND NOT (i.discount_type = 'amount' AND i.discount_value > 0)
        WINDOW w AS (PARTITION BY i.menu_item_id, i.size, i.unit_price, i.customisations, i.note, i.allergy_note, i.addons::text,
-                                 i.status, i.kot_id, i.tax_rate, i.tax_mode, i.created_at)
+                                 i.status, i.kot_id, i.tax_rate, i.tax_mode, i.created_at, i.discount_value)
      ), folded AS (
        UPDATE order_items i SET qty = t.total_qty FROM twins t WHERE i.id = t.id AND t.id = t.keep_id AND t.total_qty <> t.qty
      )

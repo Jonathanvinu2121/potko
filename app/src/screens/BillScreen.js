@@ -362,6 +362,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
   // ---------- The way to pay ----------
   if (step === 'pay') {
     const each = shares(due, n);
+    const space = pane ? 6 : 16; // beside the queue on a desktop everything stands closer
     return (
       <Screen
         narrow
@@ -381,7 +382,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
       >
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Txt size={24} weight={600} accessibilityRole="header">
+            <Txt size={pane ? 20 : 24} weight={600} accessibilityRole="header">
               {name}
             </Txt>
             <Txt size={13} weight={500} color="textSecondary">
@@ -391,18 +392,18 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
           <SideButton title="View bill" glyph="receipt" onPress={() => setStep('review')} />
         </View>
 
-        <View style={{ alignItems: 'center', marginTop: 18 }}>
+        <View style={{ alignItems: 'center', marginTop: space }}>
           <Txt size={13} weight={500} color="textSecondary">
             {order.paid_total > 0 ? 'Still to pay' : 'Bill amount'}
           </Txt>
-          <Txt size={40} weight={600} tabular numberOfLines={1} adjustsFontSizeToFit>
+          <Txt size={pane ? 26 : 40} weight={600} tabular numberOfLines={1} adjustsFontSizeToFit>
             {money(due)}
           </Txt>
         </View>
 
         {takings.length > 0 ? (
           <>
-            <Head title="Payments" note={`${takings.length} paid · ${money(due)} left`} style={{ marginTop: 16 }} />
+            <Head title="Payments" note={`${takings.length} paid · ${money(due)} left`} style={{ marginTop: space }} />
             <Panel style={{ marginTop: 10, paddingVertical: 4, paddingHorizontal: 16 }}>
               {takings.map((p, i) => (
                 <PartRow key={p.id} first={i === 0} label={`Payment ${i + 1}`} sub={`Paid · ${methodLabel(p.method)}`} amount={p.amount} state="paid" />
@@ -412,19 +413,19 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
         ) : null}
         {blocked ? <Notice tone="warning" icon="lock-outline" text={blocked} style={{ marginTop: 12 }} /> : null}
 
-        <Head title="Payment method" style={{ marginTop: 16 }} />
-        <View style={{ marginTop: 10 }}>
+        <Head title="Payment method" style={{ marginTop: space }} />
+        <View style={{ marginTop: pane ? 4 : 10 }}>
           <Three label="Payment method">
             {tiles.map((m) => (
-              <Pick key={m} glyph={GLYPH[m] ?? 'dots'} label={wayName(m)} selected={chosen === m} onPress={() => setMethod(m)} />
+              <Pick key={m} glyph={pane ? undefined : GLYPH[m] ?? 'dots'} label={wayName(m)} selected={chosen === m} onPress={() => setMethod(m)} />
             ))}
           </Three>
         </View>
 
         {chosen === 'cash' ? (
           <>
-            <Head title="Cash received" style={{ marginTop: 14 }} />
-            <Panel style={{ marginTop: 10, padding: 12, gap: 12 }}>
+            <Head title="Cash received" style={{ marginTop: space }} />
+            <Panel style={{ marginTop: pane ? 6 : 10, padding: pane ? 8 : 12, gap: pane ? 8 : 12 }}>
               <View accessibilityRole="radiogroup" accessibilityLabel="Cash received" style={{ flexDirection: 'row', gap: 8 }}>
                 {quickCash(due).map((v) => (
                   <CashPill key={v} amount={v} selected={pill === v} onPress={() => { setPill(pill === v ? null : v); setTyped(''); }} />
@@ -444,7 +445,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
             </Panel>
           </>
         ) : chosen === 'split' ? (
-          <Panel style={{ marginTop: 14, padding: 16, gap: 12 }}>
+          <Panel style={{ marginTop: space, padding: 16, gap: 12 }}>
             <Head title="Split into" note={`${order.paid_total > 0 ? 'Left' : 'Total'} ${money(due)}`} />
             <View accessibilityRole="radiogroup" accessibilityLabel="Split into" style={{ flexDirection: 'row', gap: 8 }}>
               {[2, 3, 4, 0].map((k) => (
@@ -463,7 +464,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
           </Panel>
         ) : chosen === 'later' ? (
           <>
-            <Head title="Pay later" style={{ marginTop: 14 }} />
+            <Head title="Pay later" style={{ marginTop: space }} />
             <Panel style={{ marginTop: 10, padding: 16 }}>
               <Txt size={14} weight={500} color="textSecondary">
                 {`${dineIn ? `${name} is closed and free for new guests.` : 'The order is closed.'} The bill of ${money(due)} ${me?.role === 'waiter' ? 'goes to Payments, and a cashier or manager takes the money when the guest pays.' : 'stays in Payments until the guest pays.'}`}
@@ -472,7 +473,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
           </>
         ) : (
           <>
-            <Head title={chosen === 'other' ? 'Payment details' : `${wayName(chosen)} payment`} style={{ marginTop: 14 }} />
+            <Head title={chosen === 'other' ? 'Payment details' : `${wayName(chosen)} payment`} style={{ marginTop: space }} />
             <Panel style={{ marginTop: 10, padding: 12, gap: 12 }}>
               {chosen === 'upi' && apps.length > 1 ? (
                 <Three label="UPI app" gap={8}>
@@ -503,7 +504,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
   // ---------- Bill review ----------
   const sheets = (
     <>
-      <DiscountSheet visible={discounting} order={order} onClose={() => setDiscounting(false)} onApplied={collects && !pane ? toPay : undefined} next={collects && !pane ? 'Proceed to payment' : 'Apply discount'} />
+      <DiscountSheet visible={!!discounting} itemId={discounting.itemId} start={discounting.value} startType={discounting.type} order={order} onClose={() => setDiscounting(false)} onApplied={collects && !pane ? toPay : undefined} next={collects && !pane ? 'Proceed to payment' : 'Apply discount'} />
       <ConfirmSheet
         visible={reopening}
         title={`Reopen ${name}?`}
@@ -539,7 +540,7 @@ export function BillScreen({ orderId, paths, onLeave, queue }) {
           chosen={chosen}
           onMethod={setMethod}
           onPay={toPay}
-          onDiscount={() => setDiscounting(true)}
+          onDiscount={(start) => setDiscounting(start ?? true)}
           onReopen={reopens && closed ? () => setReopening(true) : null}
           onEdit={() => router.push(paths.order(order.id))}
           onPrint={() => act('print', () => printReceipt(order, restaurant))}

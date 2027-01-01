@@ -46,10 +46,10 @@ function PaneScreen({ header, footer, children, narrow, gap }) {
   const width = narrow ? { width: '100%', maxWidth: 640, alignSelf: 'center' } : null;
   return (
     <Surface.Provider value="page">
-      <FieldScroll style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingVertical: 20, paddingHorizontal: 22 }}>
+      <FieldScroll style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingVertical: 8, paddingHorizontal: 18 }}>
         <View style={[width, { gap }]}>
           {page.onBack ? (
-            <Press onPress={page.onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, marginBottom: 6 }}>
+            <Press onPress={page.onBack} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 }}>
               <Glyph name="chevron-left" size={16} color="link" />
               <Txt size={13} weight={600} color="link">
                 Back
@@ -61,7 +61,7 @@ function PaneScreen({ header, footer, children, narrow, gap }) {
         </View>
       </FieldScroll>
       {footer ? (
-        <View style={{ paddingVertical: 14, paddingHorizontal: 22, borderTopWidth: 1, borderTopColor: t.c.line }}>
+        <View style={{ paddingVertical: 10, paddingHorizontal: 22, borderTopWidth: 1, borderTopColor: t.c.line }}>
           <View style={width}>{footer}</View>
         </View>
       ) : null}
@@ -69,7 +69,7 @@ function PaneScreen({ header, footer, children, narrow, gap }) {
   );
 }
 
-function PageScreen({ header, footer, children, scroll = true, narrow, wide, edges, flush, gap, floating, fixed, near }) {
+function PageScreen({ header, footer, children, scroll = true, narrow, wide, edges, flush, gap, floating, fixed, near, tight }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const aboveTabBar = useContext(AboveTabBar); // the tab bar keeps clear of the gesture area itself
@@ -96,9 +96,9 @@ function PageScreen({ header, footer, children, scroll = true, narrow, wide, edg
   const content = desk
     ? { width: '100%', maxWidth: narrow ? 760 : 1680, paddingHorizontal: flush ? 0 : side }
     : { width: '100%', maxWidth: narrow ? (held ? 640 : 560) : wide || held ? 1680 : 1200, alignSelf: 'center', paddingHorizontal: flush ? 0 : side };
-  const title = page && (page.title || page.right) ? <PageTitle title={page.title} subtitle={page.subtitle} right={page.right} lead={page.lead} tag={page.tag} /> : null;
+  const title = page && (page.title || page.right) ? <PageTitle title={page.title} subtitle={page.subtitle} right={page.right} lead={page.lead} tag={page.tag} tight={tight} /> : null;
   // Under the dark header the page begins 26 px down: room for the tab that hangs from it.
-  const top = desk ? 22 : held ? 20 : page ? 26 : 16;
+  const top = desk ? (tight ? 10 : 22) : held ? 20 : page ? 26 : 16;
   const frame = held
     ? {
         borderRadius: 26,
@@ -127,7 +127,7 @@ function PageScreen({ header, footer, children, scroll = true, narrow, wide, edg
                 {children}
               </ScrollView>
             ) : (
-              <View style={[content, { flex: 1, paddingTop: top, paddingBottom: fixed ? (held ? 16 : 20 + (footer ? 0 : below)) : 0 }]}>
+              <View style={[content, { flex: 1, paddingTop: top, paddingBottom: fixed ? (held ? 16 : (tight && desk ? 10 : 20) + (footer ? 0 : below)) : 0 }]}>
                 {title}
                 {children}
               </View>

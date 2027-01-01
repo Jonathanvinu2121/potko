@@ -54,11 +54,11 @@ function Pace({ kitchen }) {
 function KitchenCard({ kitchen: k, on, onPress }) {
   const t = useTheme();
   return (
-    <Press scale={0.99} onPress={onPress} accessibilityRole="button" aria-current={on ? 'true' : undefined} accessibilityLabel={`${k.name}, ${plural(k.item_count, 'dish', 'dishes')}, ${plural(k.chefs.length, 'chef')}, ${pace(k)[2]}`} style={({ hovered }) => [{ gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 18, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.primary : hovered ? t.c.chair : t.c.cardLine, backgroundColor: on ? t.c.primaryWash : t.c.card, opacity: k.active ? 1 : 0.7 }, on ? null : t.lift]}>
+    <Press scale={0.99} onPress={onPress} accessibilityRole="button" aria-current={on ? 'true' : undefined} accessibilityLabel={`${k.name}, ${plural(k.item_count, 'dish', 'dishes')}, ${plural(k.chefs.length, 'chef')}, ${pace(k)[2]}`} style={({ hovered }) => [{ gap: 10, paddingVertical: 11, paddingHorizontal: 14, borderRadius: 16, borderWidth: on ? 2 : 1, margin: on ? 0 : 1, borderColor: on ? t.c.primary : hovered ? t.c.chair : t.c.cardLine, backgroundColor: on ? t.c.primaryWash : t.c.card, opacity: k.active ? 1 : 0.7 }, on ? null : t.lift]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <PeachTile glyph={kitchenGlyph(k)} size={40} radius={11} mark={20} tone={on ? 'primaryTint' : 'fill'} color={on ? 'primary' : 'textMid'} />
+        <PeachTile glyph={kitchenGlyph(k)} size={34} radius={10} mark={17} tone={on ? 'primaryTint' : 'fill'} color={on ? 'primary' : 'textMid'} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <Txt size={16} weight={600} numberOfLines={2}>{k.name}</Txt>
+          <Txt size={15} weight={600} numberOfLines={2}>{k.name}</Txt>
           <Txt size={13} weight={500} color="textSecondary" numberOfLines={1} tabular>{k.is_default ? 'Default · ' : ''}{plural(k.item_count, 'dish', 'dishes')}</Txt>
         </View>
         <Pill dot label={k.active ? 'Open' : 'Paused'} tone={k.active ? 'success' : 'neutral'} />
@@ -68,7 +68,7 @@ function KitchenCard({ kitchen: k, on, onPress }) {
           <Txt size={13} weight={k.chefs.length ? 500 : 600} color={k.chefs.length ? 'textSecondary' : 'warningText'} tabular>{k.chefs.length ? plural(k.chefs.length, 'chef') : 'No chef'}</Txt>
           <Pace kitchen={k} />
         </View>
-        <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: t.c.cardLine, backgroundColor: on ? t.c.primary : t.c.card }}>
+        <View style={{ width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: on ? 0 : 1, borderColor: t.c.cardLine, backgroundColor: on ? t.c.primary : t.c.card }}>
           <Glyph name="arrow-right" size={16} color={on ? 'onPrimary' : 'text'} />
         </View>
       </View>
@@ -103,18 +103,18 @@ function RailKitchen({ kitchen: k, on, onPress }) {
 function Fact({ label, value, unit, sub, ink = 'text', first }) {
   const t = useTheme();
   return (
-    <View accessible accessibilityLabel={`${label}: ${value}${unit ?? ''}. ${sub}`} style={{ flex: 1, minWidth: 0, gap: 4, paddingVertical: 4, paddingHorizontal: 18, borderLeftWidth: first ? 0 : 1, borderLeftColor: t.c.cardLine }}>
+    <View accessible accessibilityLabel={`${label}: ${value}${unit ?? ''}. ${sub}`} style={{ flex: 1, minWidth: 0, gap: 1, paddingVertical: 0, paddingHorizontal: 14, borderLeftWidth: first ? 0 : 1, borderLeftColor: t.c.cardLine }}>
       <Txt size={12} weight={600} color="textSecondary">{label}</Txt>
-      <Txt size={24} weight={600} color={ink} tabular>{value}{unit ? <Txt size={value === '–' ? 14 : 24} weight={600} color={ink}>{unit}</Txt> : null}</Txt>
+      <Txt size={20} weight={600} color={ink} tabular>{value}{unit ? <Txt size={value === '–' ? 13 : 20} weight={600} color={ink}>{unit}</Txt> : null}</Txt>
       <Txt size={12} weight={500} color="textSecondary" tabular numberOfLines={1}>{sub}</Txt>
     </View>
   );
 }
 
 const Part = ({ title, onEdit, label, children }) => (
-  <View style={{ gap: 12 }}>
-    <View style={{ minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Txt size={15} weight={600} accessibilityRole="header">{title}</Txt>
+  <View style={{ gap: 6 }}>
+    <View style={{ minHeight: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Txt size={14} weight={600} accessibilityRole="header">{title}</Txt>
       {onEdit ? <DeskButton small glyph="pencil" title="Edit" label={label} onPress={onEdit} /> : null}
     </View>
     {children}
@@ -133,8 +133,8 @@ function Detail({ kitchen: k, fallback, people, groups, wide, may, busy, onSwitc
           {k.chefs.map((c) => {
             const person = people?.find((p) => p.id === c.id);
             return (
-              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: t.c.line }}>
-                <Avatar name={c.name} imageId={person?.image_id} role="chef" size={36} />
+              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: t.c.line }}>
+                <Avatar name={c.name} imageId={person?.image_id} role="chef" size={30} />
                 <Txt size={14} weight={600} numberOfLines={2} style={{ flex: 1 }}>{c.name}</Txt>
                 {person ? <Pill dot label={person.online ? 'Signed in' : 'Away'} tone={person.online ? 'success' : 'neutral'} /> : null}
               </View>
@@ -154,7 +154,7 @@ function Detail({ kitchen: k, fallback, people, groups, wide, may, busy, onSwitc
       {groups.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {groups.map((g) => (
-            <View key={g.name} style={[{ height: 34, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: t.c.cardLine }, t.outline]}>
+            <View key={g.name} style={[{ height: 30, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, borderColor: t.c.cardLine }, t.outline]}>
               <Txt size={13} weight={600}>{g.name}</Txt>
               <Txt size={13} weight={500} color="textSecondary" tabular>{g.count}</Txt>
             </View>
@@ -167,21 +167,21 @@ function Detail({ kitchen: k, fallback, people, groups, wide, may, busy, onSwitc
   ) : null;
   return (
     <View style={[{ flex: 1, borderRadius: t.radius.card, backgroundColor: t.c.card, overflow: 'hidden' }, t.lift, t.outline]}>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 20, paddingHorizontal: 22, gap: 22 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: t.c.line }}>
-          <PeachTile glyph={kitchenGlyph(k)} size={56} radius={16} mark={26} />
-          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 12, paddingHorizontal: 18, gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: t.c.line }}>
+          <PeachTile glyph={kitchenGlyph(k)} size={42} radius={12} mark={20} />
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Txt size={26} weight={600} accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }}>{k.name}</Txt>
+              <Txt size={20} weight={600} accessibilityRole="header" numberOfLines={2} style={{ flexShrink: 1 }}>{k.name}</Txt>
               {k.is_default ? <Pill label="Default" tone="strong" style={{ alignSelf: 'center' }} /> : null}
             </View>
-            <DotLine size={14} facts={[k.location, plural(k.item_count, 'dish', 'dishes')].filter(Boolean)} />
+            <DotLine size={13} facts={[k.location, plural(k.item_count, 'dish', 'dishes')].filter(Boolean)} />
           </View>
-          <Press onPress={() => onSwitch(!k.active)} disabled={busy} accessibilityRole="switch" accessibilityLabel={`${k.name} is taking orders`} accessibilityState={{ checked: k.active }} aria-checked={k.active} style={({ hovered }) => ({ height: 44, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, borderRadius: 22, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: hovered ? t.c.background : t.c.card })}>
-            <Txt size={14} weight={600}>{k.active ? 'Taking orders' : 'Paused'}</Txt>
+          <Press onPress={() => onSwitch(!k.active)} disabled={busy} accessibilityRole="switch" accessibilityLabel={`${k.name} is taking orders`} accessibilityState={{ checked: k.active }} aria-checked={k.active} style={({ hovered }) => ({ height: 36, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, borderRadius: 18, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: hovered ? t.c.background : t.c.card })}>
+            <Txt size={13} weight={600}>{k.active ? 'Taking orders' : 'Paused'}</Txt>
             <SwitchMark value={k.active} />
           </Press>
-          {menu.length ? <DropMenu boxed size={42} label={`Actions for ${k.name}`} options={menu} width={250} /> : null}
+          {menu.length ? <DropMenu boxed size={36} label={`Actions for ${k.name}`} options={menu} width={250} /> : null}
         </View>
         {k.active ? null : (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: t.c.background }}>
@@ -189,7 +189,7 @@ function Detail({ kitchen: k, fallback, people, groups, wide, may, busy, onSwitc
             <Txt size={13} weight={500} color="textMid" style={{ flex: 1 }}>Paused. New orders for these dishes go to <Txt size={13} weight={600}>{fallback?.name ?? 'the default kitchen'}</Txt> until you turn it back on.</Txt>
           </View>
         )}
-        <View style={{ flexDirection: 'row', paddingVertical: 14, borderRadius: 18, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: t.c.background }}>
+        <View style={{ flexDirection: 'row', paddingVertical: 9, borderRadius: 15, borderWidth: 1, borderColor: t.c.cardLine, backgroundColor: t.c.background }}>
           <Fact first label="Open KOTs" value={k.tickets.length} sub={k.tickets.length ? `${plural(k.tickets.reduce((n, x) => n + x.dishes, 0), 'dish', 'dishes')} to make` : 'Nothing waiting'} />
           <Fact label="Avg prep time" value={k.prep === 0 ? '<1' : (k.prep ?? '–')} unit={k.prep == null ? null : ' min'} ink={k.prep != null && target && k.prep > target ? 'errorText' : 'text'} sub={k.prep == null ? 'Nothing cooked today' : target ? `Target ${target} min` : `${plural(k.made, 'dish', 'dishes')} today`} />
           <Fact label="Running late" value={late} ink={late ? 'errorText' : 'text'} sub={late ? `Longest ${oldest} min` : k.tickets.length ? 'All on time' : `Late after ${k.limits.late} min`} />
@@ -206,9 +206,9 @@ function Detail({ kitchen: k, fallback, people, groups, wide, may, busy, onSwitc
           </>
         )}
       </ScrollView>
-      <View style={{ flexDirection: 'row', gap: 14, paddingVertical: 14, paddingHorizontal: 22, borderTopWidth: 1, borderTopColor: t.c.line }}>
-        <DeskButton glyph="screen" title="Open kitchen screen" onPress={onScreen} style={{ flexGrow: 1, flexShrink: 0, minHeight: 52 }} />
-        <DeskButton variant="primary" glyph="pencil" title="Edit kitchen" onPress={() => onEdit()} style={{ flex: 2, minHeight: 52, borderRadius: 16 }} />
+      <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 9, paddingHorizontal: 18, borderTopWidth: 1, borderTopColor: t.c.line }}>
+        <DeskButton glyph="screen" title="Open kitchen screen" onPress={onScreen} style={{ flexGrow: 1, flexShrink: 0, minHeight: 42 }} />
+        <DeskButton variant="primary" glyph="pencil" title="Edit kitchen" onPress={() => onEdit()} style={{ flex: 2, minHeight: 42, borderRadius: 13 }} />
       </View>
     </View>
   );
@@ -311,14 +311,14 @@ export function DeskKitchens() {
   const kots = all.reduce((n, k) => n + k.tickets.length, 0);
 
   return (
-    <Screen fixed header={<AppHeader title="Kitchens" crumbs={[{ label: 'Kitchens' }]} />}>
-      <View style={{ flex: 1, minHeight: 0, gap: 16 }}>
+    <Screen fixed tight header={<AppHeader title="Kitchens" crumbs={[{ label: 'Kitchens' }]} />}>
+      <View style={{ flex: 1, minHeight: 0, gap: 9 }}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <SearchField value={query} onChangeText={setQuery} placeholder={may.dishes ? 'Search kitchen, dish or chef' : 'Search kitchen or chef'} style={{ flex: 1, minHeight: 54, borderRadius: 18 }} />
-          <DeskButton variant="primary" glyph="plus" title="Add kitchen" onPress={() => setAdding('')} style={{ minHeight: 54 }} />
+          <SearchField value={query} onChangeText={setQuery} placeholder={may.dishes ? 'Search kitchen, dish or chef' : 'Search kitchen or chef'} style={{ flex: 1, minHeight: 42, paddingVertical: 0, borderRadius: 14 }} />
+          <DeskButton variant="primary" glyph="plus" title="Add kitchen" onPress={() => setAdding('')} style={{ minHeight: 42 }} />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <Groove label="Which kitchens" value={state} onChange={setState} options={[{ value: 'all', label: `All ${count.all}` }, { value: 'on', label: `Taking orders ${count.on}` }, { value: 'off', label: `Paused ${count.off}` }]} />
+          <Groove height={36} label="Which kitchens" value={state} onChange={setState} options={[{ value: 'all', label: `All ${count.all}` }, { value: 'on', label: `Taking orders ${count.on}` }, { value: 'off', label: `Paused ${count.off}` }]} />
           <Txt size={13} weight={500} color="textSecondary" tabular>{plural(kots, 'open KOT')} right now</Txt>
         </View>
         {!synced ? (
@@ -341,7 +341,7 @@ export function DeskKitchens() {
                   <Txt size={16} weight={600} accessibilityRole="header" style={{ flex: 1 }}>Kitchens ({shown.length})</Txt>
                   <TextToggle title={busiest ? 'Busiest first' : 'Own order'} label={`${busiest ? 'Busiest first' : 'In their own order'}. Change the order`} onPress={() => setBusiest((v) => !v)} />
                 </View>
-                <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+                <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
                   {shown.map((k) => <KitchenCard key={k.id} kitchen={k} on={k.id === cur.id} onPress={() => setChosen(k.id)} />)}
                 </ScrollView>
               </Enter>

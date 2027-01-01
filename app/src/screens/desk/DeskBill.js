@@ -1,16 +1,18 @@
 // One bill on a desktop, beside the payment queue (boards A3): Items & bill with the way to pay under
 // it, Order details, and the kitchen tickets with how long everything took.
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useTheme } from '../../theme';
+import { fonts, useTheme } from '../../theme';
 import { Press } from '../../theme/motion';
 import { useCan } from '../../store/auth';
+import { useMenu } from '../../store/menu';
+import { ItemSheet } from '../../components/ItemSheet';
 import { api } from '../../lib/api';
 import { send } from '../../lib/ws';
 import { toast } from '../../store/toast';
 import { clock, duration, money, money2, plural } from '../../lib/format';
-import { cancelRequested, DEAD, ITEM_STATUS, itemCount, liveItems, methodLabel, TYPE_LABEL } from '../../lib/orders';
+import { billOff, cancelRequested, DEAD, ITEM_STATUS, itemCount, lineOff, liveItems, methodLabel, TYPE_LABEL } from '../../lib/orders';
 import { orderLabel } from '../../lib/format';
 import { Txt } from '../../components/Txt';
 import { FieldScroll } from '../../components/FieldScroll';
@@ -43,16 +45,16 @@ export function DotLine({ facts, size = 14 }) {
 }
 
 // Words with an orange line under the chosen one: Items & bill | Order details | KOT (2).
-export function PanelTabs({ options, value, onChange, label }) {
+export function PanelTabs({ options, value, onChange, label, height = 44 }) {
   const t = useTheme();
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={{ flexDirection: 'row', gap: 28, borderBottomWidth: 1, borderBottomColor: t.c.line }}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Press key={o.value} onPress={() => onChange(o.value)} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} style={{ height: 44, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: on ? t.c.primary : 'transparent', marginBottom: -1 }}>
+          <Press key={o.value} onPress={() => onChange(o.value)} accessibilityRole="tab" aria-selected={on} accessibilityState={{ selected: on }} style={{ height, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: on ? t.c.primary : 'transparent', marginBottom: -1 }}>
             {({ hovered }) => (
-              <Txt size={15} weight={on ? 600 : 500} color={on ? 'link' : hovered ? 'text' : 'textSecondary'}>
+              <Txt size={height < 36 ? 13 : 15} weight={on ? 600 : 500} color={on ? 'link' : hovered ? 'text' : 'textSecondary'}>
                 {o.label}
               </Txt>
             )}
@@ -83,10 +85,10 @@ function Turn({ glyph, label, onPress }) {
 function Sum({ label, value, tone = 'textSecondary' }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-      <Txt size={14} weight={500} color={tone}>
+      <Txt size={13} weight={500} color={tone}>
         {label}
       </Txt>
-      <Txt size={14} weight={600} tabular>
+      <Txt size={13} weight={600} tabular>
         {value}
       </Txt>
     </View>
@@ -95,32 +97,34 @@ function Sum({ label, value, tone = 'textSecondary' }) {
 
 const Col = ({ width, flex, align = 'center', children }) => <View style={{ width, flex, minWidth: 0, alignItems: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center' }}>{children}</View>;
 
-function Items({ order, onTake }) {
+function Items({ order, tools, locked, noDiscount, onDiscount, onTake, onEdit }) {
   const t = useTheme();
   const head = (words) => (
-    <Txt size={12} weight={600} color="textSecondary">
+    <Txt size={11} weight={600} color="textSecondary">
       {words}
     </Txt>
   );
   return (
     <View role="table" aria-label="Dishes on the bill">
-      <View role="row" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 10 }}>
+      <View role="row" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 4 }}>
         <Col flex={1} align="left">{head('Item')}</Col>
-        <Col width={70}>{head('Qty')}</Col>
-        <Col width={90}>{head('Price')}</Col>
-        <Col width={100} align="right">{head('Amount')}</Col>
-        {onTake ? <View style={{ width: 40 }} /> : null}
+        <Col width={44}>{head('Qty')}</Col>
+        <Col width={56}>{head('Price')}</Col>
+        <Col width={92}>{head('Discount')}</Col>
+        <Col width={64} align="right">{head('Amount')}</Col>
+        {tools ? <View style={{ width: 68 }} /> : null}
       </View>
       {liveItems(order).map((i) => {
         const asked = cancelRequested(order, i.id);
-        const more = [i.size, extrasOf(i)].filter(Boolean).join(' · ');
+        const more = extrasOf(i);
         return (
-          <View key={i.id} role="row" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingVertical: 8, borderTopWidth: 1, borderTopColor: t.c.line }}>
+          <View key={i.id} role="row" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34, paddingVertical: 1, borderTopWidth: 1, borderTopColor: t.c.line }}>
             <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <VegMark veg={i.veg} size={14} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Txt size={14} weight={600}>
+                <Txt size={13} weight={600}>
                   {i.name_snapshot}
+                  {i.size ? <Txt size={12} weight={500} color="textSecondary">{` ${i.size}`}</Txt> : null}
                 </Txt>
                 {more || asked ? (
                   <Txt size={12} weight={500} color={asked ? 'warningText' : 'textSecondary'}>
@@ -129,27 +133,88 @@ function Items({ order, onTake }) {
                 ) : null}
               </View>
             </View>
-            <Col width={70}>
-              <View style={{ minWidth: 32, height: 30, paddingHorizontal: 8, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.fill }}>
-                <Txt size={14} weight={600} tabular>
+            <Col width={44}>
+              <View style={{ minWidth: 30, height: 26, paddingHorizontal: 8, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.fill }}>
+                <Txt size={13} weight={600} tabular>
                   {i.qty}
                 </Txt>
               </View>
             </Col>
-            <Col width={90}>
-              <Txt size={14} weight={500} color="textSecondary" tabular>
+            <Col width={56}>
+              <Txt size={13} weight={500} color="textSecondary" tabular>
                 {money(i.unit_price)}
               </Txt>
             </Col>
-            <Col width={100} align="right">
-              <Txt size={14} weight={600} tabular>
-                {money(lineTotal(i))}
-              </Txt>
+            <Col width={92}>
+              <DiscountBox item={i} disabled={noDiscount} onOpen={onDiscount} />
             </Col>
-            {onTake ? (
-              <TakeButton label={`Take ${i.name_snapshot} off the bill`} disabled={asked} onPress={() => onTake(i)} />
+            <Col width={64} align="right">
+              <Txt size={13} weight={600} tabular>
+                {money(round2(lineTotal(i) - lineOff(i)))}
+              </Txt>
+              {lineOff(i) > 0 ? (
+                <Txt size={11} weight={500} color="textSecondary" tabular style={{ textDecorationLine: 'line-through' }}>
+                  {money(lineTotal(i))}
+                </Txt>
+              ) : null}
+            </Col>
+            {tools ? (
+              <View style={{ width: 68, flexDirection: 'row', gap: 4 }}>
+                <RowButton glyph="pencil" label={`Change ${i.name_snapshot}`} disabled={locked || asked || !['sent', 'accepted'].includes(i.status)} onPress={() => onEdit(i)} />
+                <RowButton glyph="trash" danger label={`Take ${i.name_snapshot} off the bill`} disabled={locked || asked} onPress={() => onTake(i)} />
+              </View>
             ) : null}
           </View>
+        );
+      })}
+    </View>
+  );
+}
+
+// A small button on a dish's row of the bill.
+function RowButton({ glyph, label, danger, disabled, onPress }) {
+  const t = useTheme();
+  return (
+    <Press onPress={onPress} disabled={disabled} hitSlop={2} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} style={({ hovered }) => ({ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: hovered && !disabled ? (danger ? t.c.errorTint : t.c.fill) : 'transparent', opacity: disabled ? 0.35 : 1 })}>
+      <Glyph name={glyph} size={16} color={danger ? 'errorText' : 'textSecondary'} />
+    </Press>
+  );
+}
+
+// A discount in one box (boards A3): the figure, then percent or rupees; for a dish (item) or, with
+// its name before it, for the whole bill (order). Enter, or one of the two, opens the discount sheet
+// with them filled in, where the reason is chosen and the limit applies.
+function DiscountBox({ order, item, disabled, onOpen }) {
+  const t = useTheme();
+  const on = item ?? order;
+  const given = on.discount_value > 0 ? String(on.discount_value) : '';
+  const [text, setText] = useState(given);
+  useEffect(() => setText(given), [on.id, given]);
+  const kind = on.discount_type === 'amount' && given ? 'amount' : 'pct';
+  const about = item ? `Discount on ${item.name_snapshot}` : 'Bill discount';
+  const open = (type) => {
+    const value = text.replace(/[^0-9.]/g, '');
+    onOpen({ itemId: item?.id, type, value: value && (value !== given || type === kind) ? value : undefined });
+    setText(given);
+  };
+  const height = item ? 26 : 30;
+  const edge = { height: '100%', alignItems: 'center', justifyContent: 'center' };
+  const line = { borderLeftWidth: 1, borderLeftColor: t.c.cardLine };
+  return (
+    <View style={{ height, flexDirection: 'row', alignItems: 'center', borderRadius: 9, borderWidth: 1, borderColor: t.c.cardLine, overflow: 'hidden', opacity: disabled ? 0.45 : 1 }}>
+      {item ? null : (
+        <Press onPress={() => onOpen()} disabled={disabled} accessibilityRole="button" accessibilityLabel={about} style={{ height: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, borderRightWidth: 1, borderRightColor: t.c.cardLine }}>
+          <Glyph name="tag" size={14} color="text" />
+          <Txt size={12} weight={600}>{about}</Txt>
+        </Press>
+      )}
+      <TextInput value={text} onChangeText={setText} onSubmitEditing={() => open(kind)} editable={!disabled} placeholder="0" placeholderTextColor={t.c.textSecondary} keyboardType="decimal-pad" maxLength={7} accessibilityLabel={`${about}, figure`} style={[edge, { width: item ? 36 : 40, padding: 0, textAlign: 'center', fontFamily: fonts[600], fontSize: t.text(12).fontSize, color: t.c.text, ...Platform.select({ web: { outlineStyle: 'none' } }) }]} />
+      {[['pct', '%', 'percent'], ['amount', '₹', 'rupees']].map(([type, mark, said]) => {
+        const chosen = type === kind;
+        return (
+          <Press key={type} onPress={() => open(type)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${about} in ${said}`} accessibilityState={{ selected: chosen }} style={[edge, line, { width: item ? 27 : 30, backgroundColor: chosen ? t.c.primary : 'transparent' }]}>
+            <Txt size={12} weight={600} color={chosen ? 'onPrimary' : 'textSecondary'}>{mark}</Txt>
+          </Press>
         );
       })}
     </View>
@@ -344,6 +409,24 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
   const [data, setData] = useState(null);
   const off = useTakeOff(order);
   const [busy, setBusy] = useState(false);
+  const [width, setWidth] = useState(0); // of the panel: wide enough, the sums stand beside the ways to pay
+  const [editing, setEditing] = useState(null); // the dish open in the item sheet
+  const menuItems = useMenu((s) => s.items);
+  const loadMenu = useMenu((s) => s.load);
+  useEffect(() => {
+    loadMenu();
+  }, [loadMenu]);
+  const saveEdit = async (chosen) => {
+    try {
+      await send('item.edit', { itemId: editing.id, size: chosen.size, qty: chosen.qty, customisations: chosen.customisations, note: chosen.note, allergyNote: chosen.allergyNote });
+      toast(`${editing.name_snapshot} updated`, { tone: 'success' });
+      setEditing(null);
+    } catch (err) {
+      toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
+    }
+  };
+  // The saved dish, shaped like a draft line so the item sheet opens filled in.
+  const line = useMemo(() => editing && { key: String(editing.id), size: editing.size, qty: editing.qty, customisations: editing.customisations, addons: editing.addons || [], addonsTotal: (editing.addons || []).reduce((sum, a) => sum + (Number(a.price) || 0), 0), note: editing.note || '', allergyNote: editing.allergy_note || '' }, [editing]);
   const print = order.items.map((i) => i.status).join() + order.paid_total;
   useEffect(() => {
     let on = true;
@@ -357,8 +440,8 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
   const clearDiscount = async () => {
     setBusy(true);
     try {
-      await send('discount.apply', { orderId: order.id, type: 'pct', value: 0 });
-      toast('Discount taken off', { tone: 'success' });
+      await send('discount.apply', { orderId: order.id, type: 'pct', value: 0, all: true });
+      toast('Discounts taken off', { tone: 'success' });
     } catch (err) {
       toast(err.message, { icon: 'alert-circle-outline', tone: 'error', duration: 5000 });
     } finally {
@@ -372,7 +455,8 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
   const sums = (
     <>
       <Sum label={`Items total (${itemCount(order)})`} value={money2(order.subtotal)} />
-      {order.discount_amount > 0 ? <Sum label={`Bill discount${order.discount_type !== 'amount' && order.discount_value ? ` (${order.discount_value}%)` : ''}${order.discount_reason ? ` · ${order.discount_reason}` : ''}`} value={`−${money2(order.discount_amount)}`} tone="text" /> : null}
+      {order.discount_amount > billOff(order) ? <Sum label="Item discounts" value={`−${money2(order.discount_amount - billOff(order))}`} tone="text" /> : null}
+      {billOff(order) > 0 ? <Sum label={`Bill discount${order.discount_type !== 'amount' && order.discount_value ? ` (${order.discount_value}%)` : ''}${order.discount_reason ? ` · ${order.discount_reason}` : ''}`} value={`−${money2(billOff(order))}`} tone="text" /> : null}
       {order.service_charge > 0 ? <Sum label="Service charge" value={`+${money2(order.service_charge)}`} /> : null}
       {tax > 0 ? <Sum label={taxLabel(order.tax_lines)} value={`+${money2(tax)}`} /> : null}
       {order.round_off ? <Sum label="Round off" value={`${order.round_off > 0 ? '+' : '−'}${money2(Math.abs(order.round_off))}`} /> : null}
@@ -387,9 +471,10 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
       {blocked && !waitingDiscount ? <Notice tone="warning" icon="lock-outline" text={blocked} /> : null}
     </>
   );
+  const beside = !!queue; // only when the panel is expanded; otherwise one under the other
   const amount = (
-    <View accessible accessibilityLabel={`Amount due ${money(due)}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 18, paddingHorizontal: 22, borderRadius: 18, borderWidth: 1, borderColor: t.c.primaryLine, backgroundColor: t.c.primaryTint }}>
-      <Txt size={18} weight={600}>Amount due</Txt>
+    <View accessible accessibilityLabel={`Amount due ${money(due)}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: t.c.primaryLine, backgroundColor: t.c.primaryTint }}>
+      <Txt size={15} weight={600}>Amount due</Txt>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         {order.discount_amount > 0 && canChange ? (
           <>
@@ -397,20 +482,20 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
             <Glyph name="arrow-right" size={18} color="textSecondary" />
           </>
         ) : null}
-        <Txt size={32} weight={600} tabular>{money(due)}</Txt>
+        <Txt size={24} weight={600} tabular>{money(due)}</Txt>
       </View>
     </View>
   );
   const ways = collects ? (
-    <View style={{ gap: 10 }}>
-      <Txt size={14} weight={600}>Payment method</Txt>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Payment method" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+    <View style={{ gap: 6 }}>
+      <Txt size={12} weight={600}>Payment method</Txt>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Payment method" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {tiles.map((m) => {
           const on = m.value === chosen;
           return (
-            <Press key={m.value} onPress={() => onMethod(m.value)} accessibilityRole="radio" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={m.label} style={({ hovered }) => ({ flexGrow: 1, flexBasis: queue ? '40%' : 130, height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, borderWidth: on ? 2 : 1, borderColor: on ? t.c.primary : t.c.cardLine, backgroundColor: on ? t.c.primaryTint : hovered ? t.c.background : t.c.card })}>
-              <Glyph name={m.glyph} size={19} color={on ? 'primary' : 'text'} />
-              <Txt size={14} weight={600}>{m.label}</Txt>
+            <Press key={m.value} onPress={() => onMethod(m.value)} accessibilityRole="radio" aria-checked={on} accessibilityState={{ checked: on }} accessibilityLabel={m.label} style={({ hovered }) => ({ flexGrow: 1, flexBasis: beside ? '30%' : 130, height: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, borderWidth: on ? 2 : 1, borderColor: on ? t.c.primary : t.c.cardLine, backgroundColor: on ? t.c.primaryTint : hovered ? t.c.background : t.c.card })}>
+              {width >= 720 ? <Glyph name={m.glyph} size={17} color={on ? 'primary' : 'text'} /> : null}
+              <Txt size={12} weight={600}>{m.label}</Txt>
             </Press>
           );
         })}
@@ -420,16 +505,16 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
 
   return (
     <>
-      <FieldScroll style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 20, paddingHorizontal: 22, gap: 18 }}>
+      <FieldScroll style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 6, paddingHorizontal: 16, gap: 5 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <View style={{ width: 56, height: 56, borderRadius: 16, borderWidth: 1, borderColor: t.c.primaryLine, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }}>
-            <Glyph name={TILE[order.type] ?? 'tables'} size={26} color="primary" />
+          <View style={{ width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: t.c.primaryLine, alignItems: 'center', justifyContent: 'center', backgroundColor: t.c.primaryTint }}>
+            <Glyph name={TILE[order.type] ?? 'tables'} size={20} color="primary" />
           </View>
-          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-            <Txt size={24} weight={600} numberOfLines={1} accessibilityRole="header">
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Txt size={22} weight={600} numberOfLines={1} accessibilityRole="header">
               {orderLabel(order)}
             </Txt>
-            <DotLine facts={[`Bill #${order.number}`, order.guests ? plural(order.guests, 'guest') : null, order.area_name ?? TYPE_LABEL[order.type], order.waiter_name]} />
+            <DotLine size={12} facts={[`Bill #${order.number}`, order.guests ? plural(order.guests, 'guest') : null, order.area_name ?? TYPE_LABEL[order.type], order.waiter_name]} />
           </View>
           {queue?.of > 1 && queue.at ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: 4 }}>
@@ -443,6 +528,7 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
           {onReopen ? <DeskButton glyph="restore" title={order.type === 'dine_in' ? 'Reopen table' : 'Reopen order'} disabled={taken} onPress={onReopen} /> : !closed ? <DeskButton glyph="pencil" title="Edit order" onPress={onEdit} /> : null}
         </View>
         <PanelTabs
+          height={30}
           label="Bill views"
           value={tab}
           onChange={setTab}
@@ -453,53 +539,39 @@ export function DeskBill({ order, due, paid, blocked, closed, taken, waitingDisc
         {tab === 'kot' ? <Lifecycle order={order} data={data} /> : null}
         {tab === 'bill' ? (
           <>
-            {closed ? <Notice tone={taken ? 'warning' : 'success'} icon={taken ? 'account-group-outline' : 'check'} text={taken ? `${orderLabel(order)} has new guests now, so this order cannot be reopened.` : `${order.waiter_name} closed ${orderLabel(order)} at ${clock(order.handed_over_at)}. Take the payment here.`} /> : null}
-            <Items order={order} onTake={manages && canChange && !closed ? off.take : null} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.c.line }}>
-              {manages && !closed && canChange ? <DeskButton glyph="plus" title="Add item" onPress={() => router.push(`/orders/add/${order.id}`)} /> : null}
+            {closed ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 10, backgroundColor: taken ? t.c.warningTint : t.c.successTint }}>
+                <Glyph name={taken ? 'users' : 'check'} size={14} color={taken ? 'warningText' : 'successText'} />
+                <Txt size={12} weight={500} color={taken ? 'warningText' : 'successText'} style={{ flex: 1 }}>
+                  {taken ? `${orderLabel(order)} has new guests now, so this order cannot be reopened.` : `${order.waiter_name} closed ${orderLabel(order)} at ${clock(order.handed_over_at)}. Take the payment here${onReopen ? ', or reopen it to change dishes' : ''}.`}
+                </Txt>
+              </View>
+            ) : null}
+            <Items order={order} tools={manages && canChange} locked={closed} noDiscount={!!waitingDiscount || !canChange} onDiscount={onDiscount} onTake={off.take} onEdit={setEditing} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingTop: 6, borderTopWidth: 1, borderTopColor: t.c.line }}>
+              {manages && canChange ? <DeskButton small glyph="plus" title="Add item" disabled={closed} onPress={() => router.push(`/orders/add/${order.id}`)} /> : null}
               <View style={{ flex: 1 }} />
-              <DeskButton
-                glyph="tag"
-                variant={order.discount_amount > 0 ? 'tint' : 'plain'}
-                title={order.discount_amount > 0 ? `Bill discount · ${order.discount_type === 'amount' ? money(order.discount_value ?? order.discount_amount) : `${order.discount_value}%`}` : 'Bill discount'}
-                disabled={!!waitingDiscount || !canChange}
-                onPress={onDiscount}
-              />
-              {order.discount_amount > 0 && canChange && !waitingDiscount ? (
-                <DeskButton glyph="trash" variant="danger" title="Clear discount" busy={busy} onPress={clearDiscount} />
-              ) : null}
+              <DiscountBox order={order} disabled={!!waitingDiscount || !canChange} onOpen={onDiscount} />
+              <DeskButton small glyph="trash" variant="danger" title="Clear discounts" busy={busy} disabled={!(order.discount_amount > 0) || !canChange || !!waitingDiscount} onPress={clearDiscount} />
             </View>
-            {queue ? (
-              <>
-                {notes}
-                <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 20 }}>
-                  <View style={{ flex: 1, minWidth: 0, gap: 12, paddingVertical: 18, paddingHorizontal: 20, borderRadius: 18, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.inset }}>
-                    <Txt size={15} weight={600}>Bill summary</Txt>
-                    <View style={{ gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.c.line }}>{sums}</View>
-                  </View>
-                  <View style={{ flex: 1.15, minWidth: 0, gap: 14 }}>
-                    {amount}
-                    {ways}
-                  </View>
-                </View>
-              </>
-            ) : (
-              <>
-                <View style={{ gap: 10, paddingTop: 14, borderTopWidth: 1, borderTopColor: t.c.line }}>{sums}</View>
-                {notes}
+            {notes}
+            <View style={{ flexDirection: beside ? 'row' : 'column', alignItems: 'stretch', gap: beside ? 16 : 8, paddingTop: 6, borderTopWidth: 1, borderTopColor: t.c.line }}>
+              <View style={{ flex: beside ? 1 : undefined, minWidth: 0, gap: 3 }}>{sums}</View>
+              <View style={{ flex: beside ? 1.15 : undefined, minWidth: 0, gap: 6 }}>
                 {amount}
                 {ways}
-              </>
-            )}
+              </View>
+            </View>
           </>
         ) : null}
       </FieldScroll>
-      <View style={{ flexDirection: 'row', gap: 14, paddingVertical: 14, paddingHorizontal: 22, borderTopWidth: 1, borderTopColor: t.c.line }}>
-        <DeskButton tall glyph="printer" title="Print bill" busy={printing} onPress={onPrint} style={{ flex: 1, minHeight: 52 }} />
-        {collects ? <DeskButton tall variant="primary" title={`Proceed to payment · ${money(due)}`} after="arrow-right" disabled={!!blocked || due <= 0} onPress={onPay} style={{ flex: 2, minHeight: 52 }} /> : null}
+      <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 6, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: t.c.line }}>
+        <DeskButton small glyph="printer" title="Print bill" busy={printing} onPress={onPrint} style={{ flex: 1, minHeight: 38 }} />
+        {collects ? <DeskButton small variant="primary" title={`Proceed to payment · ${money(due)}`} after="arrow-right" disabled={!!blocked || due <= 0} onPress={onPay} style={{ flex: 2, minHeight: 38 }} /> : null}
       </View>
 
       {off.sheets}
+      <ItemSheet item={editing ? menuItems.find((m) => m.id === editing.menu_item_id) ?? null : null} line={line} onClose={() => setEditing(null)} onSubmit={saveEdit} />
     </>
   );
 }
